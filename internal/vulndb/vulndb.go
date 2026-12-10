@@ -82,7 +82,29 @@ type Snapshot struct {
 const (
 	MatcherExact = "exact version"
 	MatcherRange = "range"
+	// MatcherApproximate marks a range match in which the installed version
+	// or a range boundary is not in the form the ecosystem's comparator
+	// understands, so the versions were ordered by their leading numbers.
+	MatcherApproximate = "range, approximate (version format not recognised)"
 )
+
+// VersionUnderstood reports whether version is in the form the comparator
+// for ecosystem orders exactly. It is false for an Alpine version outside
+// the apk form and a PyPI version outside PEP 440; such versions are still
+// compared, by their leading numbers, but the result is an approximation.
+// Like Covers and HasEcosystem, this is a coverage signal: a check that
+// passes for an installed version this function rejects has not established
+// that the package is free of known vulnerabilities and must report
+// Incomplete, never a clean Pass.
+func VersionUnderstood(ecosystem, version string) bool {
+	switch {
+	case strings.HasPrefix(ecosystem, "Alpine:"):
+		return AlpineValid(version)
+	case ecosystem == "PyPI":
+		return PEP440Valid(version)
+	}
+	return true
+}
 
 // Match is one advisory that applies to a package version, with the way
 // the version was matched.
@@ -420,10 +442,24 @@ func affectedBy(a Affected, v string) (string, bool) {
 			continue // a branch name has no place on a version line
 		}
 		if rangeAffects(r.Events, v, cmp) {
+			if !VersionUnderstood(a.Ecosystem, v) || !eventsUnderstood(a.Ecosystem, r.Events) {
+				return MatcherApproximate, true
+			}
 			return MatcherRange, true
 		}
 	}
 	return "", false
+}
+
+// eventsUnderstood reports whether every boundary of a range is in the form
+// the ecosystem's comparator orders exactly ("0" and "*" are markers).
+func eventsUnderstood(eco string, events []Event) bool {
+	for _, e := range events {
+		if v, _ := eventVersion(e); v != "" && v != "0" && v != "*" && !VersionUnderstood(eco, v) {
+			return false
+		}
+	}
+	return true
 }
 
 // eventVersion returns the version an event refers to and its kind.

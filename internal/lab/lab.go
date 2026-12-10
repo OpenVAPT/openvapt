@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openvapt/openvapt/internal/checks/collect"
 	"github.com/openvapt/openvapt/internal/sys"
 )
 
@@ -79,6 +80,9 @@ func apply(f *sys.Fake, fx []Fixture) *sys.Fake {
 	for _, x := range fx {
 		x(f)
 	}
+	// The lab machine has the kernel tables loaded for every firewall
+	// listing command its fixtures answer.
+	collect.MarkNetfilterLoaded(f)
 	return f
 }
 
@@ -123,7 +127,7 @@ func baseVulnerable() *sys.Fake {
 		Commands: map[string]string{
 			"sshd -T": "permitrootlogin yes\npasswordauthentication yes\npermitemptypasswords yes\nx11forwarding yes\nmaxauthtries 10\n" +
 				"ciphers aes128-cbc,aes256-ctr\nmacs hmac-md5,hmac-sha2-256\nkexalgorithms diffie-hellman-group1-sha1,curve25519-sha256\nhostkeyalgorithms ssh-rsa\n",
-			"apt-get -s upgrade": "Inst openssl [1.1.1-1ubuntu2.1~18.04.20] (1.1.1-1ubuntu2.1~18.04.23 Ubuntu:18.04/bionic-security [amd64])\n" +
+			"apt-get -s -o Debug::NoLocking=1 -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= dist-upgrade": "Inst openssl [1.1.1-1ubuntu2.1~18.04.20] (1.1.1-1ubuntu2.1~18.04.23 Ubuntu:18.04/bionic-security [amd64])\n" +
 				"Inst sudo [1.8.21p2-3ubuntu1.4] (1.8.21p2-3ubuntu1.6 Ubuntu:18.04/bionic-security [amd64])\n",
 			"iptables -S":                 "-P INPUT ACCEPT\n-P FORWARD ACCEPT\n-P OUTPUT ACCEPT\n",
 			"systemctl is-active rsyslog": "inactive",
@@ -197,7 +201,7 @@ func baseHardened() *sys.Fake {
 			"sshd -T": "permitrootlogin no\npasswordauthentication no\nkbdinteractiveauthentication no\npermitemptypasswords no\nx11forwarding no\nmaxauthtries 3\n" +
 				"allowtcpforwarding no\nallowagentforwarding no\npermittunnel no\ngatewayports no\nlogingracetime 30\nauthenticationmethods publickey\n" +
 				"ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com\nmacs hmac-sha2-512-etm@openssh.com\nkexalgorithms curve25519-sha256\nhostkeyalgorithms ssh-ed25519\n",
-			"apt-get -s upgrade":                                "Reading package lists...\n0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.\n",
+			"apt-get -s -o Debug::NoLocking=1 -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= dist-upgrade": "Reading package lists...\n0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.\n",
 			"ufw status verbose":                                "Status: active\nDefault: deny (incoming), allow (outgoing), disabled (routed)\n",
 			"systemctl is-active rsyslog":                       "active",
 			"systemctl is-active auditd":                        "active",

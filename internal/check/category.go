@@ -4,8 +4,8 @@ package check
 // public control frameworks assessors report against, so every finding can be
 // placed in a recognised structure:
 //
-//   - CIS Critical Security Controls v8 (control numbers only; no CIS text
-//     is reproduced). https://www.cisecurity.org/controls/v8
+//   - CIS Critical Security Controls v8.1 (control numbers only; no CIS text
+//     is reproduced). https://www.cisecurity.org/controls/v8-1
 //   - NIST Cybersecurity Framework 2.0 categories.
 //     https://www.nist.gov/cyberframework
 //
@@ -32,7 +32,7 @@ type CategoryInfo struct {
 	ID      Category `json:"id"`
 	Name    string   `json:"name"`
 	About   string   `json:"about"`
-	CIS     []string `json:"cis"`      // CIS Controls v8 control numbers
+	CIS     []string `json:"cis"`      // CIS Controls v8.1 control numbers
 	NISTCSF []string `json:"nist_csf"` // NIST CSF 2.0 categories
 }
 

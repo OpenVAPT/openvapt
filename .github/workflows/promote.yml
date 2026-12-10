@@ -24,6 +24,10 @@ concurrency:
   cancel-in-progress: false
 jobs:
   plan:
+    # Only main may promote: a manual run from another branch would execute
+    # that branch's copy of this workflow with release permissions. Every
+    # other job needs this one, so they are skipped with it.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:

@@ -30,6 +30,16 @@ func TestProseAndSettingValuesSurvive(t *testing.T) {
 		"/etc/app/db.conf (mode 0666): credential assignment",
 		"/etc/sudoers: deploy ALL=(ALL) NOPASSWD: ALL",
 		"NOPASSWD: /usr/bin/systemctl restart nginx",
+		// The SNMP option letters after another command.
+		"gcc -c file.c",
+		"tar -A archive.tar",
+		"grep -A 3 pattern file",
+		"cc -c -X foo.c",
+		"snmpd -c /etc/snmp/snmpd.conf -A",
+		"snmpget -v2c -c public 127.0.0.1 sysDescr.0",
+		"snmpwalk -v3 -u admin -l authPriv -a SHA -x AES 127.0.0.1",
+		"trapsess -c is not set",
+		"mysql --password --user root",
 	}
 	for _, s := range keep {
 		if out := String(s); out != s {

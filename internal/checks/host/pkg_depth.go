@@ -132,7 +132,7 @@ func init() {
 		Fix:       "Remove trusted=yes (or Trusted: yes) from the listed source, install the repository's signing key under /etc/apt/keyrings and reference it with signed-by=; remove AllowUnauthenticated and AllowInsecureRepositories settings. On dnf and yum set gpgcheck=1 (and repo_gpgcheck=1 where supported) in each listed repository and import its key with rpm --import.",
 		Verify:    "grep -r 'trusted=yes' /etc/apt/ ; grep -r 'gpgcheck=0' /etc/yum.repos.d/ /etc/dnf/dnf.conf 2>/dev/null",
 		Refs:      []check.Ref{refAptSecure, refDnfConf, refNIST80040},
-		Standards: check.Standards{CWE: []string{"CWE-494", "CWE-347"}, OWASP: []string{"A08:2021"}, NIST: []string{"SI-7", "CM-14", "SR-3", "SR-11"}, CISTopic: "Package manager repositories and GPG keys are configured"},
+		Standards: check.Standards{CWE: []string{"CWE-494", "CWE-347"}, OWASP: []string{"A08:2025"}, NIST: []string{"SI-7", "CM-14", "SR-3", "SR-11"}, CISTopic: "Package manager repositories and GPG keys are configured"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			var bad []string
 			seen := 0
@@ -211,7 +211,7 @@ func init() {
 		Fix:       "For each listed repository, record who runs it and why it is needed; remove the ones nobody can justify (delete the file under /etc/apt/sources.list.d or /etc/yum.repos.d and apt-get update or dnf clean all). Keep the rest pinned to the packages they are for (apt preferences, dnf includepkgs).",
 		Verify:    "ls /etc/apt/sources.list.d/ /etc/yum.repos.d/ 2>/dev/null",
 		Refs:      []check.Ref{refSourcesLst, refNIST80040, {Title: "NIST SP 800-161 Rev. 1, Cybersecurity Supply Chain Risk Management Practices", URL: "https://csrc.nist.gov/pubs/sp/800/161/r1/upd1/final"}},
-		Standards: check.Standards{CWE: []string{"CWE-1357"}, OWASP: []string{"A08:2021"}, NIST: []string{"CM-8", "SR-3", "SR-4"}, CISTopic: "Software inventory: authorised repositories (CIS Controls v8 2.5)"},
+		Standards: check.Standards{CWE: []string{"CWE-1357"}, OWASP: []string{"A03:2025"}, NIST: []string{"CM-8", "SR-3", "SR-4"}, CISTopic: "Software inventory: authorised repositories (CIS Controls v8.1 2.5)"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			hosts := map[string]string{}
 			var order []string
@@ -272,7 +272,7 @@ func init() {
 		Fix:       "Debian/Ubuntu: apt-get autoremove --purge  removes kernels outside the keep list. RHEL family: set installonly_limit=3 in /etc/dnf/dnf.conf and run  dnf remove --oldinstallonly . Never remove the running kernel (uname -r).",
 		Verify:    "dpkg -l 'linux-image-*' | grep '^ii'  or  rpm -q kernel kernel-core",
 		Refs:      []check.Ref{refNIST80040, {Title: "apt-get(8), Debian trixie manual pages (autoremove)", URL: "https://manpages.debian.org/trixie/apt/apt-get.8.en.html"}},
-		Standards: check.Standards{CWE: []string{"CWE-1104"}, OWASP: []string{"A06:2021"}, NIST: []string{"SI-2", "CM-7"}, CISTopic: "Remove unneeded software versions"},
+		Standards: check.Standards{CWE: []string{"CWE-1104"}, OWASP: []string{"A03:2025"}, NIST: []string{"SI-2", "CM-7"}, CISTopic: "Remove unneeded software versions"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			pkgs, ok := installedPackages(ctx, s)
 			if !ok {
@@ -299,7 +299,7 @@ func init() {
 		Fix:       "Schedule a maintenance window and reboot into the newest kernel. Where downtime is a problem, use the distribution's live patching service and still plan regular reboots.",
 		Verify:    "uname -r  should match the newest version in  dpkg -l 'linux-image-*' | grep ^ii  or  rpm -q kernel-core .",
 		Refs:      []check.Ref{refNIST80040, refNIST80053},
-		Standards: check.Standards{CWE: []string{"CWE-1104"}, OWASP: []string{"A06:2021"}, NIST: []string{"SI-2", "RA-5"}, CISTopic: "Apply installed kernel updates (CIS Controls v8 7.4)"},
+		Standards: check.Standards{CWE: []string{"CWE-1104"}, OWASP: []string{"A03:2025"}, NIST: []string{"SI-2", "RA-5"}, CISTopic: "Apply installed kernel updates (CIS Controls v8.1 7.4)"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			out, err := s.Run(ctx, "uname", "-r")
 			running := strings.TrimSpace(out)
@@ -338,7 +338,7 @@ func init() {
 		Fix:       "Debian/Ubuntu: create /etc/apt/apt.conf.d/20auto-upgrades with  APT::Periodic::Update-Package-Lists \"1\";  (dpkg-reconfigure unattended-upgrades writes it) and  systemctl enable apt-daily.timer . RHEL family:  systemctl enable --now dnf-makecache.timer .",
 		Verify:    "systemctl is-enabled apt-daily.timer  or  systemctl is-enabled dnf-makecache.timer",
 		Refs:      []check.Ref{{Title: "Debian, UnattendedUpgrades (APT::Periodic settings)", URL: "https://wiki.debian.org/UnattendedUpgrades"}, refNIST80040},
-		Standards: check.Standards{CWE: []string{"CWE-1104"}, OWASP: []string{"A06:2021"}, NIST: []string{"SI-2", "RA-5"}, CISTopic: "Automated patch management (CIS Controls v8 7.4)"},
+		Standards: check.Standards{CWE: []string{"CWE-1104"}, OWASP: []string{"A03:2025"}, NIST: []string{"SI-2", "RA-5"}, CISTopic: "Automated patch management (CIS Controls v8.1 7.4)"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			switch {
 			case aptPresent(s):

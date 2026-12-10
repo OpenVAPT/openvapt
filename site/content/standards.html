@@ -23,16 +23,18 @@
   <div><div class="stat-title">Low Checks</div><div class="stat-value">{{$d.Counts.low}}</div></div>
 </div>
 
-<h2>OWASP Top 10 (2021)</h2>
+<h2>OWASP Top 10:2025</h2>
+<p>Each check that fits a category of the <a href="https://owasp.org/Top10/2025/" rel="noreferrer">OWASP Top 10:2025</a> carries its id. Category names are shown exactly as OWASP writes them.</p>
 <div class="card"><div id="chart-owasp" class="h-[360px] w-full" role="img" aria-label="Bar chart of checks per OWASP Top 10 category"></div>{{chartTable $d.ChartData "owasp" "Checks per OWASP Top 10 Category"}}</div>
 <script type="application/json" id="chart-data">{{json .Data.ChartData}}</script>
 <div class="table-wrap"><table class="table">
 <thead><tr><th>Category</th><th>Checks</th></tr></thead>
 <tbody>{{range $d.Standards.OWASP}}<tr><td><code>{{.Key}}</code> {{.Name}}</td><td>{{range $i, $x := .IDs}}{{if $i}}, {{end}}<a href="checks/{{$x}}.html">{{$x}}</a>{{end}}</td></tr>{{end}}</tbody>
 </table></div>
-<p>Categories not listed (for example injection in application code or server-side request forgery) need manual testing or code review. See <a href="limits.html">What It Does Not Do</a>.</p>
+<p>Categories not listed, and weaknesses that only show in application code (for example injection, or A10:2025 Mishandling of Exceptional Conditions), need manual testing or code review. In the 2025 edition server-side request forgery is part of A01:2025 Broken Access Control. See <a href="limits.html">What It Does Not Do</a>.</p>
 
-<h2>OWASP ASVS 4.0.3</h2>
+<h2>OWASP ASVS 5.0.0</h2>
+<p>Requirement ids are from the <a href="https://github.com/OWASP/ASVS/tree/v5.0.0/5.0" rel="noreferrer">OWASP Application Security Verification Standard 5.0.0</a>. A check is mapped only where a 5.0.0 requirement clearly matches what the check looks for; the other checks carry no ASVS id. A mapping shows which requirement a finding relates to. It does not show that an application meets the requirement.</p>
 <div class="table-wrap"><table class="table">
 <thead><tr><th>Requirement</th><th>Checks</th></tr></thead>
 <tbody>{{range $d.Standards.ASVS}}<tr><td><code>V{{.Key}}</code></td><td>{{range $i, $x := .IDs}}{{if $i}}, {{end}}<a href="checks/{{$x}}.html">{{$x}}</a>{{end}}</td></tr>{{end}}</tbody>
@@ -51,7 +53,7 @@
 </table></div>
 
 <h2>Report Formats</h2>
-<p>Reports follow the structure recommended in NIST SP 800-115 section 8 and are written in open formats: self-contained HTML (prints to PDF), JSON (schema <code>openvapt.report/1</code>), <a href="https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html" rel="noreferrer">OASIS SARIF 2.1.0</a> for code-scanning tools, and Markdown.</p>
+<p>Reports follow the structure recommended in NIST SP 800-115 section 8 and are written in open formats: self-contained HTML (prints to PDF), JSON (schema <code>openvapt.report/3</code>), <a href="https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html" rel="noreferrer">OASIS SARIF 2.1.0</a> for code-scanning tools, and Markdown.</p>
 <h2>Benchmarks and Copyright</h2>
 <p>Some checks cover the same topics as CIS Benchmarks. OpenVAPT names the topic only and writes its own explanations; it does not copy benchmark text, which is licensed by CIS.</p>
 {{end}}

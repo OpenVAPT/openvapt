@@ -95,11 +95,11 @@ func checkMarkdown(c *check.Check, lastMod string) string {
 			fmt.Fprintf(&b, "- %s: %s\n", label, strings.Join(v, ", "))
 		}
 	}
-	std("CIS Controls v8", c.Standards.CIS)
+	std("CIS Controls v8.1", c.Standards.CIS)
 	std("NIST CSF 2.0", c.Standards.CSF)
 	std("CWE", c.Standards.CWE)
-	std("OWASP Top 10 2021", c.Standards.OWASP)
-	std("OWASP ASVS 4.0.3", c.Standards.ASVS)
+	std("OWASP Top 10:2025", c.Standards.OWASP)
+	std("OWASP ASVS 5.0.0", c.Standards.ASVS)
 	std("OWASP WSTG v4.2", c.Standards.WSTG)
 	std("NIST SP 800-53 Rev. 5", c.Standards.NIST)
 	if c.Standards.CISTopic != "" {

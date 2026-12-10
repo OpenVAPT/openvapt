@@ -301,17 +301,27 @@ func ComposerCompare(a, b string) int {
 	if x := numericParts(ac, bc); x != 0 {
 		return x
 	}
-	// An unknown flag ranks with dev, the lowest stability, so it can never
-	// hide a vulnerable release; two unknown flags compare as text.
+	// A flag Composer does not know (post, r, git) ranks below dev, as any
+	// unknown string does in PHP's version_compare, so it can never hide a
+	// vulnerable release. Two unknown flags compare as text before their
+	// numbers. Rank, then text, then number is one key, so the order is
+	// total: an unknown flag is never equal to dev and to another unknown
+	// flag at once.
 	as, aok := composerStability(af)
 	bs, bok := composerStability(bf)
-	if !aok && !bok {
-		if x := strings.Compare(strings.ToLower(af), strings.ToLower(bf)); x != 0 {
-			return sign(x)
-		}
+	if !aok {
+		as = -1
+	}
+	if !bok {
+		bs = -1
 	}
 	if as != bs {
 		return sign(as - bs)
+	}
+	if !aok {
+		if x := strings.Compare(strings.ToLower(af), strings.ToLower(bf)); x != 0 {
+			return sign(x)
+		}
 	}
 	return numericParts(an, bn)
 }
@@ -363,7 +373,18 @@ type pep440 struct {
 	dev       int
 }
 
-var pep440Re = regexp.MustCompile(`^v?(?:(\d+)!)?(\d+(?:\.\d+)*)[-_.]?(?:(a|alpha|b|beta|c|rc|pre|preview)[-_.]?(\d*))?(?:(?:-(\d+))|(?:[-_.]?(?:post|rev|r)[-_.]?(\d*)))?(?:[-_.]?dev[-_.]?(\d*))?(?:\+.*)?$`)
+// pep440Re follows the regular expression in PEP 440 (appendix B). Every
+// part has its own group, so the parser never has to search the whole
+// string for "post" or "dev", which a local version label such as
+// 1.0+postgres or 1.0+dev also contains. Groups: 1 epoch, 2 release, 3
+// pre-release letter, 4 pre-release number, 5 implicit post number (1.0-1),
+// 6 post-release letter, 7 post-release number, 8 "dev", 9 dev number. The
+// local version label after + is accepted and ignored.
+var pep440Re = regexp.MustCompile(`^v?(?:(\d+)!)?(\d+(?:\.\d+)*)(?:[-_.]?(alpha|a|beta|b|preview|pre|rc|c)[-_.]?(\d*))?(?:-(\d+)|[-_.]?(post|rev|r)[-_.]?(\d*))?(?:[-_.]?(dev)[-_.]?(\d*))?(?:\+.*)?$`)
+
+// pep440Lead finds the epoch and the leading release number of any string;
+// it always matches, with empty groups when there is no number.
+var pep440Lead = regexp.MustCompile(`^v?(?:(\d+)!)?((?:\d+(?:\.\d+)*)?)`)
 
 func parsePEP440(s string) (pep440, bool) {
 	m := pep440Re.FindStringSubmatch(strings.ToLower(strings.TrimSpace(s)))
@@ -380,17 +401,15 @@ func parsePEP440(s string) (pep440, bool) {
 		v.phase = 0
 	case "b", "beta":
 		v.phase = 1
-	case "c", "rc", "pre", "preview":
+	case "c", "rc", "pre", "preview": // PEP 440: all four spell a release candidate
 		v.phase = 2
 	}
 	v.pre = n(m[4])
-	if m[5] != "" {
-		v.post = n(m[5])
-	} else if strings.Contains(m[0], "post") || strings.Contains(m[0], "rev") || (m[6] != "" && m[3] == "") {
-		v.post = n(m[6])
+	if m[5] != "" || m[6] != "" {
+		v.post = n(m[5] + m[7])
 	}
-	if strings.Contains(m[0], "dev") {
-		v.dev = n(m[7])
+	if m[8] != "" {
+		v.dev = n(m[9])
 		if m[3] == "" && v.post < 0 {
 			v.phase = -1
 		}
@@ -398,14 +417,35 @@ func parsePEP440(s string) (pep440, bool) {
 	return v, true
 }
 
+// PEP440Valid reports whether v parses as a PEP 440 version.
+func PEP440Valid(v string) bool { _, ok := parsePEP440(v); return ok }
+
 // PEP440Compare orders Python package versions (PyPI) by epoch, release,
-// pre-release, post-release and development release, as PEP 440 defines.
-// A version that does not parse falls back to plain numeric ordering.
+// pre-release, post-release and development release, as PEP 440 defines. A
+// local version label (+abc) is ignored.
+//
+// A version that does not parse is ordered by its leading dotted number;
+// with equal numbers it sorts before a version that parses, and two such
+// versions compare as text, so the order stays total (see AlpineCompare).
 func PEP440Compare(a, b string) int {
 	x, okx := parsePEP440(a)
 	y, oky := parsePEP440(b)
 	if !okx || !oky {
-		return numericParts(a, b)
+		ta, tb := strings.ToLower(strings.TrimSpace(a)), strings.ToLower(strings.TrimSpace(b))
+		ma, mb := pep440Lead.FindStringSubmatch(ta), pep440Lead.FindStringSubmatch(tb)
+		if c := numericParts(ma[1], mb[1]); c != 0 { // epoch
+			return c
+		}
+		if c := numericParts(ma[2], mb[2]); c != 0 { // release
+			return c
+		}
+		switch {
+		case okx:
+			return 1
+		case oky:
+			return -1
+		}
+		return strings.Compare(ta, tb)
 	}
 	if x.epoch != y.epoch {
 		return sign(x.epoch - y.epoch)

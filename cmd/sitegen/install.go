@@ -14,7 +14,7 @@ var (
 	cmdDownloadOnly = "curl -fsSL " + installURL + " | sh"
 	cmdDownloadScan = "curl -fsSL " + installURL + " | sh -s -- --run"
 	cmdScanSudo     = "curl -fsSL " + installURL + " | sh -s -- --run --sudo"
-	cmdScanLater    = "openvapt scan --dry-run      # preview: lists every file, command and request, scans nothing\nsudo openvapt scan          # scan this machine; reports go to a new dated folder"
+	cmdScanLater    = "openvapt scan --dry-run      # preview: fixed operations one by one, the rest by pattern; scans nothing\nsudo openvapt scan          # scan this machine; reports go to a new dated folder"
 )
 
 // installBoxes returns the copyable command boxes for the download page.

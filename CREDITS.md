@@ -11,12 +11,14 @@ All code, tests, documentation, website content, course material and legal draft
 - **Claude Opus 5.5** (Anthropic), through **Claude Code**: primary author of everything.
 - **GPT-5.6** (OpenAI, `gpt-5.6-sol`), through **Codex CLI 0.162.1**: independent code review, fixes, network and data-service checks, report redesign.
 - **GPT-6** (OpenAI, `gpt-6-sol`), through **Codex CLI 0.162.1**: offline vulnerability matching engine.
+- **Claude Fable 5.1** (Anthropic), through **Claude Code**: the 2026-10-14 review and build round.
+- **Claude Fable 5.2** (Anthropic), through **Claude Code**: the 2026-12-09 review and build round (41 new checks, check and engine fixes, 12 Academy modules, current standards editions), with separate fresh-context review runs by the same model.
 
 ## 2. Included in the Compiled Program
 
 | Component | Version | Licence | Source |
 |---|---|---|---|
-| Go standard library and runtime | Built with Go 1.26.9 in CI and releases (pinned by the `toolchain` line in `go.mod`; Go 1.27.1 used for local development); minimum Go version 1.26.0 (`go.mod`) | BSD 3-Clause | https://go.dev/ , licence text in THIRD_PARTY_NOTICES.md |
+| Go standard library and runtime | Built with Go 1.26.12 in CI and releases (pinned by the `toolchain` line in `go.mod`; Go 1.27.1 used for local development); minimum Go version 1.26.0 (`go.mod`) | BSD 3-Clause | https://go.dev/ , licence text in THIRD_PARTY_NOTICES.md |
 
 No third-party Go modules are used (`go.mod` has no `require` entries).
 
@@ -83,10 +85,10 @@ The licence, EULA, Disclaimer, Privacy Policy and Acceptable Use Policy are orig
 |---|---|
 | NIST SP 800-115, Technical Guide to Information Security Testing and Assessment | Scan phases (Planning, Discovery and Reporting of its four phases; the Attack phase is omitted) and report structure |
 | FIRST CVSS v3.1 Specification | Severity scale and representative base vectors for every check |
-| OWASP Top 10 (2021) | Check mapping |
-| OWASP Application Security Verification Standard (ASVS) 4.0.3 | Check mapping |
-| OWASP Web Security Testing Guide (WSTG) | Check mapping |
-| CIS Critical Security Controls v8 (Center for Internet Security, CC BY-NC-ND 4.0) | Each of the 10 control categories (and so every check, through its category) is mapped to CIS Control numbers, at control level and deliberately not per safeguard; numbers only, no CIS text is reproduced (`internal/check/category.go`) |
+| OWASP Top 10:2025 | Check mapping |
+| OWASP Application Security Verification Standard (ASVS) 5.0.0 | Check mapping for web checks that have a clear requirement; the others carry no ASVS id |
+| OWASP Web Security Testing Guide (WSTG) v4.2 | Check mapping |
+| CIS Critical Security Controls v8.1 (Center for Internet Security, CC BY-NC-ND 4.0) | Each of the 10 control categories (and so every check, through its category) is mapped to CIS Control numbers, at control level, and each check carries CIS Safeguard ids; ids and OpenVAPT's own paraphrased labels only, no CIS text is reproduced (`internal/check/category.go`) |
 | NIST Cybersecurity Framework (CSF) 2.0 | Each control category is mapped to CSF 2.0 Category identifiers such as PR.AA (`internal/check/category.go`) |
 | MITRE ATT&CK | Technique pages cited as references on persistence, privilege and credential checks (see SOURCES.md) |
 | MITRE Common Weakness Enumeration (CWE) | Check mapping and links |
@@ -107,7 +109,7 @@ OpenVAPT cites these sources by title, identifier and link and does not copy the
 
 - **The MITRE Corporation:** © The MITRE Corporation. ATT&CK®, CVE® and CWE™ are trademarks of The MITRE Corporation. ATT&CK technique identifiers, CWE identifiers and CVE identifiers are used under MITRE's published terms of use.
 - **FIRST:** CVSS is owned by FIRST.Org, Inc. (Forum of Incident Response and Security Teams) and is used under the terms FIRST publishes for public use of CVSS, with attribution and a link to https://www.first.org/cvss/. FIRST does not endorse OpenVAPT. OpenVAPT applies the CVSS v3.1 scale and vectors as representative scores; they are not official scores.
-- **Center for Internet Security:** CIS Controls® v8 is © Center for Internet Security, Inc. and published under CC BY-NC-ND 4.0. OpenVAPT refers to CIS Control numbers only and reproduces no CIS text; CIS Benchmarks are named as topics only.
+- **Center for Internet Security:** CIS Controls® v8.1 is © Center for Internet Security, Inc. and published under CC BY-NC-ND 4.0. OpenVAPT refers to CIS Control and Safeguard numbers only and reproduces no CIS text; CIS Benchmarks are named as topics only.
 - **OWASP Foundation:** OWASP Top 10, ASVS, WSTG and the Cheat Sheet Series are © OWASP Foundation and published under CC BY-SA 4.0.
 - **NIST:** NIST publications and CSF 2.0 are works of the U.S. Government, not subject to copyright in the United States; the NVD may include third-party content. Use does not imply endorsement by NIST.
 - **IETF:** RFCs are © IETF Trust and the persons identified as the document authors.
@@ -116,7 +118,7 @@ OpenVAPT cites these sources by title, identifier and link and does not copy the
 
 | Source | Used For | Licence |
 |---|---|---|
-| OSV (osv.dev) ecosystem exports | Advisories for Debian, Ubuntu, AlmaLinux, Rocky Linux, Packagist and npm, downloaded only in the release pipeline by `cmd/vulndbgen` | Aggregated by OSV; each advisory is licensed by its originating database (GitHub Advisory Database CC BY 4.0; distribution security teams' terms). Recorded in the snapshot header and THIRD_PARTY_NOTICES.md (see docs/VULNDB.md) |
+| OSV (osv.dev) ecosystem exports | Advisories for Debian, Ubuntu, AlmaLinux, Rocky Linux, Alpine, Packagist, npm, PyPI, RubyGems, Go and crates.io, downloaded only in the release pipeline by `cmd/vulndbgen` | Aggregated by OSV; each advisory is licensed by its originating database (GitHub Advisory Database CC BY 4.0; distribution security teams' terms). Recorded in the snapshot header and THIRD_PARTY_NOTICES.md (see docs/VULNDB.md) |
 | CISA Known Exploited Vulnerabilities catalogue | Marking advisories that are known to be exploited | Work of the United States Government (public domain in the United States); recorded in the snapshot header |
 
 The repository currently ships a small, hand-written **test fixture** snapshot whose versions are illustrative, not authoritative.

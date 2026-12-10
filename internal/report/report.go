@@ -166,7 +166,7 @@ type Integrity struct {
 	Algorithm string `json:"algorithm"`  // "ed25519"
 	SHA256    string `json:"sha256"`     // of the canonical report bytes, see Format
 	PublicKey string `json:"public_key"` // base64
-	KeyID     string `json:"key_id"`     // short fingerprint of the public key
+	KeyID     string `json:"key_id"`     // SHA-256 fingerprint of the public key (64 hex; 16 in older reports)
 	Signature string `json:"signature"`  // base64 signature over the SHA-256 digest
 	// Format names how the digest was computed. "openvapt.sign/2": SHA-256 of
 	// CanonicalJSON, and the file must be exactly the canonical JSON of the
@@ -283,7 +283,7 @@ func (r *Report) HeatMap() []HeatRow {
 	return rows
 }
 
-// ComplianceCoverage counts each check toward the CIS Controls v8 safeguard
+// ComplianceCoverage counts each check toward the CIS Controls v8.1 safeguard
 // and NIST CSF 2.0 subcategories it maps to (Standards.CIS and
 // Standards.CSF), not toward every safeguard of its broad category.
 func (r *Report) ComplianceCoverage() []CoverageRow {
@@ -293,7 +293,7 @@ func (r *Report) ComplianceCoverage() []CoverageRow {
 		var ks []key
 		for _, c := range f.Standards.CIS {
 			if c != "" && c != "none" {
-				ks = append(ks, key{"CIS Controls v8", c})
+				ks = append(ks, key{"CIS Controls v8.1", c})
 			}
 		}
 		for _, c := range f.Standards.CSF {
@@ -389,7 +389,7 @@ func (r *Report) Summarise() {
 var Methodology = []string{
 	"Scope: this machine only. Every network connection is restricted in code to loopback addresses (127.0.0.0/8, ::1). No other host was contacted.",
 	"Approach: automated, non-intrusive vulnerability assessment following the Planning, Discovery and Reporting phases of NIST SP 800-115 (its four phases are Planning, Discovery, Attack and Reporting); the Attack phase is omitted and no exploitation was attempted.",
-	"Discovery: configuration files, /proc and /sys were read; a short allow-list of read-only commands was run (for example sshd -T and apt-get -s upgrade, which only simulates).",
+	"Discovery: configuration files, /proc and /sys were read; a short allow-list of read-only commands was run (for example sshd -T and apt-get -s dist-upgrade, which only simulates).",
 	"Web: websites were discovered from the local web server configuration and requested through 127.0.0.1 with GET requests for fixed paths only. No forms were submitted and no attack payloads were sent.",
 	"Rating: each check carries a qualitative severity on the CVSS v3.1 scale with a representative base vector. Environmental factors on your network may raise or lower the real risk. Detective gaps such as missing logging, auditing or integrity monitoring carry a local attack vector: a missing record opens no network path, it makes a separate intrusion harder to trace.",
 	"Evidence: secrets (passwords, keys, tokens, hashes) were redacted before writing this report.",

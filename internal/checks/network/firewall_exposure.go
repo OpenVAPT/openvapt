@@ -27,11 +27,14 @@ var codePorts = map[int]string{
 // tools that are meant to sit behind a reverse proxy, never face the
 // network. Reaching one directly bypasses TLS, headers and limits, but the
 // port number alone does not prove code execution, so the severity is lower
-// than codePorts. Sources: Node.js, Django, Flask, Vite and Tomcat docs.
+// than codePorts. Several of these ports are also the defaults of AI model
+// servers (vLLM 8000, llama.cpp 8080, LiteLLM 4000, MLflow 5000, Streamlit
+// 8501); the label says "possibly", because the port alone does not identify
+// the program. Sources: Node.js, Django, Flask, Vite and Tomcat docs.
 var appPorts = map[int]string{
-	3000: "Node.js / Express app server", 3001: "Node.js app server", 4000: "app server", 4200: "Angular dev server",
-	5000: "Flask / Python dev server", 5173: "Vite dev server", 8000: "Django / Gunicorn / Uvicorn", 8008: "app server",
-	8080: "Tomcat / Java HTTP connector", 8081: "app server", 8088: "app server",
+	3000: "Node.js / Express app server", 3001: "Node.js app server", 4000: "app server, possibly a LiteLLM proxy", 4200: "Angular dev server",
+	5000: "Flask / Python dev server, possibly MLflow", 5173: "Vite dev server", 8000: "Django / Gunicorn / Uvicorn, possibly a vLLM or other model API", 8001: "app server, possibly a model API", 8008: "app server",
+	8080: "Tomcat / Java HTTP connector, possibly a llama.cpp server", 8081: "app server", 8088: "app server", 8501: "Streamlit app, possibly an AI demo interface",
 }
 
 // sensitivePort names a data, administrative or application server port.
@@ -67,11 +70,11 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
 		Summary:   "Checks whether the host firewall explicitly opens a listening database, administrative or application server port to every address on the internet.",
 		Rationale: "A default-deny firewall only protects what it does not allow. A single \"allow 3306 from anywhere\" rule, often added while debugging, makes a database or admin panel as exposed as if there were no firewall at all.",
-		Detection: "Reads the incoming allow rules of ufw (ufw status verbose), nftables (nft list ruleset, input-hook chains) or iptables (iptables -S, INPUT and ufw chains), and matches rules with no source restriction against network-reachable listening sockets on well-known data, administrative and application server ports.",
+		Detection: "Reads the incoming allow rules of ufw (ufw status verbose), nftables (nft list ruleset, input-hook chains) or iptables (iptables -S, INPUT and ufw chains), and matches rules with no source restriction against network-reachable listening sockets on well-known data, administrative and application server ports. A ufw allow rule listed below a deny or reject rule from anywhere for the same port is never reached and is not counted. A listing command is started only when the kernel side it reads is already loaded (iptables and ufw when /proc/net/ip_tables_names lists the filter table, ip6tables when /proc/net/ip6_tables_names does, nft when nf_tables is in the running kernel), because listing rules can otherwise make the kernel load a firewall module; a firewall whose tables are not loaded has no rules to read.",
 		Fix:       "Delete the rule or restrict it to the addresses that need it, for example: ufw delete allow 3306 && ufw allow from 203.0.113.10 to any port 3306 proto tcp . Better, bind the service to 127.0.0.1 and reach it through an SSH tunnel or VPN.",
 		Verify:    "ufw status numbered  or  nft list ruleset  shows no rule opening that port to Anywhere.",
 		Refs:      []check.Ref{refNIST41, {Title: "ufw(8) manual (Ubuntu)", URL: "https://manpages.ubuntu.com/manpages/noble/man8/ufw.8.html"}},
-		Standards: check.Standards{CWE: []string{"CWE-923", "CWE-1327"}, OWASP: []string{"A05:2021"}, NIST: []string{"SC-7", "AC-4", "CM-7"}, CISTopic: "Restrict firewall rules to required sources"},
+		Standards: check.Standards{CWE: []string{"CWE-923", "CWE-1327"}, OWASP: []string{"A02:2025"}, NIST: []string{"SC-7", "AC-4", "CM-7"}, CISTopic: "Restrict firewall rules to required sources"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			fw := collect.ReadFirewall(ctx, s)
 			if len(fw.Rules) == 0 {
@@ -153,11 +156,11 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:L",
 		Summary:   "Checks whether Docker publishes container ports through its own iptables chains with no DOCKER-USER filtering.",
 		Rationale: "Docker inserts its NAT and FORWARD rules ahead of ufw and of the INPUT chain, so a port published with -p 8080:80 is reachable from the internet even when ufw says the port is denied. Administrators routinely believe the firewall protects these containers when it does not.",
-		Detection: "Reads iptables -S and looks for ACCEPT rules with a destination port in the DOCKER chain (published container ports). Fails when there are such rules and the DOCKER-USER chain contains no DROP or REJECT rule.",
+		Detection: "Reads iptables -S and looks for ACCEPT rules with a destination port in the DOCKER chain (published container ports). Fails when there are such rules and the DOCKER-USER chain contains no DROP or REJECT rule. A listing command is started only when the kernel side it reads is already loaded (iptables and ufw when /proc/net/ip_tables_names lists the filter table, ip6tables when /proc/net/ip6_tables_names does, nft when nf_tables is in the running kernel), because listing rules can otherwise make the kernel load a firewall module; a firewall whose tables are not loaded has no rules to read.",
 		Fix:       "Publish container ports on loopback only (-p 127.0.0.1:8080:80) and put a reverse proxy in front, or add filtering to DOCKER-USER, for example: iptables -I DOCKER-USER -i eth0 ! -s 203.0.113.0/24 -j DROP (persist it with your firewall tooling). Caution: test from an allowed address first; a wrong interface name or source range cuts access to every published container.",
 		Verify:    "docker ps --format '{{.Ports}}'  shows 127.0.0.1 bindings, or iptables -S DOCKER-USER shows DROP rules.",
 		Refs:      []check.Ref{{Title: "Docker documentation, Packet filtering and firewalls", URL: "https://docs.docker.com/engine/network/packet-filtering-firewalls/"}, refNIST41},
-		Standards: check.Standards{CWE: []string{"CWE-923", "CWE-1327"}, OWASP: []string{"A05:2021"}, NIST: []string{"SC-7", "CM-7"}, CISTopic: "Filter container traffic"},
+		Standards: check.Standards{CWE: []string{"CWE-923", "CWE-1327"}, OWASP: []string{"A02:2025"}, NIST: []string{"SC-7", "CM-7"}, CISTopic: "Filter container traffic"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			fw := collect.ReadFirewall(ctx, s)
 			if len(fw.Docker) == 0 {
@@ -228,7 +231,7 @@ func init() {
 		Verify:    "ss -tlnp  shows these ports on 127.0.0.1 or ::1 only.",
 		Refs: []check.Ref{{Title: "Node.js, Inspector security implications", URL: "https://nodejs.org/en/learn/getting-started/debugging#security-implications"},
 			{Title: "Apache Tomcat 9, AJP Connector", URL: "https://tomcat.apache.org/tomcat-9.0-doc/config/ajp.html"}},
-		Standards: check.Standards{CWE: []string{"CWE-489", "CWE-1327"}, OWASP: []string{"A05:2021"}, NIST: []string{"SC-7", "CM-7"}, CISTopic: "Expose applications only through a hardened front end"},
+		Standards: check.Standards{CWE: []string{"CWE-489", "CWE-1327"}, OWASP: []string{"A02:2025"}, NIST: []string{"SC-7", "CM-7"}, CISTopic: "Expose applications only through a hardened front end"},
 		Run:       appPortRun(codePorts, "Debugger or application control ports are network-reachable", "No debugger or application control port is network-reachable"),
 	})
 
@@ -243,7 +246,7 @@ func init() {
 		Verify:    "ss -tlnp  shows these ports on 127.0.0.1 or ::1 only.",
 		Refs: []check.Ref{{Title: "OWASP Node.js Security Cheat Sheet", URL: "https://cheatsheetseries.owasp.org/cheatsheets/Nodejs_Security_Cheat_Sheet.html"},
 			{Title: "Gunicorn documentation, Deploying Gunicorn (behind a proxy)", URL: "https://gunicorn.org/deploy/"}},
-		Standards: check.Standards{CWE: []string{"CWE-1188", "CWE-1327"}, OWASP: []string{"A05:2021"}, NIST: []string{"SC-7", "CM-7"}, CISTopic: "Expose applications only through a hardened front end"},
+		Standards: check.Standards{CWE: []string{"CWE-1188", "CWE-1327"}, OWASP: []string{"A02:2025"}, NIST: []string{"SC-7", "CM-7"}, CISTopic: "Expose applications only through a hardened front end"},
 		Run:       appPortRun(appPorts, "Application server ports are network-reachable", "No application server port is network-reachable"),
 	})
 }

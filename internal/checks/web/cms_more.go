@@ -79,7 +79,7 @@ func init() {
 		Fix:       "chmod 640 <file> and chown it to the site owner with the web server's group (for example chown deploy:www-data wp-config.php); on PHP-FPM pools that run as the site user, 600 or 400 also works. Rotate the database password if other people have shell access.",
 		Verify:    "stat -c '%a %U:%G %n' <file>  shows 640, 600 or 400.",
 		Refs:      []check.Ref{refWPHardening, {Title: "Drupal.org, Securing file permissions and ownership", URL: "https://www.drupal.org/docs/administering-a-drupal-site/security-in-drupal/securing-file-permissions-and-ownership"}},
-		Standards: check.Standards{CWE: []string{"CWE-732", "CWE-260"}, OWASP: []string{"A05:2021"}, WSTG: []string{"WSTG-CONF-09"}, NIST: []string{"AC-3", "SC-28"}},
+		Standards: check.Standards{CWE: []string{"CWE-732", "CWE-260"}, OWASP: []string{"A02:2025"}, WSTG: []string{"WSTG-CONF-09"}, NIST: []string{"AC-3", "SC-28"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			return cmsCheck(ctx, s, "", func(c collect.CMSConfig) []string { return modeCheck(s, c, 0o004, "readable by all users") }, "CMS configuration is readable by all users")
 		},
@@ -95,7 +95,7 @@ func init() {
 		Fix:       "chmod 640 (or 440) <file>. Drupal also expects sites/default to be 555 after installation. Review the file for code you did not add.",
 		Verify:    "stat -c '%a %n' <file>  shows no write bit for group or others.",
 		Refs:      []check.Ref{refWPHardening, {Title: "Drupal.org, Securing file permissions and ownership", URL: "https://www.drupal.org/docs/administering-a-drupal-site/security-in-drupal/securing-file-permissions-and-ownership"}},
-		Standards: check.Standards{CWE: []string{"CWE-732"}, OWASP: []string{"A05:2021"}, WSTG: []string{"WSTG-CONF-09"}, NIST: []string{"AC-3", "CM-5"}},
+		Standards: check.Standards{CWE: []string{"CWE-732"}, OWASP: []string{"A02:2025"}, WSTG: []string{"WSTG-CONF-09"}, NIST: []string{"AC-3", "CM-5"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			return cmsCheck(ctx, s, "", func(c collect.CMSConfig) []string { return modeCheck(s, c, 0o022, "writable by group or others") }, "CMS configuration is writable by other users")
 		},
@@ -111,7 +111,7 @@ func init() {
 		Fix:       "In production set define('WP_DEBUG', false);. If you need logs, use define('WP_DEBUG_LOG', '/path/outside/webroot/wp-debug.log'); together with define('WP_DEBUG_DISPLAY', false);.",
 		Verify:    "grep -E \"WP_DEBUG(_DISPLAY)?'\" wp-config.php",
 		Refs:      []check.Ref{{Title: "WordPress Developer Resources, Debugging in WordPress", URL: "https://developer.wordpress.org/advanced-administration/debug/debug-wordpress/"}},
-		Standards: check.Standards{CWE: []string{"CWE-209", "CWE-489"}, OWASP: []string{"A05:2021"}, WSTG: []string{"WSTG-ERRH-01"}, NIST: []string{"SI-11"}},
+		Standards: check.Standards{CWE: []string{"CWE-209", "CWE-489"}, OWASP: []string{"A02:2025"}, WSTG: []string{"WSTG-ERRH-01"}, NIST: []string{"SI-11"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			return cmsCheck(ctx, s, "WordPress", func(c collect.CMSConfig) []string {
 				dbg, _ := wpDefine(c.Text, "WP_DEBUG")
@@ -134,7 +134,7 @@ func init() {
 		Fix:       "Add define('DISALLOW_FILE_EDIT', true); to wp-config.php above the line that says to stop editing.",
 		Verify:    "The Theme File Editor and Plugin File Editor menus disappear from the dashboard.",
 		Refs:      []check.Ref{refWPHardening, refWPConfig},
-		Standards: check.Standards{CWE: []string{"CWE-94", "CWE-1188"}, OWASP: []string{"A05:2021"}, NIST: []string{"CM-7", "AC-6"}},
+		Standards: check.Standards{CWE: []string{"CWE-94", "CWE-1188"}, OWASP: []string{"A02:2025"}, NIST: []string{"CM-7", "AC-6"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			return cmsCheck(ctx, s, "WordPress", func(c collect.CMSConfig) []string {
 				for _, k := range []string{"DISALLOW_FILE_EDIT", "DISALLOW_FILE_MODS"} {
@@ -157,7 +157,7 @@ func init() {
 		Fix:       "Remove those lines, or set define('WP_AUTO_UPDATE_CORE', 'minor'); so at least security releases install automatically. Keep backups and enable plugin auto-updates where practical.",
 		Verify:    "Dashboard, Updates shows that automatic updates for maintenance and security releases are on.",
 		Refs:      []check.Ref{{Title: "WordPress Developer Resources, Configuring Automatic Background Updates", URL: "https://developer.wordpress.org/advanced-administration/upgrade/upgrading/#configuring-automatic-background-updates"}},
-		Standards: check.Standards{CWE: []string{"CWE-1104"}, OWASP: []string{"A06:2021"}, NIST: []string{"SI-2"}},
+		Standards: check.Standards{CWE: []string{"CWE-1104"}, OWASP: []string{"A03:2025"}, NIST: []string{"SI-2"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			return cmsCheck(ctx, s, "WordPress", func(c collect.CMSConfig) []string {
 				var bad []string
@@ -189,7 +189,7 @@ func init() {
 		Fix:       "In System, Global Configuration set Debug System to No and Error Reporting to None (or System Default), or set public $debug = false; and public $error_reporting = 'none'; in configuration.php.",
 		Verify:    "grep -E 'debug|error_reporting' configuration.php",
 		Refs:      []check.Ref{{Title: "Joomla Documentation, Security Checklist: Site Administration", URL: "https://docs.joomla.org/Security_Checklist/Site_Administration"}},
-		Standards: check.Standards{CWE: []string{"CWE-209", "CWE-489"}, OWASP: []string{"A05:2021"}, WSTG: []string{"WSTG-ERRH-01"}, NIST: []string{"SI-11"}},
+		Standards: check.Standards{CWE: []string{"CWE-209", "CWE-489"}, OWASP: []string{"A02:2025"}, WSTG: []string{"WSTG-ERRH-01"}, NIST: []string{"SI-11"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			return cmsCheck(ctx, s, "Joomla", func(c collect.CMSConfig) []string {
 				var bad []string
@@ -214,7 +214,7 @@ func init() {
 		Fix:       "Block the folder at the web server (Apache: <Directory \"/path/administrator/manifests\"> Require all denied </Directory>; nginx: location ^~ /administrator/manifests/ { deny all; }) and keep Joomla updated.",
 		Verify:    "curl -s -o /dev/null -w '%{http_code}' https://<site>/administrator/manifests/files/joomla.xml  prints 403 or 404.",
 		Refs:      []check.Ref{{Title: "Joomla Documentation, Security Checklist", URL: "https://docs.joomla.org/Security_Checklist"}, {Title: "NVD, CVE-2023-23752", URL: "https://nvd.nist.gov/vuln/detail/cve-2023-23752"}},
-		Standards: check.Standards{CWE: []string{"CWE-497"}, OWASP: []string{"A05:2021", "A06:2021"}, WSTG: []string{"WSTG-INFO-08"}, NIST: []string{"SI-11"}},
+		Standards: check.Standards{CWE: []string{"CWE-497"}, OWASP: []string{"A02:2025", "A03:2025"}, WSTG: []string{"WSTG-INFO-08"}, NIST: []string{"SI-11"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			ver := regexp.MustCompile(`<version>([^<]+)</version>`)
 			return ForEachSite(ctx, s, func(st Site) check.Result {
@@ -239,7 +239,7 @@ func init() {
 		Fix:       "Delete the changelog files after each update, or deny *.txt files in the Drupal root and core folders at the web server, and keep Drupal updated.",
 		Verify:    "curl -s -o /dev/null -w '%{http_code}' https://<site>/core/CHANGELOG.txt  prints 403 or 404.",
 		Refs:      []check.Ref{{Title: "Drupal.org, Security advisories", URL: "https://www.drupal.org/security"}, {Title: "NVD, CVE-2018-7600", URL: "https://nvd.nist.gov/vuln/detail/cve-2018-7600"}},
-		Standards: check.Standards{CWE: []string{"CWE-497"}, OWASP: []string{"A05:2021", "A06:2021"}, WSTG: []string{"WSTG-INFO-08"}, NIST: []string{"SI-11"}},
+		Standards: check.Standards{CWE: []string{"CWE-497"}, OWASP: []string{"A02:2025", "A03:2025"}, WSTG: []string{"WSTG-INFO-08"}, NIST: []string{"SI-11"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			return ForEachSite(ctx, s, func(st Site) check.Result {
 				for _, p := range []string{"/CHANGELOG.txt", "/core/CHANGELOG.txt"} {

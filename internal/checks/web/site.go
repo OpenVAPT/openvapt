@@ -1,10 +1,10 @@
 // Package web contains checks against the websites this machine serves.
 //
 // Sites are discovered from the local Apache, nginx or LiteSpeed config
-// (collect.VHosts). Every request goes to 127.0.0.1 with the site name in the
-// Host header, so the scan never leaves the machine, and only safe GET
-// requests for fixed paths are sent: no payloads, no form submissions, no
-// guessing of passwords.
+// (collect.WebTargets). Every request goes to 127.0.0.1, on the port the
+// site's own configuration names, with the site name in the Host header.
+// Only GET requests (and one HEAD request) for fixed paths are sent: no
+// payloads, no form submissions, no guessing of passwords.
 package web
 
 import (
@@ -28,7 +28,23 @@ var refMDN = func(h string) check.Ref {
 type Site struct {
 	Name  string
 	HTTPS bool
-	Home  sys.HTTPResponse
+	// Port is the loopback port the site was fetched on, from its own
+	// listen or <VirtualHost> directive.
+	Port string
+	Home sys.HTTPResponse
+}
+
+// Label names the site in results: the host name, with the port when it is
+// not the default for the scheme, so a finding on :8443 is not mistaken for
+// one on the default site.
+func (st Site) Label() string { return st.request("/").HostHeader() }
+
+func (st Site) request(path string) sys.HTTPRequest {
+	scheme := "http"
+	if st.HTTPS {
+		scheme = "https"
+	}
+	return sys.HTTPRequest{Scheme: scheme, Vhost: st.Name, Port: st.Port, Path: path}
 }
 
 var cache sync.Map // key: System -> discovered
@@ -50,31 +66,34 @@ func discover(ctx context.Context, s sys.System) discovered {
 		return v.(discovered)
 	}
 	var d discovered
-	got := map[string]int{} // name -> index in d.sites
-	var failed []collect.WebTarget
-	for _, target := range collect.WebTargets(s) {
-		r, err := s.HTTP(ctx, target.Scheme, target.Name, "/")
-		if err != nil {
-			failed = append(failed, target)
-			continue
-		}
-		site := Site{Name: target.Name, HTTPS: target.Scheme == "https", Home: r}
-		if i, dup := got[target.Name]; dup {
-			// The same name on :80 and :443: judge the https site, which is
-			// what visitors should reach (WEB-TLS-001 checks the redirect).
-			if site.HTTPS && !d.sites[i].HTTPS {
-				d.sites[i] = site
-			}
-			continue
-		}
-		got[target.Name] = len(d.sites)
-		d.sites = append(d.sites, site)
+	// One site per name and port. A name that answers over https is judged
+	// over https only, which is what visitors should reach (WEB-TLS-001
+	// checks the redirect); its http targets are fetched but not judged.
+	type fetched struct {
+		site Site
+		err  error
 	}
-	for _, t := range failed {
-		if i, ok := got[t.Name]; ok && (d.sites[i].HTTPS || t.Scheme == "http") {
-			continue // the name answered on its preferred scheme
+	var all []fetched
+	httpsOK := map[string]bool{}
+	judged := map[string]bool{}
+	for _, t := range collect.WebTargets(s) {
+		f := fetched{site: Site{Name: t.Name, HTTPS: t.Scheme == "https", Port: t.Port}}
+		f.site.Home, f.err = s.HTTPDo(ctx, f.site.request("/"))
+		httpsOK[t.Name] = httpsOK[t.Name] || f.site.HTTPS && f.err == nil
+		all = append(all, f)
+	}
+	for _, f := range all {
+		if f.err == nil && (f.site.HTTPS || !httpsOK[f.site.Name]) {
+			judged[f.site.Name] = true
+			d.sites = append(d.sites, f.site)
 		}
-		d.failed = append(d.failed, check.IncompleteR(t.Name, "Configured site did not answer over "+t.Scheme+" on 127.0.0.1; it was not assessed"))
+	}
+	for _, f := range all {
+		if f.err == nil || !f.site.HTTPS && judged[f.site.Name] {
+			continue // answered, or the name answered on another target
+		}
+		req := f.site.request("/")
+		d.failed = append(d.failed, check.IncompleteR(f.site.Label(), "Configured site did not answer over "+req.Scheme+" on 127.0.0.1 port "+req.EffectivePort()+"; it was not assessed"))
 	}
 	cache.Store(s, d)
 	return d
@@ -90,18 +109,36 @@ func ForEachSite(ctx context.Context, s sys.System, fn func(Site) check.Result) 
 	}
 	out := make([]check.Result, 0, len(d.sites)+len(d.failed))
 	for _, site := range d.sites {
-		out = append(out, fn(site))
+		r := fn(site)
+		// Checks name their result after st.Name; a site on a port other
+		// than the scheme default is shown with that port.
+		if r.Target == site.Name {
+			r.Target = site.Label()
+		}
+		out = append(out, r)
 	}
 	return append(out, d.failed...)
 }
 
 // Get fetches a path from a site using the same scheme as its home page.
 func (st Site) Get(ctx context.Context, s sys.System, path string) (sys.HTTPResponse, error) {
-	scheme := "http"
-	if st.HTTPS {
-		scheme = "https"
-	}
-	return s.HTTP(ctx, scheme, st.Name, path)
+	return s.HTTPDo(ctx, st.request(path))
+}
+
+// Head requests a path with HEAD, so only the status line and headers come
+// back and the body is never transferred.
+func (st Site) Head(ctx context.Context, s sys.System, path string) (sys.HTTPResponse, error) {
+	r := st.request(path)
+	r.HeadersOnly = true
+	return s.HTTPDo(ctx, r)
+}
+
+// GetWithProbeOrigin fetches a path with the one fixed Origin request
+// header (sys.ProbeOrigin).
+func (st Site) GetWithProbeOrigin(ctx context.Context, s sys.System, path string) (sys.HTTPResponse, error) {
+	r := st.request(path)
+	r.Origin = true
+	return s.HTTPDo(ctx, r)
 }
 
 // HTML reports whether a response looks like an HTML page (used to ignore

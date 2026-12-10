@@ -93,7 +93,38 @@ func cronCommands(text string, system bool) (cmds []string, path string) {
 // worldWritableDir reports whether a directory is writable by others
 // without the sticky bit (anyone could replace files inside it).
 func worldWritableDir(st sys.FileInfo) bool {
-	return st.IsDir && st.Mode.Perm()&0o002 != 0 && st.Mode&fs.ModeSticky == 0
+	return isDirInfo(st) && st.Mode.Perm()&0o002 != 0 && st.Mode&fs.ModeSticky == 0
+}
+
+// cronTargets returns up to three absolute paths a cron command runs or
+// reads as a program. Shell redirection targets (> /dev/null, 2>> /var/log/x)
+// and device nodes under /dev are dropped: they are not programs, and a
+// device such as /dev/null is world-writable by design.
+func cronTargets(cmd string) []string {
+	var out []string
+	skipNext := false
+	for _, tok := range strings.Fields(cmd) {
+		if skipNext {
+			skipNext = false
+			continue
+		}
+		// A redirection operator: "> file", "2>> file", "&> file", "< file".
+		if i := strings.IndexAny(tok, "<>"); i >= 0 {
+			if strings.Trim(tok, "0123456789&<>|") == "" {
+				skipNext = true // the operand is the next token
+			}
+			continue // "2>/dev/null" carries its operand in the same token
+		}
+		tok = strings.Trim(tok, "\"'`;()&|")
+		if !strings.HasPrefix(tok, "/") || len(tok) < 2 || strings.HasPrefix(tok, "/dev/") {
+			continue
+		}
+		out = append(out, tok)
+		if len(out) == 3 {
+			break
+		}
+	}
+	return out
 }
 
 func init() {
@@ -107,7 +138,7 @@ func init() {
 		Fix:       "chmod o-r each listed file (640 with the service's group, or 600). Move secrets into root-only files, systemd credentials or a secrets manager, and rotate every key or password that was readable.",
 		Verify:    "find /etc /var/www -type f -perm -0004 -name '.env*' -o -type f -perm -0004 -name '*.key'  then re-run this check.",
 		Refs:      []check.Ref{refSecretsCheat, refNISTIA5, refNIST800123Hyg},
-		Standards: check.Standards{CWE: []string{"CWE-312", "CWE-732", "CWE-798"}, OWASP: []string{"A02:2021", "A05:2021"}, NIST: []string{"IA-5", "SC-28", "AC-3"}, CISTopic: "Protect credentials and keys at rest"},
+		Standards: check.Standards{CWE: []string{"CWE-312", "CWE-732", "CWE-798"}, OWASP: []string{"A04:2025", "A02:2025"}, NIST: []string{"IA-5", "SC-28", "AC-3"}, CISTopic: "Protect credentials and keys at rest"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			roots := append([]string{"/etc"}, collect.DocRoots(ctx, s)...)
 			var cands []sys.FileInfo
@@ -122,7 +153,7 @@ func init() {
 					complete = false
 				}
 				for _, f := range w.Files {
-					if f.Mode.Perm()&0o004 != 0 && !f.IsDir && f.Size <= 256<<10 && secretCandidate(filepath.Base(f.Path)) {
+					if f.Mode.IsRegular() && f.Mode.Perm()&0o004 != 0 && !f.IsDir && f.Size <= 256<<10 && secretCandidate(filepath.Base(f.Path)) {
 						cands = append(cands, f)
 					}
 				}
@@ -180,8 +211,9 @@ func init() {
 			var bad []string
 			seen := 0
 			for _, p := range files {
-				st, err := s.Stat(p)
-				if err != nil || st.IsDir {
+				// sshd judges the file a link resolves to, so do the same.
+				st, ok := statEffective(s, p)
+				if !ok || !st.Mode.IsRegular() {
 					continue
 				}
 				seen++
@@ -228,7 +260,7 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
 		Summary:   "Resolves the programs and scripts that system and root cron jobs run and checks whether any is world-writable or sits in a world-writable folder.",
 		Rationale: "HOST-FS-005 protects the cron tables themselves, but a root job that runs /usr/local/bin/backup.sh is only as trustworthy as that file. If any user can edit the script, or replace it in a writable folder, their code runs as root at the next scheduled minute.",
-		Detection: "Parses /etc/crontab, /etc/cron.d/* and root's crontab in /var/spool/cron for job lines, stats every absolute path in each command (up to three per job) and every script in cron.hourly, cron.daily, cron.weekly and cron.monthly, and fails on a file with the 'other write' bit or a parent folder that is world-writable without the sticky bit.",
+		Detection: "Parses /etc/crontab, /etc/cron.d/* and root's crontab in /var/spool/cron for job lines, stats every absolute path in each command (up to three per job, leaving out shell redirection targets and /dev entries, and resolving symbolic links to the file they point to) and every script in cron.hourly, cron.daily, cron.weekly and cron.monthly, and fails on a file with the 'other write' bit or a parent folder that is world-writable without the sticky bit.",
 		Fix:       "chmod o-w <program> and its folder; move scripts out of /tmp or user-writable folders into /usr/local/sbin owned by root; have cron run only files owned by root (chown root:root).",
 		Verify:    "for p in $(awk '/^[^#]/ && NF>6 {print $7}' /etc/crontab /etc/cron.d/*); do stat -c '%a %U %n' $p; done",
 		Refs:      []check.Ref{refCrontab5, refAttackCron},
@@ -266,15 +298,7 @@ func init() {
 			}
 			var targets []string
 			for _, j := range jobs {
-				n := 0
-				for _, tok := range strings.Fields(j.cmd) {
-					if strings.HasPrefix(tok, "/") && len(tok) > 1 {
-						targets = append(targets, tok)
-						if n++; n == 3 {
-							break
-						}
-					}
-				}
+				targets = append(targets, cronTargets(j.cmd)...)
 			}
 			for _, dir := range []string{"/etc/cron.hourly", "/etc/cron.daily", "/etc/cron.weekly", "/etc/cron.monthly"} {
 				m, _ := s.Glob(dir + "/*")
@@ -288,16 +312,22 @@ func init() {
 					continue
 				}
 				checked[p] = true
-				st, err := s.Stat(p)
-				if err != nil || st.IsDir {
+				// Judge the file a link resolves to, never the link (mode
+				// 0777), and only regular files: devices are not programs.
+				st, ok := statEffective(s, p)
+				if !ok || !st.Mode.IsRegular() {
 					continue
 				}
 				seen++
-				if st.Mode.Perm()&0o002 != 0 {
-					bad = append(bad, perm(st.Mode)+" "+p+" is world-writable")
+				real := p
+				if st.Path != "" {
+					real = st.Path
 				}
-				if d, err := s.Stat(filepath.Dir(p)); err == nil && worldWritableDir(d) {
-					bad = append(bad, perm(d.Mode)+" "+filepath.Dir(p)+" (folder of "+filepath.Base(p)+") is world-writable without the sticky bit")
+				if st.Mode.Perm()&0o002 != 0 {
+					bad = append(bad, perm(st.Mode)+" "+real+" is world-writable")
+				}
+				if d, ok := statEffective(s, filepath.Dir(real)); ok && worldWritableDir(d) {
+					bad = append(bad, perm(d.Mode)+" "+filepath.Dir(real)+" (folder of "+filepath.Base(real)+") is world-writable without the sticky bit")
 				}
 			}
 			if len(bad) > 0 {
@@ -368,7 +398,7 @@ func init() {
 					bad = append(bad, fmt.Sprintf("%s: relative PATH entry %q", paths[d], d))
 					continue
 				}
-				st, err := s.Stat(d)
+				st, err := statResolved(s, d)
 				if err != nil {
 					unknown++
 					continue
@@ -542,7 +572,7 @@ func init() {
 				if strings.HasSuffix(sh, "nologin") || strings.HasSuffix(sh, "/false") {
 					continue
 				}
-				st, err := s.Stat(f[5])
+				st, err := statResolved(s, f[5])
 				if err != nil {
 					missing = append(missing, f[0]+": "+f[5]+" does not exist")
 					continue

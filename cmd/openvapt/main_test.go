@@ -52,3 +52,28 @@ func TestDefaultOutDirIsPrivateAndTimestamped(t *testing.T) {
 		t.Fatalf("bad folder %s %v", a, st.Mode().Perm())
 	}
 }
+
+// m7: the dry run does not promise a complete list. It says which
+// operations are fixed and names every family that depends on the machine.
+func TestDryRunWordingIsHonest(t *testing.T) {
+	var f scanFlags
+	usage := scanFlagSet(&f).Lookup("dry-run").Usage
+	if strings.Contains(usage, "every file, command and request") || !strings.Contains(usage, "fixed") || !strings.Contains(usage, "patterns") {
+		t.Errorf("--dry-run help overclaims or hides the patterns: %q", usage)
+	}
+	text := dryRunIntro + dryRunPatterns
+	for _, want := range []string{
+		"nothing will be read or executed", "Fixed", "depend on",
+		"web document root", "EnvironmentFile=", "sshd -T -C", "GET requests to 127.0.0.1", "Host name of each site",
+		"glob pattern", "systemctl is-active <unit>", "handshakes with 127.0.0.1",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("dry run text does not mention %q", want)
+		}
+	}
+	for _, bad := range []string{"every file, command and request", "Every operation above", "--", "—", "–", "secure", "guarantee"} {
+		if strings.Contains(text, bad) {
+			t.Errorf("dry run text contains %q", bad)
+		}
+	}
+}

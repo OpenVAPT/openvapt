@@ -18,13 +18,13 @@ func TestHSTSMaxAgeAdversarial(t *testing.T) {
 }
 
 func TestWeakCSPAdversarial(t *testing.T) {
-	bad := []string{"default-src *; object-src 'none'", "script-src data:; object-src 'none'", "script-src http:; object-src 'none'", "script-src 'unsafe-eval'; object-src 'none'", "default-src 'self'"}
+	bad := []string{"default-src *; object-src 'none'", "script-src data:; object-src 'none'", "script-src http:; object-src 'none'", "script-src 'unsafe-eval'; object-src 'none'", "script-src 'self'"}
 	for _, p := range bad {
 		if weakCSP(p) == "" {
 			t.Errorf("weak policy passed: %s", p)
 		}
 	}
-	if got := weakCSP("default-src 'self'; script-src 'self' 'nonce-abc'; object-src 'none'"); got != "" {
+	if got := weakCSP("default-src 'self'; script-src 'self' 'nonce-abc'; object-src 'none'; base-uri 'self'"); got != "" {
 		t.Errorf("safe policy failed: %s", got)
 	}
 }

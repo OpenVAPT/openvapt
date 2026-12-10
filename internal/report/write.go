@@ -58,6 +58,11 @@ func Load(path string) (*Report, error) {
 
 // WriteAll writes every format into dir with private file permissions
 // (0600): reports describe weaknesses and should not be world-readable.
+//
+// dir is resolved once. It is opened as an os.Root and every check and every
+// file creation then goes through that open folder, never through the path
+// string again, so replacing dir (or a parent) with a link after this point
+// cannot redirect a report that root is writing.
 func (r *Report) WriteAll(dir string, formats []string) ([]string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
@@ -67,22 +72,43 @@ func (r *Report) WriteAll(dir string, formats []string) ([]string, error) {
 		return nil, err
 	}
 	// The report folder itself must not be a symlink. Parent folders may be
-	// (for example /home on some distributions); the ownership and permission
-	// checks below, and exclusive file creation, protect against planted links.
-	if lst, err := os.Lstat(clean); err != nil {
+	// (for example /home on some distributions).
+	lst, err := os.Lstat(clean)
+	if err != nil {
 		return nil, err
-	} else if lst.Mode()&os.ModeSymlink != 0 {
+	}
+	if lst.Mode()&os.ModeSymlink != 0 {
 		return nil, fmt.Errorf("report directory is a symlink: %s", clean)
 	}
-	st, err := os.Stat(clean)
-	if err != nil || !st.IsDir() {
+	root, err := os.OpenRoot(clean)
+	if err != nil {
 		return nil, fmt.Errorf("invalid report directory %s", clean)
 	}
+	defer root.Close()
+	// The folder that was opened must be the one just checked.
+	if st, err := root.Stat("."); err != nil || !os.SameFile(st, lst) {
+		return nil, fmt.Errorf("report directory %s changed while it was being opened", clean)
+	}
+	return r.WriteAllIn(root, clean, formats)
+}
+
+// WriteAllIn writes every format into the open folder root. dir is only the
+// name used in messages and in the returned paths. The folder's owner and
+// mode are read from the open handle, each file is created through it with
+// O_CREATE|O_EXCL (an existing file or a planted link is refused, never
+// followed or overwritten) and mode 0600, and each new file's own owner,
+// type and mode are read back from its descriptor before anything is
+// written to it.
+func (r *Report) WriteAllIn(root *os.Root, dir string, formats []string) ([]string, error) {
+	st, err := root.Stat(".")
+	if err != nil || !st.IsDir() {
+		return nil, fmt.Errorf("invalid report directory %s", dir)
+	}
 	if st.Mode().Perm()&0o077 != 0 {
-		return nil, fmt.Errorf("report directory %s must not be accessible by group or others", clean)
+		return nil, fmt.Errorf("report directory %s must not be accessible by group or others", dir)
 	}
 	if !ownedByCurrentUser(st) {
-		return nil, fmt.Errorf("report directory %s is not owned by the effective user", clean)
+		return nil, fmt.Errorf("report directory %s is not owned by the effective user", dir)
 	}
 	var written []string
 	for _, f := range formats {
@@ -105,12 +131,19 @@ func (r *Report) WriteAll(dir string, formats []string) ([]string, error) {
 		if err != nil {
 			return written, err
 		}
-		p := filepath.Join(clean, name)
-		file, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL|noFollow, 0o600)
+		file, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 		if err != nil {
 			return written, err
 		}
-		if _, err = file.Write(data); err == nil {
+		if fst, serr := file.Stat(); serr != nil {
+			err = serr
+		} else if !fst.Mode().IsRegular() || fst.Mode().Perm()&0o077 != 0 || !ownedByCurrentUser(fst) {
+			err = fmt.Errorf("%s in %s is not a private regular file owned by the effective user", name, dir)
+		}
+		if err == nil {
+			_, err = file.Write(data)
+		}
+		if err == nil {
 			err = file.Sync()
 		}
 		closeErr := file.Close()
@@ -120,7 +153,7 @@ func (r *Report) WriteAll(dir string, formats []string) ([]string, error) {
 		if err != nil {
 			return written, err
 		}
-		written = append(written, p)
+		written = append(written, filepath.Join(dir, name))
 	}
 	return written, nil
 }
@@ -241,7 +274,7 @@ func standardsLine(st check.Standards) string {
 		parts = append(parts, "OWASP Top 10 "+strings.Join(st.OWASP, ", "))
 	}
 	if len(st.ASVS) > 0 {
-		parts = append(parts, "ASVS "+strings.Join(st.ASVS, ", "))
+		parts = append(parts, "ASVS 5.0.0 "+strings.Join(st.ASVS, ", "))
 	}
 	if len(st.WSTG) > 0 {
 		parts = append(parts, strings.Join(st.WSTG, ", "))

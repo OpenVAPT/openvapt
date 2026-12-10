@@ -54,9 +54,12 @@ func registerDepth(r depthRule) {
 		ID: r.id, Title: r.title, Domain: check.DomainNetwork, Severity: r.sev, Category: r.cat, Effort: check.EffortLow, CVSS: r.cvss,
 		Summary: r.summary, Rationale: r.rationale, Detection: r.detection, Fix: r.fix, Verify: r.verify, Refs: r.refs, Standards: r.std,
 		Run: func(ctx context.Context, s sys.System) []check.Result {
-			fs := collect.ReadConfigs(ctx, s, r.patterns...)
+			fs, refused := collect.ReadConfigsGap(ctx, s, r.patterns...)
 			target := strings.Join(r.patterns, ", ")
 			if len(fs) == 0 {
+				if len(refused) > 0 {
+					return []check.Result{check.IncompleteR(strings.Join(refused, ", "), collect.LinkGapMessage, refused...)}
+				}
 				if installed(s, r.markers) {
 					return []check.Result{check.IncompleteR(target, "The service appears installed but its configuration could not be read")}
 				}
@@ -79,6 +82,9 @@ func registerDepth(r depthRule) {
 			if bad {
 				return []check.Result{check.FailR(fs[0].Path, r.summary, ev...)}
 			}
+			if len(refused) > 0 {
+				return []check.Result{check.IncompleteR(fs[0].Path, collect.LinkGapMessage, refused...)}
+			}
 			if anyIncomplete(fs) {
 				return []check.Result{check.IncompleteR(fs[0].Path, "Configuration input was truncated; the setting could not be confirmed")}
 			}
@@ -97,8 +103,8 @@ func registerDepth(r depthRule) {
 var (
 	mysqlFiles   = []string{"/etc/mysql/my.cnf", "/etc/mysql/mysql.conf.d/*.cnf", "/etc/mysql/mariadb.conf.d/*.cnf", "/etc/mysql/conf.d/*.cnf", "/etc/my.cnf", "/etc/my.cnf.d/*.cnf"}
 	mysqlMarkers = []string{"/etc/mysql", "/etc/my.cnf.d", "/usr/sbin/mysqld", "/usr/sbin/mariadbd"}
-	pgConf       = []string{"/etc/postgresql/*/main/postgresql.conf", "/var/lib/pgsql/data/postgresql.conf", "/var/lib/pgsql/*/data/postgresql.conf"}
-	pgHBA        = []string{"/etc/postgresql/*/main/pg_hba.conf", "/var/lib/pgsql/data/pg_hba.conf", "/var/lib/pgsql/*/data/pg_hba.conf"}
+	pgConf       = []string{"/etc/postgresql/*/*/postgresql.conf", "/var/lib/pgsql/data/postgresql.conf", "/var/lib/pgsql/*/data/postgresql.conf"}
+	pgHBA        = []string{"/etc/postgresql/*/*/pg_hba.conf", "/var/lib/pgsql/data/pg_hba.conf", "/var/lib/pgsql/*/data/pg_hba.conf"}
 	pgMarkers    = []string{"/etc/postgresql", "/var/lib/pgsql", "/usr/lib/postgresql"}
 	redisFiles   = []string{"/etc/redis/redis.conf", "/etc/redis.conf"}
 	redisMarkers = []string{"/etc/redis", "/usr/bin/redis-server"}
@@ -112,7 +118,7 @@ var (
 	refRedisSec   = check.Ref{Title: "Redis Security", URL: "https://redis.io/docs/latest/operate/oss_and_stack/management/security/"}
 	refRedisACL   = check.Ref{Title: "Redis ACL", URL: "https://redis.io/docs/latest/operate/oss_and_stack/management/security/acl/"}
 	refNISTSC8    = check.Ref{Title: "NIST SP 800-53 Rev. 5, SC-8 Transmission Confidentiality and Integrity", URL: "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"}
-	refNISTDigest = check.Ref{Title: "NIST SP 800-63B, Digital Identity Guidelines: Authentication", URL: "https://pages.nist.gov/800-63-3/sp800-63b.html"}
+	refNISTDigest = check.Ref{Title: "NIST SP 800-63B-4, Digital Identity Guidelines: Authentication and Authenticator Management", URL: "https://pages.nist.gov/800-63-4/sp800-63b.html"}
 )
 
 // mysqlValue returns every value of key from the [mysqld] or [mariadb]
@@ -168,7 +174,7 @@ var isOff = func(v string) bool {
 
 func init() {
 	dbStd := func(cwe []string, nist ...string) check.Standards {
-		return check.Standards{CWE: cwe, OWASP: []string{"A05:2021"}, ASVS: []string{"14.1.3"}, NIST: nist, CISTopic: "Database server hardening"}
+		return check.Standards{CWE: cwe, OWASP: []string{"A02:2025"}, NIST: nist, CISTopic: "Database server hardening"}
 	}
 
 	// MySQL / MariaDB
@@ -197,7 +203,7 @@ func init() {
 				return false, append(ev, "server is "+fl.String()), "No symbolic-links setting, but MySQL 8.0 and later disable symbolic links by default (the option is removed in 8.4)", ""
 			}
 			if !fl.known() {
-				return false, append(ev, "no symbolic-links setting"), "", "No symbolic-links setting, and the server flavour and version could not be read: MariaDB and MySQL before 8.0 allow symbolic links by default, MySQL 8.0 and later do not"
+				return false, append(ev, "no symbolic-links setting"), "", "No symbolic-links setting, and " + fl.unknownReason() + ": MariaDB and MySQL before 8.0 allow symbolic links by default, MySQL 8.0 and later do not"
 			}
 			return true, append(ev, "no symbolic-links setting; "+fl.String()+" allows symbolic links by default"), "", ""
 		},
@@ -230,7 +236,7 @@ func init() {
 				return false, []string{"secure_file_priv is not set in the option files", "server is " + fl.String()}, "secure_file_priv is not set, but packaged MySQL 8.0 and later builds default it to a dedicated folder (usually /var/lib/mysql-files)", ""
 			}
 			if !fl.known() {
-				return false, []string{"secure_file_priv is not set in the option files"}, "", "secure_file_priv is not set, and the server flavour and version could not be read: MariaDB defaults it to empty (unrestricted), packaged MySQL 8.0 and later restrict it"
+				return false, []string{"secure_file_priv is not set in the option files"}, "", "secure_file_priv is not set, and " + fl.unknownReason() + ": MariaDB defaults it to empty (unrestricted), packaged MySQL 8.0 and later restrict it"
 			}
 			return true, []string{"secure_file_priv is not set in the option files; " + fl.String() + " leaves it empty by default"}, "", ""
 		},
@@ -246,7 +252,7 @@ func init() {
 		verify:    "SHOW VARIABLES LIKE 'require_secure_transport';  should print ON, and  a client that disables TLS (ssl-mode DISABLED) connecting to 127.0.0.1 should be refused.",
 		patterns:  mysqlFiles, markers: mysqlMarkers,
 		refs: []check.Ref{{Title: "MySQL 8.4 Reference Manual, Configuring MySQL to Use Encrypted Connections", URL: "https://dev.mysql.com/doc/refman/8.4/en/using-encrypted-connections.html"}, refNISTSC8},
-		std:  check.Standards{CWE: []string{"CWE-319"}, OWASP: []string{"A02:2021"}, ASVS: []string{"9.2.2"}, NIST: []string{"SC-8", "SC-13"}, CISTopic: "Database transport encryption"},
+		std:  check.Standards{CWE: []string{"CWE-319"}, OWASP: []string{"A04:2025"}, ASVS: []string{"12.3.1"}, NIST: []string{"SC-8", "SC-13"}, CISTopic: "Database transport encryption"},
 		evaluate: func(fs []collect.ConfigFile) (bool, []string) {
 			if skipNetworking(fs) {
 				return false, []string{"skip-networking is on; no TCP connections are accepted"}
@@ -282,7 +288,7 @@ func init() {
 		verify:    "SHOW VARIABLES LIKE 'log_error';  should print the file path.",
 		patterns:  mysqlFiles, markers: mysqlMarkers,
 		refs: []check.Ref{{Title: "MySQL 8.4 Reference Manual, The Error Log", URL: "https://dev.mysql.com/doc/refman/8.4/en/error-log.html"}, refMySQLOpts},
-		std:  check.Standards{CWE: []string{"CWE-778"}, OWASP: []string{"A09:2021"}, ASVS: []string{"7.1.1"}, NIST: []string{"AU-2", "AU-12"}, CISTopic: "Database error logging"},
+		std:  check.Standards{CWE: []string{"CWE-778"}, OWASP: []string{"A09:2025"}, ASVS: []string{"16.3.4"}, NIST: []string{"AU-2", "AU-12"}, CISTopic: "Database error logging"},
 		evaluate: func(fs []collect.ConfigFile) (bool, []string) {
 			ev := mysqlEvidence(fs, "log_error")
 			if !mysqlSet(fs, "log_error") {
@@ -322,12 +328,12 @@ func init() {
 		cvss:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N",
 		summary:   "pg_hba.conf has active rules with the md5 or password method instead of scram-sha-256.",
 		rationale: "The password method sends the password in clear text unless the connection is encrypted; md5 is a fast unsalted construction whose stored hashes work as passwords themselves (pass-the-hash) and which the PostgreSQL documentation describes as obsolete. SCRAM-SHA-256 fixes both.",
-		detection: "Reads pg_hba.conf, ignores comments, and flags every rule whose method is md5 or password. NET-DB-004 already covers trust and open address ranges.",
+		detection: "Reads pg_hba.conf, ignores comments, and flags every rule whose method is md5 or password. NET-DB-004 already covers trust and ident for network clients.",
 		fix:       "Set  password_encryption = scram-sha-256  in postgresql.conf, have every role reset its password so a SCRAM verifier is stored, then change the pg_hba.conf methods to scram-sha-256 and reload.",
 		verify:    "SELECT * FROM pg_hba_file_rules WHERE auth_method IN ('md5','password');  should return no rows.",
 		patterns:  pgHBA, markers: pgMarkers,
 		refs: []check.Ref{refPGAuth, {Title: "PostgreSQL, Password Authentication", URL: "https://www.postgresql.org/docs/current/auth-password.html"}, refNISTDigest},
-		std:  check.Standards{CWE: []string{"CWE-328", "CWE-916"}, OWASP: []string{"A02:2021", "A07:2021"}, ASVS: []string{"2.4.1"}, NIST: []string{"IA-5", "IA-5(1)", "SC-13"}, CISTopic: "Database password hashing and authentication method"},
+		std:  check.Standards{CWE: []string{"CWE-328", "CWE-916"}, OWASP: []string{"A04:2025", "A07:2025"}, ASVS: []string{"11.4.1"}, NIST: []string{"IA-5", "IA-5(1)", "SC-13"}, CISTopic: "Database password hashing and authentication method"},
 		evaluate: func(fs []collect.ConfigFile) (bool, []string) {
 			var ev []string
 			// ReadConfigs keys by the first word ("host"), so rules are
@@ -369,7 +375,7 @@ func init() {
 		verify:    "SHOW ssl;  should print on, and  psql \"sslmode=require host=127.0.0.1\"  should connect.",
 		patterns:  pgConf, markers: pgMarkers,
 		refs: []check.Ref{refPGSSL, refNISTSC8},
-		std:  check.Standards{CWE: []string{"CWE-319"}, OWASP: []string{"A02:2021"}, ASVS: []string{"9.2.2"}, NIST: []string{"SC-8", "SC-13"}, CISTopic: "Database transport encryption"},
+		std:  check.Standards{CWE: []string{"CWE-319"}, OWASP: []string{"A04:2025"}, ASVS: []string{"12.3.1"}, NIST: []string{"SC-8", "SC-13"}, CISTopic: "Database transport encryption"},
 		evaluate: func(fs []collect.ConfigFile) (bool, []string) {
 			la, ok := pgValue(fs, "listen_addresses")
 			if ok && la == "" {
@@ -399,7 +405,7 @@ func init() {
 		verify:    "SHOW log_connections;  should print on (or a non-empty list).",
 		patterns:  pgConf, markers: pgMarkers,
 		refs: []check.Ref{refPGLog},
-		std:  check.Standards{CWE: []string{"CWE-778"}, OWASP: []string{"A09:2021"}, ASVS: []string{"7.1.3"}, NIST: []string{"AU-2", "AU-12", "AC-2(4)"}, CISTopic: "Database connection logging"},
+		std:  check.Standards{CWE: []string{"CWE-778"}, OWASP: []string{"A09:2025"}, ASVS: []string{"16.3.1"}, NIST: []string{"AU-2", "AU-12", "AC-2(4)"}, CISTopic: "Database connection logging"},
 		evaluate: func(fs []collect.ConfigFile) (bool, []string) {
 			v, ok := pgValue(fs, "log_connections")
 			ev := evidence(fs, "log_connections", "log_disconnections")
@@ -421,7 +427,7 @@ func init() {
 		verify:    "SELECT rolname FROM pg_authid WHERE rolpassword LIKE 'md5%';  should return no rows after the resets.",
 		patterns:  pgConf, markers: pgMarkers,
 		refs: []check.Ref{{Title: "PostgreSQL, Password Authentication", URL: "https://www.postgresql.org/docs/current/auth-password.html"}, refPGConn, refNISTDigest},
-		std:  check.Standards{CWE: []string{"CWE-916", "CWE-328"}, OWASP: []string{"A02:2021"}, ASVS: []string{"2.4.1"}, NIST: []string{"IA-5(1)", "SC-13"}, CISTopic: "Database password hashing"},
+		std:  check.Standards{CWE: []string{"CWE-916", "CWE-328"}, OWASP: []string{"A04:2025"}, ASVS: []string{"11.4.2"}, NIST: []string{"IA-5(1)", "SC-13"}, CISTopic: "Database password hashing"},
 		evaluate: func(fs []collect.ConfigFile) (bool, []string) {
 			v, ok := pgValue(fs, "password_encryption")
 			if !ok {
@@ -443,7 +449,7 @@ func init() {
 		verify:    "redis-cli -a <secret> ACL LIST  or  redis-cli CONFIG GET dir  should be refused for the application user.",
 		patterns:  redisFiles, markers: redisMarkers,
 		refs: []check.Ref{refRedisSec, refRedisACL},
-		std:  check.Standards{CWE: []string{"CWE-749"}, OWASP: []string{"A01:2021", "A05:2021"}, ASVS: []string{"14.1.3"}, NIST: []string{"AC-6", "CM-7"}, CISTopic: "Data store administrative command restriction"},
+		std:  check.Standards{CWE: []string{"CWE-749"}, OWASP: []string{"A01:2025", "A02:2025"}, NIST: []string{"AC-6", "CM-7"}, CISTopic: "Data store administrative command restriction"},
 		evaluateSys: func(_ context.Context, _ sys.System, fs []collect.ConfigFile) (bool, []string, string) {
 			renamed := map[string]bool{}
 			for _, v := range values(fs, "rename-command") {

@@ -52,7 +52,7 @@ func init() {
 				{"/etc/passwd", 0o022, "writable by group or others"},
 				{"/etc/group", 0o022, "writable by group or others"},
 			} {
-				st, err := s.Stat(f.path)
+				st, err := statResolved(s, f.path)
 				if err != nil {
 					continue
 				}
@@ -85,7 +85,7 @@ func init() {
 		Run: func(_ context.Context, s sys.System) []check.Result {
 			var out []check.Result
 			for _, d := range []string{"/tmp", "/var/tmp"} {
-				st, err := s.Stat(d)
+				st, err := statResolved(s, d)
 				if err != nil {
 					continue
 				}
@@ -120,7 +120,7 @@ func init() {
 			}
 			var bad []string
 			for _, f := range files {
-				if f.Mode.Perm()&0o002 != 0 {
+				if f.Mode.IsRegular() && f.Mode.Perm()&0o002 != 0 {
 					bad = append(bad, perm(f.Mode)+" "+f.Path)
 				}
 			}
@@ -160,7 +160,7 @@ func init() {
 					complete = false
 				}
 				for _, f := range walk.Files {
-					if f.Mode&(fs.ModeSetuid|fs.ModeSetgid) != 0 {
+					if f.Mode.IsRegular() && f.Mode&(fs.ModeSetuid|fs.ModeSetgid) != 0 {
 						bad = append(bad, perm(f.Mode)+" "+f.Path)
 					}
 				}
@@ -195,8 +195,11 @@ func init() {
 			var bad []string
 			seen := 0
 			for _, p := range paths {
-				st, err := s.Stat(p)
+				st, err := statResolved(s, p)
 				if err != nil {
+					continue
+				}
+				if !isFileOrDir(st) {
 					continue
 				}
 				seen++
@@ -231,7 +234,7 @@ func worldWritableDirs(s sys.System, root string, depth, limit int) []string {
 				return bad
 			}
 			st, err := s.Stat(p)
-			if err != nil || !st.IsDir {
+			if err != nil || !st.IsDir || st.Mode&fs.ModeSymlink != 0 {
 				continue
 			}
 			seen++

@@ -2,12 +2,16 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/openvapt/openvapt/internal/engine"
+	"github.com/openvapt/openvapt/internal/sys"
 )
 
 func TestScanReportsDirIsPrivateDatedAndNeverReused(t *testing.T) {
@@ -165,6 +169,38 @@ func TestReportsDirHandsOverThroughOpenBase(t *testing.T) {
 	}
 }
 
+// The base folder may belong to the sudo user, who can rename the dated
+// folder and put another in its place after the report is written. The hand
+// over must reach the folder that was written, through its handle, and must
+// not touch whatever now carries the name.
+func TestReportsDirHandsOverTheWrittenFolderAfterASwap(t *testing.T) {
+	home := t.TempDir()
+	owner := &reportOwner{uid: os.Getuid(), gid: os.Getgid()}
+	d, err := scanReportsDir(home, time.Now(), owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := filepath.Join(d.Path, "report.json")
+	if err := os.WriteFile(f, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	moved := d.Path + ".moved"
+	if err := os.Rename(d.Path, moved); err != nil {
+		t.Fatal(err)
+	}
+	// The planted folder holds no report.json: a hand over by name fails here
+	// (and, with a planted file or link of that name, would chown it).
+	if err := os.Mkdir(d.Path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.finish([]string{f}); err != nil {
+		t.Fatalf("the hand over resolved the dated folder by name again: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(moved, "report.json")); err != nil {
+		t.Fatalf("the written report is gone: %v", err)
+	}
+}
+
 func TestScanReportsDirRefusesBaseOwnedByAnotherUser(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("needs root to create a folder owned by another user")
@@ -184,5 +220,41 @@ func TestScanReportsDirRefusesBaseOwnedByAnotherUser(t *testing.T) {
 		t.Fatalf("the sudo user's own existing folder must be accepted: %v", err)
 	} else {
 		_ = d.finish(nil)
+	}
+}
+
+// m1: the dated folder is opened when it is created. Swapping its name for
+// a link afterwards cannot move the report, and the files are private.
+func TestDefaultReportFolderIsWrittenThroughItsHandle(t *testing.T) {
+	home := t.TempDir()
+	d, err := scanReportsDir(home, time.Now(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	victim := filepath.Join(home, "victim")
+	if err := os.Mkdir(victim, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	moved := d.Path + ".moved"
+	if err := os.Rename(d.Path, moved); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(victim, d.Path); err != nil {
+		t.Fatal(err)
+	}
+	r := engine.Run(context.Background(), &sys.Fake{}, engine.Options{Only: []string{"HOST-OS-001"}})
+	files, err := d.write(r, []string{"json", "md"})
+	if err != nil || len(files) != 2 {
+		t.Fatalf("write: %v %v", files, err)
+	}
+	_ = d.base.Close()
+	_ = d.dir.Close()
+	if left, _ := os.ReadDir(victim); len(left) != 0 {
+		t.Fatalf("the report followed the planted link: %v", left)
+	}
+	for _, name := range []string{"report.json", "report.md"} {
+		if st, err := os.Lstat(filepath.Join(moved, name)); err != nil || st.Mode().Perm() != 0o600 || !st.Mode().IsRegular() {
+			t.Errorf("%s: %v %v", name, st, err)
+		}
 	}
 }

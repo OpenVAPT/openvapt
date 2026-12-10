@@ -19,14 +19,6 @@ func addDocRoot(f *sys.Fake) {
 	}
 }
 
-func phpSessionKey() string {
-	var b strings.Builder
-	for _, k := range []string{"session.cookie_httponly", "session.use_strict_mode", "session.cookie_samesite"} {
-		b.WriteString("echo ini_get('" + k + "'),\"\\n\";")
-	}
-	return "php -r " + b.String()
-}
-
 func init() {
 	Register(func(f *sys.Fake) {
 		addDocRoot(f)
@@ -52,12 +44,10 @@ func init() {
 		f.HTTPResp["https://"+site+"/phpmyadmin/"] = sys.HTTPResponse{Status: 200, Header: http.Header{"Content-Type": {"text/html"}}, Body: "<html><title>phpMyAdmin</title></html>"}
 		f.HTTPResp["https://"+site+"/_profiler/"] = sys.HTTPResponse{Status: 200, Header: http.Header{"Content-Type": {"text/html"}}, Body: "<html><title>Symfony Profiler</title></html>"}
 		f.HTTPResp["https://"+site+"/wp-json/wp/v2/users"] = js(`[{"id":1,"name":"admin","slug":"admin"}]`)
-		f.Commands[phpSessionKey()] = "\n0\n\n"
 	}, func(f *sys.Fake) {
 		addDocRoot(f)
 		f.Infos["/var/www/shop/index.php"] = sys.FileInfo{Path: "/var/www/shop/index.php", Mode: 0o644}
 		f.HTTPResp["https://"+site+"/.well-known/security.txt"] = sys.HTTPResponse{Status: 200, Header: http.Header{"Content-Type": {"text/plain"}},
 			Body: "Contact: https://github.com/OpenVAPT/openvapt/security/advisories/new\nExpires: 2027-10-13T00:00:00Z\n"}
-		f.Commands[phpSessionKey()] = "1\n1\nLax\n"
 	})
 }

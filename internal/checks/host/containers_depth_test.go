@@ -1,7 +1,9 @@
 package host
 
 import (
+	"fmt"
 	"io/fs"
+	"strings"
 	"testing"
 
 	"github.com/openvapt/openvapt/internal/check"
@@ -53,8 +55,6 @@ func TestDockerDaemonDepthTable(t *testing.T) {
 		{"HOST-CTR-010", `{"debug": true}`, check.Fail},
 		{"HOST-CTR-010", `{"experimental": true}`, check.Fail},
 		{"HOST-CTR-010", `{"debug": false, "insecure-registries": []}`, check.Pass},
-		// HOST-CTR-015 content trust: nothing set system-wide
-		{"HOST-CTR-015", `{}`, check.Fail},
 	} {
 		got := run(t, tc.id, dockerFake(tc.daemon, "", ""))
 		if got.Status != tc.want {
@@ -69,21 +69,71 @@ func TestDockerDaemonDepthTable(t *testing.T) {
 	}
 }
 
-func TestDockerContentTrustSources(t *testing.T) {
-	for _, tc := range []struct {
-		path, text string
-		want       check.Status
-	}{
-		{"/etc/environment", "DOCKER_CONTENT_TRUST=1\n", check.Pass},
-		{"/etc/profile.d/docker.sh", "export DOCKER_CONTENT_TRUST=1\n", check.Pass},
-		{"/etc/systemd/system/docker.service.d/trust.conf", "[Service]\nEnvironment=DOCKER_CONTENT_TRUST=1\n", check.Pass},
-		{"/etc/environment", "DOCKER_CONTENT_TRUST=0\n", check.Fail},
-		{"/etc/environment", "# DOCKER_CONTENT_TRUST=1\n", check.Fail},
-	} {
+// HOST-CTR-015 judges image references, not the retired Docker Content
+// Trust switch.
+func TestImagePinningReplacesContentTrust(t *testing.T) {
+	const digest = "@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	compose := func(images ...string) *sys.Fake {
 		f := dockerFake(`{}`, "", "")
-		f.Files[tc.path] = tc.text
-		if got := run(t, "HOST-CTR-015", f); got.Status != tc.want {
-			t.Errorf("%s=%q: got %s, want %s", tc.path, tc.text, got.Status, tc.want)
+		text := "services:\n"
+		for i, im := range images {
+			text += fmt.Sprintf("  s%d:\n    image: %s\n", i, im)
+		}
+		f.Files["/opt/app/docker-compose.yml"] = text
+		return f
+	}
+	for _, tc := range []struct {
+		name   string
+		images []string
+		want   check.Status
+	}{
+		{"tag only", []string{"nginx:1.27"}, check.Fail},
+		{"no tag", []string{"nginx"}, check.Fail},
+		{"latest in quotes with a comment", []string{`"ghcr.io/acme/app:latest" # prod`}, check.Fail},
+		{"digest", []string{"nginx" + digest}, check.Pass},
+		{"tag and digest", []string{"registry.example.test:5000/acme/app:1.2" + digest}, check.Pass},
+		{"one of two unpinned", []string{"nginx" + digest, "redis:7"}, check.Fail},
+		{"short digest is not a pin", []string{"nginx@sha256:abc"}, check.Fail},
+		{"variable", []string{"${APP_IMAGE}"}, check.Incomplete},
+	} {
+		if got := run(t, "HOST-CTR-015", compose(tc.images...)); got.Status != tc.want {
+			t.Errorf("%s: got %s (%s %v), want %s", tc.name, got.Status, got.Message, got.Evidence, tc.want)
+		}
+	}
+	// Docker installed but no Compose file: nothing was judged.
+	if got := run(t, "HOST-CTR-015", dockerFake(`{}`, "", "")); got.Status != check.Skip {
+		t.Errorf("no compose file: got %s, want skip", got.Status)
+	}
+	// DOCKER_CONTENT_TRUST neither passes nor fails a host any more; it is a note.
+	for _, path := range []string{"/etc/environment", "/etc/profile.d/docker.sh", "/etc/systemd/system/docker.service.d/trust.conf"} {
+		f := compose("nginx:1.27")
+		f.Files[path] = "DOCKER_CONTENT_TRUST=1\n"
+		got := run(t, "HOST-CTR-015", f)
+		if got.Status != check.Fail || !strings.Contains(strings.Join(got.Evidence, "\n"), "retired") {
+			t.Errorf("content trust set in %s with an unpinned image: %s %v", path, got.Status, got.Evidence)
+		}
+		g := dockerFake(`{}`, "", "")
+		g.Files[path] = "DOCKER_CONTENT_TRUST=1\n"
+		if got := run(t, "HOST-CTR-015", g); got.Status == check.Pass || got.Status == check.Fail {
+			t.Errorf("content trust alone decided the result: %s", got.Status)
+		}
+	}
+	// A truncated Compose file is never a clean pass.
+	f := compose("nginx" + digest)
+	f.IncompleteFiles = map[string]bool{"/opt/app/docker-compose.yml": true}
+	if got := run(t, "HOST-CTR-015", f); got.Status != check.Incomplete {
+		t.Errorf("truncated compose file: got %s", got.Status)
+	}
+	// The signature policy of the containers tools is reported as a note.
+	f = compose("nginx" + digest)
+	f.Files["/etc/containers/policy.json"] = `{"default": [{"type": "insecureAcceptAnything"}]}`
+	if got := run(t, "HOST-CTR-015", f); got.Status != check.Pass || !strings.Contains(strings.Join(got.Evidence, "\n"), "insecureAcceptAnything") {
+		t.Errorf("policy note: %s %v", got.Status, got.Evidence)
+	}
+	c := check.Get("HOST-CTR-015")
+	for _, bad := range []string{"docker trust sign", "Add  DOCKER_CONTENT_TRUST"} {
+		if strings.Contains(c.Fix, bad) {
+			t.Errorf("Fix still recommends the retired control: %q", bad)
 		}
 	}
 }

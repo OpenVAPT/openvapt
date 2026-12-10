@@ -21,6 +21,15 @@ func sshRSASHA1(alg string) bool {
 	return alg == "ssh-rsa" || alg == "ssh-rsa-cert-v01@openssh.com"
 }
 
+// sshDefaultWeakMAC reports the SHA-1 and 64-bit tag MACs that the upstream
+// OpenSSH default MACs list still contains (sshd_config(5)): hmac-sha1,
+// hmac-sha1-etm, umac-64 and umac-64-etm. They are reported like any other
+// weak algorithm, with a note that deleting custom lines does not remove
+// them.
+func sshDefaultWeakMAC(alg string) bool {
+	return strings.HasPrefix(alg, "hmac-sha1") && !strings.Contains(alg, "-96") || strings.HasPrefix(alg, "umac-64")
+}
+
 func init() {
 	check.Register(&check.Check{
 		ID:        "HOST-SSH-004",
@@ -30,24 +39,37 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N",
 		Summary:   "Checks the SSH ciphers, MACs, key exchange and host key algorithms for outdated choices.",
 		Rationale: "CBC-mode ciphers, RC4, MD5/SHA-1 MACs and 1024-bit Diffie-Hellman have known practical weaknesses. Offering them lets a network attacker downgrade or weaken the session.",
-		Detection: "Reads ciphers, macs, kexalgorithms and hostkeyalgorithms from sshd -T and flags any algorithm whose name contains a known-weak fragment, plus the SHA-1 based ssh-rsa host key signature algorithm.",
-		Fix:       "Remove the listed algorithms. On OpenSSH 8.x and later the defaults are already strong: delete any custom Ciphers/MACs/KexAlgorithms lines, or set explicit modern lists such as  Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com  then reload sshd.",
-		Verify:    "sshd -T | grep -Ei '^(ciphers|macs|kexalgorithms)'  should list no cbc, arcfour, md5 or sha1 entries, and hostkeyalgorithms should not list ssh-rsa.",
+		Detection: "Reads ciphers, macs, kexalgorithms, hostkeyalgorithms, pubkeyacceptedalgorithms and casignaturealgorithms from sshd -T and flags any algorithm whose name contains a known-weak fragment, plus the SHA-1 based ssh-rsa signature algorithm in the three signature lists. The OpenSSH default MACs list still contains hmac-sha1 and umac-64 (64-bit tags), so a server with no custom MACs line is reported for those two, with a note saying so.",
+		Fix:       "Remove the listed algorithms. For ciphers, key exchange and signature algorithms, deleting old custom lines is usually enough on OpenSSH 8.8 and later. For MACs it is not: the default list still offers hmac-sha1 and umac-64, so set an explicit line such as  MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,umac-128-etm@openssh.com  (or subtract them with  MACs -hmac-sha1,hmac-sha1-etm@openssh.com,umac-64@openssh.com,umac-64-etm@openssh.com ). Explicit modern cipher list if wanted:  Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com . Check that your SSH clients support what is left, run  sshd -t , then reload sshd from a second session.",
+		Verify:    "sshd -T | grep -Ei '^(ciphers|macs|kexalgorithms)'  should list no cbc, arcfour, md5, sha1 or umac-64 entries;  sshd -T | grep -Ei '^(hostkeyalgorithms|pubkeyacceptedalgorithms|casignaturealgorithms)'  should not list ssh-rsa.",
 		Refs: []check.Ref{refSSHDManual,
 			{Title: "RFC 9142, Key Exchange Method Updates for SSH", URL: "https://www.rfc-editor.org/rfc/rfc9142.html"},
 			{Title: "NIST SP 800-131A Rev. 2, Transitioning Cryptographic Algorithms", URL: "https://csrc.nist.gov/pubs/sp/800/131/a/r2/final"}},
-		Standards: check.Standards{CWE: []string{"CWE-327"}, OWASP: []string{"A02:2021"}, NIST: []string{"SC-8", "SC-13"}, CISTopic: "SSH server configuration: approved ciphers, MACs and KEX"},
+		Standards: check.Standards{CWE: []string{"CWE-327"}, OWASP: []string{"A04:2025"}, NIST: []string{"SC-8", "SC-13"}, CISTopic: "SSH server configuration: approved ciphers, MACs and KEX"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			cfg, ok := collect.SSHD(ctx, s)
 			if !ok {
 				return []check.Result{check.SkipR("sshd", "SSH daemon configuration not found")}
 			}
 			var bad []string
-			for _, key := range []string{"ciphers", "macs", "kexalgorithms", "hostkeyalgorithms"} {
+			for _, key := range []string{"ciphers", "macs", "kexalgorithms", "hostkeyalgorithms", "pubkeyacceptedalgorithms", "casignaturealgorithms"} {
+				signing := key != "ciphers" && key != "macs" && key != "kexalgorithms"
 				for _, alg := range strings.Split(cfg[key], ",") {
+					alg = strings.TrimSpace(alg)
+					if alg == "" {
+						continue
+					}
+					if signing && sshRSASHA1(alg) {
+						bad = append(bad, key+": "+alg+" (RSA signatures with SHA-1)")
+						continue
+					}
 					for _, w := range weakSSH {
-						if alg != "" && (strings.Contains(alg, w) || key == "hostkeyalgorithms" && sshRSASHA1(alg)) {
-							bad = append(bad, key+": "+alg)
+						if strings.Contains(alg, w) {
+							note := ""
+							if key == "macs" && sshDefaultWeakMAC(alg) {
+								note = " (still in the OpenSSH default list; needs an explicit MACs line to remove)"
+							}
+							bad = append(bad, key+": "+alg+note)
 							break
 						}
 					}

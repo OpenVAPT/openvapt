@@ -24,7 +24,7 @@ func init() {
 		Fix:       "Apache: Header always set Strict-Transport-Security \"max-age=31536000; includeSubDomains\" . nginx: add_header Strict-Transport-Security \"max-age=31536000; includeSubDomains\" always; . Only add 'preload' once every subdomain supports HTTPS.",
 		Verify:    "curl -sI https://<site>/ | grep -i strict-transport-security",
 		Refs:      []check.Ref{{Title: "RFC 6797, HTTP Strict Transport Security", URL: "https://www.rfc-editor.org/rfc/rfc6797.html"}, refHTTPHeadersCS, refMDN("Strict-Transport-Security")},
-		Standards: check.Standards{CWE: []string{"CWE-319", "CWE-523"}, OWASP: []string{"A05:2021"}, ASVS: []string{"14.4.5"}, WSTG: []string{"WSTG-CONF-07"}, NIST: []string{"SC-8"}},
+		Standards: check.Standards{CWE: []string{"CWE-319", "CWE-523"}, OWASP: []string{"A02:2025"}, ASVS: []string{"3.4.1"}, WSTG: []string{"WSTG-CONF-07"}, NIST: []string{"SC-8"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			return ForEachSite(ctx, s, func(st Site) check.Result {
 				// Browsers honour HSTS on any HTTPS response, redirects
@@ -50,30 +50,27 @@ func init() {
 
 	check.Register(&check.Check{
 		ID:        "WEB-HDR-002",
-		Title:     "Missing Content Security Policy",
+		Title:     "Missing or Weak Content Security Policy",
 		Domain:    check.DomainWeb,
 		Severity:  check.Medium,
 		CVSS:      "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
-		Summary:   "Checks that each site sends a Content-Security-Policy header.",
+		Summary:   "Checks that each site sends an enforced Content-Security-Policy that really restricts scripts and plugins.",
 		Rationale: "A CSP limits where scripts may load from, turning many cross-site scripting (XSS) bugs from account takeover into a blocked request.",
-		Detection: "Reads Content-Security-Policy from each site's home page. Missing fails. A policy containing 'unsafe-inline' in script-src (without a nonce or hash) or a bare * source is reported as weak.",
-		Fix:       "Start with a report-only policy to find what the site loads, then enforce, for example: Content-Security-Policy: default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'",
+		Detection: "Reads every Content-Security-Policy header on each site's home page and evaluates it with the CSP Level 3 rules: script-src-elem and script-src-attr fall back to script-src and then default-src, object-src falls back to default-src, 'unsafe-inline' is ignored when the list has a nonce or hash, and host and scheme sources are ignored under 'strict-dynamic'. Fails when the header is missing, when only the report-only header is sent, when scripts are not restricted, when inline scripts or 'unsafe-eval' are allowed, when a script source is too broad (*, https:, http:, data:, blob:, or a public hosting or package host where anyone can publish), when object-src is unrestricted, or when nonces or hashes are used without base-uri. With several policies a weakness counts only if every policy has it, because browsers enforce them together.",
+		Fix:       "Start with a report-only policy to find what the site loads, then enforce, for example: Content-Security-Policy: default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self' . For pages with inline scripts prefer a nonce-based policy: script-src 'nonce-<random per response>' 'strict-dynamic'; object-src 'none'; base-uri 'none'",
 		Verify:    "curl -sI https://<site>/ | grep -i content-security-policy",
-		Refs:      []check.Ref{{Title: "OWASP Content Security Policy Cheat Sheet", URL: "https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html"}, {Title: "W3C Content Security Policy Level 3", URL: "https://www.w3.org/TR/CSP3/"}},
-		Standards: check.Standards{CWE: []string{"CWE-1021", "CWE-79"}, OWASP: []string{"A03:2021", "A05:2021"}, ASVS: []string{"14.4.3"}, WSTG: []string{"WSTG-CONF-12"}, NIST: []string{"SI-10"}},
+		Refs:      []check.Ref{{Title: "OWASP Content Security Policy Cheat Sheet", URL: "https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html"}, {Title: "W3C Content Security Policy Level 3", URL: "https://www.w3.org/TR/CSP3/"}, {Title: "Google, Strict CSP", URL: "https://csp.withgoogle.com/docs/strict-csp.html"}},
+		Standards: check.Standards{CWE: []string{"CWE-1021", "CWE-79"}, OWASP: []string{"A05:2025", "A02:2025"}, ASVS: []string{"3.4.3"}, NIST: []string{"SI-10"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			return ForEachSite(ctx, s, func(st Site) check.Result {
 				if r, skip := st.Redirected(); skip {
 					return r
 				}
-				h := st.Home.Header.Get("Content-Security-Policy")
-				if h == "" {
-					return check.FailR(st.Name, "Content-Security-Policy header is missing")
+				ev := append(st.Home.Header.Values("Content-Security-Policy"), st.Home.Header.Values("Content-Security-Policy-Report-Only")...)
+				if reason := judgeCSP(st.Home.Header); reason != "" {
+					return check.FailR(st.Name, reason, ev...)
 				}
-				if reason := weakCSP(h); reason != "" {
-					return check.FailR(st.Name, reason, h)
-				}
-				return check.PassR(st.Name, "Content-Security-Policy is set", h)
+				return check.PassR(st.Name, "Content-Security-Policy is set and restricts scripts and plugins", ev...)
 			})
 		},
 	})
@@ -90,7 +87,7 @@ func init() {
 		Fix:       "Send  Content-Security-Policy: frame-ancestors 'self'  (modern) and  X-Frame-Options: SAMEORIGIN  (older browsers).",
 		Verify:    "curl -sI https://<site>/ | grep -Ei 'x-frame-options|frame-ancestors'",
 		Refs:      []check.Ref{{Title: "OWASP Clickjacking Defense Cheat Sheet", URL: "https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html"}, refMDN("X-Frame-Options")},
-		Standards: check.Standards{CWE: []string{"CWE-1021"}, OWASP: []string{"A04:2021"}, ASVS: []string{"14.4.7"}, WSTG: []string{"WSTG-CLNT-09"}, NIST: []string{"SC-18"}},
+		Standards: check.Standards{CWE: []string{"CWE-1021"}, OWASP: []string{"A06:2025"}, ASVS: []string{"3.4.6"}, WSTG: []string{"WSTG-CLNT-09"}, NIST: []string{"SC-18"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			return ForEachSite(ctx, s, func(st Site) check.Result {
 				if r, skip := st.Redirected(); skip {
@@ -137,17 +134,17 @@ func init() {
 		"Checks that browsers are told not to guess (sniff) content types.",
 		"Without nosniff, a browser may execute an uploaded text or image file as script or HTML, enabling XSS through file uploads.",
 		"Send  X-Content-Type-Options: nosniff  on every response (Apache: Header always set X-Content-Type-Options nosniff; nginx: add_header X-Content-Type-Options nosniff always;).",
-		check.Low, check.Standards{CWE: []string{"CWE-430"}, OWASP: []string{"A05:2021"}, ASVS: []string{"14.4.4"}, NIST: []string{"CM-6"}})
+		check.Low, check.Standards{CWE: []string{"CWE-430"}, OWASP: []string{"A02:2025"}, ASVS: []string{"3.4.4"}, NIST: []string{"CM-6"}})
 	simpleHeader("WEB-HDR-005", "Missing Referrer-Policy", "Referrer-Policy", "",
 		"Checks that each site limits what URL information is leaked to other sites in the Referer header.",
 		"Full URLs can contain session tokens, password-reset links or personal data, which would otherwise be sent to every third-party resource and outbound link.",
 		"Send  Referrer-Policy: strict-origin-when-cross-origin  (or no-referrer). Never use unsafe-url.",
-		check.Low, check.Standards{CWE: []string{"CWE-201"}, OWASP: []string{"A05:2021"}, ASVS: []string{"14.4.6"}, NIST: []string{"CM-6"}})
+		check.Low, check.Standards{CWE: []string{"CWE-201"}, OWASP: []string{"A02:2025"}, ASVS: []string{"3.4.5"}, NIST: []string{"CM-6"}})
 	simpleHeader("WEB-HDR-006", "Missing Permissions-Policy", "Permissions-Policy", "",
 		"Checks that each site restricts powerful browser features (camera, microphone, geolocation) it does not use.",
 		"Restricting features limits what injected or third-party scripts can do in your visitors' browsers.",
 		"Send, for example,  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()  adjusted to the features the site really uses.",
-		check.Low, check.Standards{CWE: []string{"CWE-1188"}, OWASP: []string{"A05:2021"}, NIST: []string{"CM-6", "CM-7"}})
+		check.Low, check.Standards{CWE: []string{"CWE-1188"}, OWASP: []string{"A02:2025"}, NIST: []string{"CM-6", "CM-7"}})
 
 	check.Register(&check.Check{
 		ID:        "WEB-HDR-007",
@@ -161,7 +158,7 @@ func init() {
 		Fix:       "Apache: ServerTokens Prod and ServerSignature Off . nginx: server_tokens off; . PHP: expose_php = Off in php.ini . Remove X-Powered-By in the application or proxy.",
 		Verify:    "curl -sI https://<site>/ | grep -Ei '^(server|x-powered-by)'",
 		Refs:      []check.Ref{refHTTPHeadersCS, {Title: "Apache HTTP Server, ServerTokens directive", URL: "https://httpd.apache.org/docs/2.4/mod/core.html#servertokens"}},
-		Standards: check.Standards{CWE: []string{"CWE-497"}, OWASP: []string{"A05:2021"}, ASVS: []string{"14.3.3"}, WSTG: []string{"WSTG-INFO-02"}, NIST: []string{"CM-7", "SI-11"}},
+		Standards: check.Standards{CWE: []string{"CWE-497"}, OWASP: []string{"A02:2025"}, ASVS: []string{"13.4.6"}, WSTG: []string{"WSTG-INFO-02"}, NIST: []string{"CM-7", "SI-11"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			ver := regexp.MustCompile(`\d+\.\d+`)
 			return ForEachSite(ctx, s, func(st Site) check.Result {
@@ -206,43 +203,6 @@ func hstsMaxAge(h string) (uint64, bool) {
 	}
 	n, err := strconv.ParseUint(value, 10, 64)
 	return n, err == nil
-}
-
-func weakCSP(h string) string {
-	dirs := map[string][]string{}
-	for _, raw := range strings.Split(strings.ToLower(h), ";") {
-		f := strings.Fields(raw)
-		if len(f) > 0 {
-			dirs[f[0]] = f[1:]
-		}
-	}
-	script := dirs["script-src"]
-	if len(script) == 0 {
-		script = dirs["default-src"]
-	}
-	for _, src := range script {
-		if src == "*" || src == "data:" || strings.HasPrefix(src, "http:") {
-			return "CSP permits an unsafe script source"
-		}
-		if src == "'unsafe-eval'" {
-			return "CSP allows unsafe script evaluation"
-		}
-		if src == "'unsafe-inline'" && !hasNonceOrHash(script) {
-			return "CSP allows inline scripts without a nonce or hash"
-		}
-	}
-	if _, ok := dirs["object-src"]; !ok {
-		return "CSP does not restrict object-src"
-	}
-	return ""
-}
-func hasNonceOrHash(src []string) bool {
-	for _, s := range src {
-		if strings.HasPrefix(s, "'nonce-") || strings.HasPrefix(s, "'sha256-") || strings.HasPrefix(s, "'sha384-") || strings.HasPrefix(s, "'sha512-") {
-			return true
-		}
-	}
-	return false
 }
 
 // framingRestricted evaluates CSP frame-ancestors first (browsers ignore

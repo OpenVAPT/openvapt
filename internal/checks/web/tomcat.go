@@ -4,7 +4,9 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/openvapt/openvapt/internal/check"
@@ -25,6 +27,9 @@ type tomcatRule struct {
 	refs                                                             []check.Ref
 	std                                                              check.Standards
 	eval                                                             func(context.Context, sys.System, collect.TomcatInstance) []string
+	// incomplete, when set, lists what could not be decided for an
+	// installation that has no failure. It turns a Pass into Incomplete.
+	incomplete func(context.Context, sys.System, collect.TomcatInstance) []string
 }
 
 func registerTomcat(r tomcatRule) {
@@ -39,6 +44,8 @@ func registerTomcat(r tomcatRule) {
 			for _, t := range ts {
 				if bad := r.eval(ctx, s, t); len(bad) > 0 {
 					out = append(out, check.FailR(t.Conf, r.msg, bad...))
+				} else if open := undecided(ctx, s, r, t); len(open) > 0 {
+					out = append(out, check.IncompleteR(t.Conf, "Could not be decided from the files read", open...))
 				} else {
 					out = append(out, check.PassR(t.Conf, "No issue found"))
 				}
@@ -46,6 +53,106 @@ func registerTomcat(r tomcatRule) {
 			return out
 		},
 	})
+}
+
+func undecided(ctx context.Context, s sys.System, r tomcatRule, t collect.TomcatInstance) []string {
+	if r.incomplete == nil {
+		return nil
+	}
+	return r.incomplete(ctx, s, t)
+}
+
+var tomcatVersionRe = regexp.MustCompile(`Apache Tomcat Version (\d+)\.(\d+)\.(\d+)`)
+var tomcatPkgVersionRe = regexp.MustCompile(`^(?:\d+:)?(\d+)\.(\d+)\.(\d+)`)
+
+// tomcatVersion finds the Tomcat release of one installation. exact is true
+// when it comes from the RELEASE-NOTES file the Apache distribution ships.
+// A distribution package version is returned with exact false: packagers
+// backport fixes, so an old-looking package version proves little, while a
+// new one is still a reliable lower bound.
+func tomcatVersion(ctx context.Context, s sys.System, t collect.TomcatInstance) (v [3]int, exact, ok bool) {
+	name := filepath.Base(t.Conf)
+	for _, p := range []string{filepath.Dir(t.Conf) + "/RELEASE-NOTES", "/usr/share/" + name + "/RELEASE-NOTES"} {
+		if m := tomcatVersionRe.FindStringSubmatch(readText(ctx, s, p)); m != nil {
+			for i := range v {
+				v[i], _ = strconv.Atoi(m[i+1])
+			}
+			return v, true, true
+		}
+	}
+	if !strings.HasPrefix(t.Conf, "/etc/") {
+		return v, false, false
+	}
+	inv, _ := collect.HostInventory(ctx, s)
+	for _, pkg := range inv {
+		if pkg.Package != name {
+			continue
+		}
+		if m := tomcatPkgVersionRe.FindStringSubmatch(pkg.Version); m != nil {
+			for i := range v {
+				v[i], _ = strconv.Atoi(m[i+1])
+			}
+			return v, false, true
+		}
+	}
+	return v, false, false
+}
+
+// ajpLoopbackByDefault reports whether this Tomcat release binds an AJP
+// connector without an address attribute to loopback. That became the
+// default in 9.0.31, 8.5.51 and 7.0.100 (Tomcat migration guides); every
+// 10.x and later release has it. decided is false when the version is
+// unknown or comes from a package whose number is below the threshold.
+func ajpLoopbackByDefault(v [3]int, exact, ok bool) (loopback, decided bool) {
+	if !ok {
+		return false, false
+	}
+	at := func(maj, min, patch int) bool {
+		return v[0] == maj && (v[1] > min || v[1] == min && v[2] >= patch)
+	}
+	if v[0] >= 10 || at(9, 0, 31) || at(8, 5, 51) || at(7, 0, 100) {
+		return true, true
+	}
+	return false, exact
+}
+
+// ajpFindings sorts the AJP connectors of one installation into failures
+// and connectors whose exposure could not be decided.
+func ajpFindings(ctx context.Context, s sys.System, t collect.TomcatInstance) (bad, open []string) {
+	var conns []map[string]string
+	for _, c := range collect.XMLElements(readText(ctx, s, t.Conf+"/server.xml"), "Connector") {
+		if strings.Contains(strings.ToUpper(c["protocol"]), "AJP") {
+			conns = append(conns, c)
+		}
+	}
+	if len(conns) == 0 {
+		return nil, nil
+	}
+	v, exact, ok := tomcatVersion(ctx, s, t)
+	for _, c := range conns {
+		if c["secret"] != "" || c["requiredsecret"] != "" {
+			continue // requests must present the shared secret
+		}
+		port := c["port"]
+		why := "has no secret"
+		if strings.EqualFold(c["secretrequired"], "false") {
+			why = "does not require a secret"
+		}
+		if addr := c["address"]; addr != "" {
+			if !loopbackAddr(addr) {
+				bad = append(bad, "AJP connector on port "+port+" is bound to "+addr+" and "+why)
+			}
+			continue
+		}
+		loop, decided := ajpLoopbackByDefault(v, exact, ok)
+		switch {
+		case decided && !loop:
+			bad = append(bad, fmt.Sprintf("AJP connector on port %s has no address attribute, which in Tomcat %d.%d.%d means every interface, and %s", port, v[0], v[1], v[2], why))
+		case !decided:
+			open = append(open, "AJP connector on port "+port+" has no address attribute and "+why+"; the default address is loopback only from Tomcat 9.0.31, 8.5.51 and 7.0.100, and the installed version could not be established. Set address explicitly or check with  ss -tlnp | grep "+port)
+		}
+	}
+	return bad, open
 }
 
 func readText(ctx context.Context, s sys.System, path string) string {
@@ -78,7 +185,7 @@ func init() {
 		fix:       "If you do not use them, delete the manager and host-manager folders (or apt remove tomcatN-admin). Otherwise keep the default valve in META-INF/context.xml: <Valve className=\"org.apache.catalina.valves.RemoteAddrValve\" allow=\"127\\.\\d+\\.\\d+\\.\\d+|::1|0:0:0:0:0:0:0:1\" /> and reach the Manager through an SSH tunnel.",
 		verify:    "grep -A2 RemoteAddrValve <webapps>/manager/META-INF/context.xml",
 		refs:      []check.Ref{refTomcatSec, {Title: "Apache Tomcat 10.1, Manager App How-To", URL: "https://tomcat.apache.org/tomcat-10.1-doc/manager-howto.html"}},
-		std:       check.Standards{CWE: []string{"CWE-1188", "CWE-923"}, OWASP: []string{"A01:2021", "A05:2021"}, WSTG: []string{"WSTG-CONF-05"}, NIST: []string{"AC-3", "CM-7"}},
+		std:       check.Standards{CWE: []string{"CWE-1188", "CWE-923"}, OWASP: []string{"A01:2025", "A02:2025"}, WSTG: []string{"WSTG-CONF-05"}, NIST: []string{"AC-3", "CM-7"}},
 		eval: func(ctx context.Context, s sys.System, t collect.TomcatInstance) []string {
 			var bad []string
 			for _, app := range []string{"manager", "host-manager"} {
@@ -117,7 +224,7 @@ func init() {
 		fix:       "Remove accounts you do not need. Give the remaining ones long random passwords and store them as digests: configure a CredentialHandler (for example SecretKeyCredentialHandler with PBKDF2) in the Realm and generate hashes with bin/digest.sh. Restart Tomcat.",
 		verify:    "Re-run this check; no administrative user should be listed.",
 		refs:      []check.Ref{refTomcatSec, {Title: "Apache Tomcat 10.1, Realm Configuration How-To (digested passwords)", URL: "https://tomcat.apache.org/tomcat-10.1-doc/realm-howto.html"}},
-		std:       check.Standards{CWE: []string{"CWE-1392", "CWE-521", "CWE-256"}, OWASP: []string{"A07:2021"}, ASVS: []string{"2.1.1", "2.5.4"}, WSTG: []string{"WSTG-ATHN-02"}, NIST: []string{"IA-5"}},
+		std:       check.Standards{CWE: []string{"CWE-1392", "CWE-521", "CWE-256"}, OWASP: []string{"A07:2025"}, ASVS: []string{"6.3.2"}, WSTG: []string{"WSTG-ATHN-02"}, NIST: []string{"IA-5"}},
 		eval: func(ctx context.Context, s sys.System, t collect.TomcatInstance) []string {
 			doc := readText(ctx, s, t.Conf+"/tomcat-users.xml")
 			digest := regexp.MustCompile(`(?i)CredentialHandler`).MatchString(readText(ctx, s, t.Conf+"/server.xml"))
@@ -153,7 +260,7 @@ func init() {
 		fix:       "Disable the port with <Server port=\"-1\" ...> and stop Tomcat through systemd, or set shutdown to a long random string. Restart Tomcat.",
 		verify:    "grep '<Server' <conf>/server.xml  shows port=\"-1\".",
 		refs:      []check.Ref{refTomcatSec, {Title: "Apache Tomcat 10.1 Configuration Reference, The Server Component", URL: "https://tomcat.apache.org/tomcat-10.1-doc/config/server.html"}},
-		std:       check.Standards{CWE: []string{"CWE-1188"}, OWASP: []string{"A05:2021"}, NIST: []string{"CM-6", "CM-7"}},
+		std:       check.Standards{CWE: []string{"CWE-1188"}, OWASP: []string{"A02:2025"}, NIST: []string{"CM-6", "CM-7"}},
 		eval: func(ctx context.Context, s sys.System, t collect.TomcatInstance) []string {
 			for _, srv := range collect.XMLElements(readText(ctx, s, t.Conf+"/server.xml"), "Server") {
 				if srv["port"] != "-1" && srv["shutdown"] == "SHUTDOWN" {
@@ -169,26 +276,18 @@ func init() {
 		cvss:      "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
 		summary:   "Checks for an active AJP connector that has no shared secret and is not bound to loopback, or that disables the secret requirement.",
 		rationale: "AJP is a trusted, unauthenticated protocol between a web server and Tomcat. CVE-2020-1938 (Ghostcat) showed that a reachable AJP port lets an attacker read any file in the web applications and, where uploads exist, execute code. It is listed in the CISA Known Exploited Vulnerabilities catalogue.",
-		detection: "Reads the <Connector> elements of conf/server.xml (comments ignored) and, for those with protocol AJP/1.3 or an AJP protocol class, fails when secretRequired=\"false\" or when there is no secret (or requiredSecret) and the address is not a loopback address.",
+		detection: "Reads the <Connector> elements of conf/server.xml (comments ignored). For those with protocol AJP/1.3 or an AJP protocol class and no secret (or requiredSecret), fails when the address attribute is not a loopback address. When there is no address attribute the answer depends on the release: since Tomcat 9.0.31, 8.5.51 and 7.0.100 an AJP connector listens on loopback by default, and before that on every interface. The release is read from the RELEASE-NOTES file of the installation, or from the distribution package version when that is at or above the threshold. When the release cannot be established the result is Incomplete, not Pass or Fail.",
 		fix:       "If you do not use AJP (most sites proxy over HTTP), delete or comment out the AJP <Connector>. Otherwise set address=\"127.0.0.1\", a long random secret=\"...\" with secretRequired=\"true\", and the same secret in the proxy (mod_proxy_ajp: ProxyPass ... secret=...). Upgrade Tomcat to a supported release.",
 		verify:    "grep -i ajp <conf>/server.xml  and  ss -tlnp | grep 8009  shows nothing or 127.0.0.1 only.",
-		refs:      []check.Ref{refTomcatSec, {Title: "Apache Tomcat 10.1 Configuration Reference, The AJP Connector", URL: "https://tomcat.apache.org/tomcat-10.1-doc/config/ajp.html"}, {Title: "NVD, CVE-2020-1938", URL: "https://nvd.nist.gov/vuln/detail/cve-2020-1938"}},
-		std:       check.Standards{CWE: []string{"CWE-306", "CWE-1327"}, OWASP: []string{"A05:2021", "A06:2021"}, NIST: []string{"SC-7", "AC-3", "CM-7"}},
+		refs:      []check.Ref{refTomcatSec, {Title: "Apache Tomcat 10.1 Configuration Reference, The AJP Connector", URL: "https://tomcat.apache.org/tomcat-10.1-doc/config/ajp.html"}, {Title: "NVD, CVE-2020-1938", URL: "https://nvd.nist.gov/vuln/detail/cve-2020-1938"}, {Title: "Apache Tomcat, Migration Guide for 9.0.x (AJP default address from 9.0.31)", URL: "https://tomcat.apache.org/migration-9.html"}},
+		std:       check.Standards{CWE: []string{"CWE-306", "CWE-1327"}, OWASP: []string{"A02:2025", "A03:2025"}, NIST: []string{"SC-7", "AC-3", "CM-7"}},
 		eval: func(ctx context.Context, s sys.System, t collect.TomcatInstance) []string {
-			var bad []string
-			for _, c := range collect.XMLElements(readText(ctx, s, t.Conf+"/server.xml"), "Connector") {
-				if !strings.Contains(strings.ToUpper(c["protocol"]), "AJP") {
-					continue
-				}
-				port := c["port"]
-				switch {
-				case strings.EqualFold(c["secretrequired"], "false") && !loopbackAddr(c["address"]):
-					bad = append(bad, "AJP connector on port "+port+" is not bound to loopback and does not require a secret")
-				case c["secret"] == "" && c["requiredsecret"] == "" && !loopbackAddr(c["address"]):
-					bad = append(bad, "AJP connector on port "+port+" is not bound to loopback and has no secret")
-				}
-			}
+			bad, _ := ajpFindings(ctx, s, t)
 			return bad
+		},
+		incomplete: func(ctx context.Context, s sys.System, t collect.TomcatInstance) []string {
+			_, open := ajpFindings(ctx, s, t)
+			return open
 		},
 	})
 
@@ -201,7 +300,7 @@ func init() {
 		fix:       "Delete the examples and docs folders from webapps (or apt remove tomcatN-examples tomcatN-docs) and restart Tomcat.",
 		verify:    "ls <webapps>  lists only your own applications (and ROOT).",
 		refs:      []check.Ref{refTomcatSec, {Title: "OWASP WSTG-CONF-02, Test Application Platform Configuration", URL: "https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/02-Test_Application_Platform_Configuration/"}},
-		std:       check.Standards{CWE: []string{"CWE-1188"}, OWASP: []string{"A05:2021"}, WSTG: []string{"WSTG-CONF-02"}, NIST: []string{"CM-7"}},
+		std:       check.Standards{CWE: []string{"CWE-1188"}, OWASP: []string{"A02:2025"}, WSTG: []string{"WSTG-CONF-02"}, NIST: []string{"CM-7"}},
 		eval: func(ctx context.Context, s sys.System, t collect.TomcatInstance) []string {
 			var bad []string
 			for _, w := range t.Webapps {

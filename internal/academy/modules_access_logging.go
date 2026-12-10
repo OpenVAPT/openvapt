@@ -20,7 +20,7 @@ var accessLogging = []Module{
 				"Access control answers one question: may this subject do this action on this object? The subject is a user or a program. The object is a file, a service or a command.",
 				"Authentication proves who the subject is. Authorisation decides what that subject may do. A strong password with a NOPASSWD sudo rule behind it is good authentication and no authorisation.",
 				"Two habits make access control work. Least privilege gives each account only what its job needs. Default deny refuses anything that is not explicitly allowed.",
-				"NIST SP 800-53 groups these controls in the Access Control (AC) and Identification and Authentication (IA) families. CIS Controls v8 covers them in Controls 5 and 6.",
+				"NIST SP 800-53 groups these controls in the Access Control (AC) and Identification and Authentication (IA) families. CIS Controls v8.1 covers them in Controls 5 and 6.",
 			}},
 			{"Who May Log In", []string{
 				"Every account that can log in is a door. Service accounts such as www-data or postgres should have a nologin shell, because nothing should ever log in as them.",
@@ -34,6 +34,7 @@ var accessLogging = []Module{
 				"NOPASSWD removes the second proof. Any process running as that user, including a hijacked web application, becomes root with one command.",
 				"Sudo should run commands in a pseudo-terminal and log to its own file. Then privileged actions are recorded and cannot linger after the session ends.",
 				"Separation of duties means the person who approves a change is not the only person who can make it. On a small server, sudo logs are often the only evidence of who did what.",
+				"The Defaults lines matter as much as the rules. HOST-SUDO-002 reports !authenticate, !env_reset and a password timeout above 15 minutes. It also reports env_keep entries such as LD_PRELOAD or PYTHONPATH, which pass the caller's environment to root commands. HOST-SUDO-003 checks that /etc/sudoers and the files in /etc/sudoers.d belong to root and that nobody else can write to them. Anyone who can edit a sudoers file can become root.",
 			}},
 			{"The Files That Define Access", []string{
 				"Access control is only as strong as the files that store it. /etc/passwd and /etc/group must not be writable by others, or anyone can add a root account.",
@@ -45,8 +46,8 @@ var accessLogging = []Module{
 				"Authentication proves identity and authorisation grants rights. Close every login path that is not needed. Keep sudo rules specific, with a password and a log. Protect the files that store accounts and passwords, and set a strict umask.",
 			}},
 		},
-		KeyTerms:      []string{"Authentication", "Authorisation", "Least Privilege", "Default Deny", "Account Lockout", "Separation of Duties", "Login Shell", "PAM", "umask"},
-		RelatedChecks: []string{"HOST-USR-", "HOST-PWD-", "HOST-KRB-", "HOST-SUDO-", "HOST-SSH-001", "HOST-SSH-002", "HOST-SSH-003", "HOST-SSH-006", "HOST-SSH-008", "HOST-FS-001", "HOST-FS-009"},
+		KeyTerms:      []string{"Authentication", "Authorisation", "Least Privilege", "Default Deny", "Account Lockout", "Separation of Duties", "Login Shell", "PAM", "Umask"},
+		RelatedChecks: []string{"HOST-USR-", "HOST-PWD-", "HOST-KRB-", "HOST-SUDO-", "HOST-SSH-001", "HOST-SSH-002", "HOST-SSH-003", "HOST-SSH-006", "HOST-SSH-008", "HOST-FS-001", "HOST-FS-009", "HOST-SUDO-002", "HOST-SUDO-003"},
 		Lab: []string{
 			"Run: openvapt demo --only HOST-USR-,HOST-PWD-,HOST-SUDO-,HOST-SSH-001,HOST-SSH-003,HOST-FS-001 --out p15",
 			"For each failed check, write one line: who gets in, or what they can do, that they should not.",
@@ -56,10 +57,10 @@ var accessLogging = []Module{
 		},
 		Quiz: []Question{
 			{"A user logs in with a strong password and runs a command through a NOPASSWD sudo rule. What is weak here?", []string{"Authentication", "Authorisation", "Encryption", "Logging"}, 1, "The login proved identity well. The rule grants root with no second proof, so authorisation is weak."},
-			{"Why should service accounts such as www-data have a nologin shell?", []string{"It makes the service start faster", "Nothing should ever log in as them, so the door is closed", "It hides the account from /etc/passwd", "It stops the service writing logs"}, 1, "A login shell on a service account is a door that nothing legitimate uses."},
-			{"What does PAM faillock enforce?", []string{"A minimum password length", "A temporary lock after repeated failed logins", "Key-based SSH authentication", "A dedicated sudo log file"}, 1, "faillock counts failures and locks the account for a while, which slows guessing."},
-			{"Why is a world-readable /etc/shadow a High finding even though nobody can write to it?", []string{"It lets any local user copy the hashes and crack them offline", "It stops users changing their passwords", "It makes logins slower", "It disables sudo"}, 0, "Reading the hashes is enough; cracking happens elsewhere, at leisure."},
-			{"What does a default umask of 022 mean for a report an administrator saves?", []string{"Only root can read it", "Every local user can read it", "It is encrypted at rest", "It is deleted on reboot"}, 1, "022 leaves the read bit for others set, so every new file is readable by every local account."},
+			{"Why should service accounts such as www-data have a nologin shell?", []string{"Nothing should ever log in as them, so the door is closed", "It makes the service start faster", "It hides the account from /etc/passwd", "It stops the service writing logs"}, 0, "A login shell on a service account is a door that nothing legitimate uses."},
+			{"What does PAM faillock enforce?", []string{"A minimum password length", "A dedicated sudo log file", "Key-based SSH authentication", "A temporary lock after repeated failed logins"}, 3, "faillock counts failures and locks the account for a while, which slows guessing."},
+			{"Why is a world-readable /etc/shadow a High finding even though nobody can write to it?", []string{"It makes logins slower", "It stops users changing their passwords", "It lets any local user copy the hashes and crack them offline", "It disables sudo"}, 2, "Reading the hashes is enough; cracking happens elsewhere, at leisure."},
+			{"What does a default umask of 022 mean for a report an administrator saves?", []string{"Only root can read it", "It is deleted on reboot", "It is encrypted at rest", "Every local user can read it"}, 3, "022 leaves the read bit for others set, so every new file is readable by every local account."},
 		},
 		Refs: []Ref{
 			{"NIST SP 800-53 Rev. 5, Security and Privacy Controls (AC and IA families)", "https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final"},
@@ -82,7 +83,7 @@ var accessLogging = []Module{
 			{"Why Logs Are a Control", []string{
 				"Most controls try to stop an attack. Logs are the control that tells you an attack happened, how far it got and what to fix.",
 				"Without logs there is no evidence. You cannot say which account was used, which files changed or when it started. Every later decision becomes a guess.",
-				"CIS Controls v8 gives this its own control, number 8, Audit Log Management. NIST CSF 2.0 calls it Continuous Monitoring (DE.CM). NIST SP 800-92 is the public guide to doing it well.",
+				"CIS Controls v8.1 gives this its own control, number 8, Audit Log Management. NIST CSF 2.0 calls it Continuous Monitoring (DE.CM). NIST SP 800-92 is the public guide to doing it well.",
 			}},
 			{"System Logs That Survive", []string{
 				"Logs must survive a reboot. rsyslog and syslog-ng write to /var/log. The systemd journal keeps logs only in memory unless /var/log/journal exists.",
@@ -117,11 +118,11 @@ var accessLogging = []Module{
 			"On your own machine: ls -l /var/log/auth.log /var/log/secure 2>/dev/null and timedatectl, then compare with the two checks.",
 		},
 		Quiz: []Question{
-			{"What is lost when the systemd journal is kept only in memory?", []string{"Nothing, the journal is copied to syslog automatically", "Every log entry from before the last reboot", "Only kernel messages", "Only messages from user services"}, 1, "Without /var/log/journal the journal is volatile and a reboot erases the evidence."},
-			{"Why should /var/log/auth.log not be readable by every user?", []string{"It slows down logins", "It contains user names, source addresses and sometimes mistyped passwords", "It is needed only by auditd", "Reading it changes its timestamps"}, 1, "Authentication logs are sensitive data; only administrators should read them."},
+			{"What is lost when the systemd journal is kept only in memory?", []string{"Every log entry from before the last reboot", "Nothing, the journal is copied to syslog automatically", "Only kernel messages", "Only messages from user services"}, 0, "Without /var/log/journal the journal is volatile and a reboot erases the evidence."},
+			{"Why should /var/log/auth.log not be readable by every user?", []string{"It slows down logins", "It is needed only by auditd", "It contains user names, source addresses and sometimes mistyped passwords", "Reading it changes its timestamps"}, 2, "Authentication logs are sensitive data; only administrators should read them."},
 			{"What does auditd record that rsyslog does not?", []string{"Web server access lines", "Kernel-level events such as a file opened or a permission changed", "Package update progress", "Cron job output"}, 1, "auditd records what the kernel saw, independent of what programs choose to log."},
-			{"Why does time synchronisation matter for an investigation?", []string{"Events from different machines can be put in the right order", "It encrypts the logs", "It makes logs smaller", "It is required by logrotate"}, 0, "Correlation across sources only works when every clock agrees."},
-			{"What does a log-based blocker such as fail2ban do?", []string{"Deletes old log files", "Blocks sources that repeatedly fail to log in, based on the log", "Replaces the firewall", "Synchronises the clock"}, 1, "It reads failures from the log and adds temporary firewall blocks, turning the log into defence."},
+			{"Why does time synchronisation matter for an investigation?", []string{"It is required by logrotate", "It encrypts the logs", "It makes logs smaller", "Events from different machines can be put in the right order"}, 3, "Correlation across sources only works when every clock agrees."},
+			{"What does a log-based blocker such as fail2ban do?", []string{"Deletes old log files", "Replaces the firewall", "Blocks sources that repeatedly fail to log in, based on the log", "Synchronises the clock"}, 2, "It reads failures from the log and adds temporary firewall blocks, turning the log into defence."},
 		},
 		Refs: []Ref{
 			{"NIST SP 800-92, Guide to Computer Security Log Management", "https://csrc.nist.gov/pubs/sp/800/92/final"},

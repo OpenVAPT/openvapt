@@ -28,8 +28,10 @@ var (
 )
 
 // drupalEOL is the end of security coverage for each Drupal major, from the
-// Drupal core release schedule. Majors not listed are treated as supported.
-var drupalEOL = map[int]string{7: "2025-01-05", 8: "2020-11-02", 9: "2023-11-01"}
+// Drupal core release schedule (checked 2026-12-09). Majors not listed are
+// treated as supported; Drupal 11 has no exact date there yet ("early
+// December 2028").
+var drupalEOL = map[int]string{7: "2025-01-05", 8: "2021-11-17", 9: "2023-11-01", 10: "2026-12-09"}
 
 // joomlaEOL is the end of security support for each Joomla series.
 var joomlaEOL = map[string]string{"1.5": "2012-09-27", "1.6": "2011-08-19", "1.7": "2012-02-24", "2.5": "2014-12-31", "3": "2023-08-17", "4": "2025-10-17"}
@@ -64,12 +66,12 @@ func init() {
 		Severity: check.High, Category: check.CatPatch, Effort: check.EffortHigh,
 		CVSS:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
 		Summary:   "Reads the installed Drupal core version from disk and compares its major release with the Drupal security coverage dates.",
-		Rationale: "Drupal 7, 8 and 9 no longer receive security advisories from the Drupal Security Team. Drupalgeddon (CVE-2014-3704) and Drupalgeddon 2 (CVE-2018-7600) showed how quickly unpatched Drupal sites are taken over at scale.",
-		Detection: "Reads core/lib/Drupal.php (const VERSION) or includes/bootstrap.inc (define('VERSION')) under each local web root and fails when the major release's end-of-life date has passed: 7 (2025-01-05), 8 (2020-11-02), 9 (2023-11-01).",
+		Rationale: "Drupal 7, 8, 9 and 10 no longer receive security advisories from the Drupal Security Team. Drupalgeddon (CVE-2014-3704) and Drupalgeddon 2 (CVE-2018-7600) showed how quickly unpatched Drupal sites are taken over at scale.",
+		Detection: "Reads core/lib/Drupal.php (const VERSION) or includes/bootstrap.inc (define('VERSION')) under each local web root and fails when the major release's end-of-life date has passed: 7 (2025-01-05), 8 (2021-11-17), 9 (2023-11-01), 10 (2026-12-09).",
 		Fix:       "Upgrade to a supported Drupal major with composer (drupal/core-recommended), run drush updatedb and test the site; for Drupal 7, migrate with the Migrate module or commission a rebuild.",
 		Verify:    "drush status --field=drupal-version  or  grep VERSION core/lib/Drupal.php",
 		Refs:      []check.Ref{refDrupalCoreEOL, {Title: "NVD, CVE-2018-7600", URL: "https://nvd.nist.gov/vuln/detail/cve-2018-7600"}},
-		Standards: check.Standards{CWE: []string{"CWE-1104"}, OWASP: []string{"A06:2021"}, ASVS: []string{"14.2.1"}, NIST: []string{"SI-2", "SA-22"}},
+		Standards: check.Standards{CWE: []string{"CWE-1104"}, OWASP: []string{"A03:2025"}, ASVS: []string{"15.2.1"}, NIST: []string{"SI-2", "SA-22"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			d8 := regexp.MustCompile(`const VERSION = '(\d+)\.[\d.]+[^']*'`)
 			d7 := regexp.MustCompile(`define\('VERSION', '(\d+)\.[\d.]+[^']*'\)`)
@@ -108,7 +110,7 @@ func init() {
 		Fix:       "Add to settings.php:  $settings['trusted_host_patterns'] = ['^www\\.example\\.com$', '^example\\.com$'];  then clear caches (drush cr). The status report page should no longer warn about trusted hosts.",
 		Verify:    "drush status-report | grep -i 'trusted host'",
 		Refs:      []check.Ref{refDrupalSettings, {Title: "OWASP WSTG-INPV-17, Testing for Host Header Injection", URL: "https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/07-Input_Validation_Testing/17-Testing_for_Host_Header_Injection/"}},
-		Standards: check.Standards{CWE: []string{"CWE-644", "CWE-346"}, OWASP: []string{"A05:2021"}, ASVS: []string{"14.4.1"}, WSTG: []string{"WSTG-INPV-17"}, NIST: []string{"CM-6", "SI-10"}},
+		Standards: check.Standards{CWE: []string{"CWE-644", "CWE-346"}, OWASP: []string{"A02:2025"}, WSTG: []string{"WSTG-INPV-17"}, NIST: []string{"CM-6", "SI-10"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			trusted := regexp.MustCompile(`\$settings\[\s*['"]trusted_host_patterns['"]\s*\]\s*=`)
 			return cmsCheck(ctx, s, "Drupal", func(c collect.CMSConfig) []string {
@@ -130,7 +132,7 @@ func init() {
 		Fix:       "Update to the current Joomla series through the Joomla Update component (back up first, check extension compatibility, then update), and keep the one-click updater enabled.",
 		Verify:    "grep '<version>' administrator/manifests/files/joomla.xml",
 		Refs:      []check.Ref{refJoomlaEOL, {Title: "Joomla Documentation, Security Checklist", URL: "https://docs.joomla.org/Security_Checklist"}},
-		Standards: check.Standards{CWE: []string{"CWE-1104"}, OWASP: []string{"A06:2021"}, ASVS: []string{"14.2.1"}, NIST: []string{"SI-2", "SA-22"}},
+		Standards: check.Standards{CWE: []string{"CWE-1104"}, OWASP: []string{"A03:2025"}, ASVS: []string{"15.2.1"}, NIST: []string{"SI-2", "SA-22"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			ver := regexp.MustCompile(`<version>\s*(\d+)\.(\d+)[^<]*</version>`)
 			return perRoot(ctx, s, func(root string) (check.Result, bool) {
@@ -165,7 +167,7 @@ func init() {
 		Fix:       "bin/magento deploy:mode:set production  (which also deploys static content and compiles DI), then clear caches. Keep developer mode for staging only.",
 		Verify:    "bin/magento deploy:mode:show  prints production.",
 		Refs:      []check.Ref{refMagentoModes, {Title: "Adobe Commerce documentation, Security best practices", URL: "https://experienceleague.adobe.com/en/docs/commerce-admin/systems/security/security-best-practices"}},
-		Standards: check.Standards{CWE: []string{"CWE-489", "CWE-209"}, OWASP: []string{"A05:2021"}, ASVS: []string{"14.3.2"}, WSTG: []string{"WSTG-CONF-02", "WSTG-ERRH-01"}, NIST: []string{"CM-6", "SI-11"}},
+		Standards: check.Standards{CWE: []string{"CWE-489", "CWE-209"}, OWASP: []string{"A02:2025"}, ASVS: []string{"13.4.2"}, WSTG: []string{"WSTG-CONF-02", "WSTG-ERRH-01"}, NIST: []string{"CM-6", "SI-11"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			mode := regexp.MustCompile(`['"]MAGE_MODE['"]\s*=>\s*['"]([a-z]+)['"]`)
 			seen := map[string]bool{}
@@ -203,7 +205,7 @@ func init() {
 		Fix:       "ghost config url https://<your-domain>  (or edit config.production.json), set up TLS with ghost setup ssl or your reverse proxy, then ghost restart.",
 		Verify:    "ghost config get url  prints an https:// address.",
 		Refs:      []check.Ref{refGhostConfig, {Title: "OWASP Transport Layer Security Cheat Sheet", URL: "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html"}},
-		Standards: check.Standards{CWE: []string{"CWE-319"}, OWASP: []string{"A02:2021", "A05:2021"}, ASVS: []string{"9.1.1"}, WSTG: []string{"WSTG-CRYP-03"}, NIST: []string{"SC-8", "CM-6"}},
+		Standards: check.Standards{CWE: []string{"CWE-319"}, OWASP: []string{"A04:2025", "A02:2025"}, ASVS: []string{"12.2.1"}, WSTG: []string{"WSTG-CRYP-03"}, NIST: []string{"SC-8", "CM-6"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			urlRe := regexp.MustCompile(`"url"\s*:\s*"(https?)://`)
 			paths := collect.ProjectFiles(ctx, s, "config.production.json")
@@ -240,7 +242,7 @@ func init() {
 		Fix:       "Add define('DISABLE_WP_CRON', true); to wp-config.php, run  */5 * * * * www-data php /var/www/<site>/wp-cron.php  from the system cron (or curl the URL from cron), and deny direct requests to wp-cron.php at the web server.",
 		Verify:    "curl -s -o /dev/null -w '%{http_code}' https://<site>/wp-cron.php  prints 403 or 404.",
 		Refs:      []check.Ref{refWPCron, refWPHardening},
-		Standards: check.Standards{CWE: []string{"CWE-770"}, OWASP: []string{"A05:2021"}, WSTG: []string{"WSTG-CONF-05"}, NIST: []string{"CM-7", "SC-5"}},
+		Standards: check.Standards{CWE: []string{"CWE-770"}, OWASP: []string{"A02:2025"}, WSTG: []string{"WSTG-CONF-05"}, NIST: []string{"CM-7", "SC-5"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			return ForEachSite(ctx, s, func(st Site) check.Result {
 				r, err := st.Get(ctx, s, "/wp-cron.php")
@@ -262,7 +264,7 @@ func init() {
 		Fix:       "Return 404 for author queries by id (a small redirect rule or a security plugin's user enumeration protection), and give administrators a nickname and display name that differ from the login name.",
 		Verify:    "curl -sI https://<site>/?author=1 | grep -i location  prints nothing or a 404 page.",
 		Refs:      []check.Ref{refWPBrute, refWPHardening},
-		Standards: check.Standards{CWE: []string{"CWE-204"}, OWASP: []string{"A07:2021"}, WSTG: []string{"WSTG-IDNT-04"}, NIST: []string{"CM-6", "SI-11"}},
+		Standards: check.Standards{CWE: []string{"CWE-204"}, OWASP: []string{"A07:2025"}, WSTG: []string{"WSTG-IDNT-04"}, NIST: []string{"CM-6", "SI-11"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			return ForEachSite(ctx, s, func(st Site) check.Result {
 				r, err := st.Get(ctx, s, "/?author=1")
@@ -284,7 +286,7 @@ func init() {
 		Fix:       "Set $settings['update_free_access'] = FALSE; in settings.php (the default) and run updates as user 1 or with drush updatedb.",
 		Verify:    "grep update_free_access sites/default/settings.php  shows FALSE.",
 		Refs:      []check.Ref{refDrupalUpdate, {Title: "Drupal.org, Securing file permissions and ownership", URL: "https://www.drupal.org/docs/administering-a-drupal-site/security-in-drupal/securing-file-permissions-and-ownership"}},
-		Standards: check.Standards{CWE: []string{"CWE-306"}, OWASP: []string{"A01:2021", "A05:2021"}, ASVS: []string{"4.3.2"}, WSTG: []string{"WSTG-CONF-05"}, NIST: []string{"AC-3", "CM-6"}},
+		Standards: check.Standards{CWE: []string{"CWE-306"}, OWASP: []string{"A01:2025", "A02:2025"}, ASVS: []string{"8.2.1"}, WSTG: []string{"WSTG-CONF-05"}, NIST: []string{"AC-3", "CM-6"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			free := regexp.MustCompile(`(?i)\$settings\[\s*['"]update_free_access['"]\s*\]\s*=\s*TRUE`)
 			return cmsCheck(ctx, s, "Drupal", func(c collect.CMSConfig) []string {

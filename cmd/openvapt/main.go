@@ -28,7 +28,7 @@ import (
 
 	"github.com/openvapt/openvapt/internal/academy"
 	"github.com/openvapt/openvapt/internal/check"
-	_ "github.com/openvapt/openvapt/internal/checks/all"
+	"github.com/openvapt/openvapt/internal/checks/all"
 	"github.com/openvapt/openvapt/internal/engine"
 	"github.com/openvapt/openvapt/internal/lab"
 	"github.com/openvapt/openvapt/internal/redact"
@@ -327,7 +327,7 @@ func addScanFlags(fs *flag.FlagSet, f *scanFlags, defOut string) {
 func scanFlagSet(f *scanFlags) *flag.FlagSet {
 	fs := flag.NewFlagSet("scan", flag.ExitOnError)
 	addScanFlags(fs, f, "")
-	fs.BoolVar(&f.dryRun, "dry-run", false, "print every file, command and request the scan would use, then exit")
+	fs.BoolVar(&f.dryRun, "dry-run", false, "print every fixed path, command and request the scan would use, and the patterns for those that depend on what the machine holds, then exit")
 	fs.BoolVar(&f.accept, "accept-terms", false, "confirm you have read and accept every acknowledgement in 'openvapt terms' (for automation)")
 	return fs
 }
@@ -341,6 +341,126 @@ func demoFlagSet(f *scanFlags, which, seed *string) *flag.FlagSet {
 	return fs
 }
 
+// A dry run reads nothing, so every file looks absent and every pattern
+// matches nothing. The checks therefore reach only the operations that are
+// fixed in the code. Operations behind a condition are declared by the check
+// packages (PlanConditional) and printed with that condition. Operations a
+// real scan derives from what it finds (the files a pattern matches, the
+// sites a web server serves) cannot be listed one by one; dryRunPatterns
+// names those families instead of pretending the list is complete.
+// TestDryRunCoversLabOperations and TestDryRunNamesEveryPathInTheChecks hold
+// the three parts to what the checks do.
+const dryRunIntro = `Dry run: nothing will be read or executed.
+
+A real scan performs three kinds of operation:
+  1. Fixed ones, the same on every machine. Every one of them is listed first.
+  2. Ones that run only when a condition holds (a file exists, a service
+     listens, a package is installed). They are listed second, each with its
+     condition in brackets.
+  3. Ones that depend on what this machine holds. A dry run reads nothing, so
+     it cannot list them one by one; their patterns are listed at the end.
+
+Lines that start with glob are patterns; a real scan reads or stats what
+they match. A star in any other line stands for a name found on this machine.
+
+Fixed operations:
+`
+
+const dryRunConditional = `
+Operations that run only when a condition holds:
+`
+
+// dryRunDocRootNames are the file and folder names, relative to a web
+// document root or project folder, that the checks look for by name. The
+// dry run prints them, and TestDryRunCoversLabOperations accepts an
+// operation under such a folder only when it ends in one of them.
+var dryRunDocRootNames = []string{
+	".*", ".env", ".env.*", ".git", ".git/*", ".git/HEAD", ".hg/*", ".svn/*", "Gemfile.lock",
+	"administrator/manifests/files/joomla.xml", "app.py", "app/etc/env.php", "application-prod.properties",
+	"application-prod.yml", "application.properties", "application.yaml", "application.yml", "bootstrap/cache",
+	"compose.yaml", "compose.yml", "composer.lock", "config.production.json", "config/application.properties",
+	"config/application.yml", "config/credentials/*.key", "config/environments/production.rb", "config/master.key",
+	"config/secrets.yml", "configuration.php", "core/lib/Drupal.php", "docker-compose.yaml", "docker-compose.yml",
+	"includes/bootstrap.inc", "main.py", "package-lock.json", "poetry.lock", "run.py", "server.py", "settings.py",
+	"settings/*.py", "sites/*/settings.php", "storage/framework", "storage/logs", "var/cache", "var/log",
+	"wp-config.php", "wsgi.py", "yarn.lock",
+}
+
+// dryRunNameLines is dryRunDocRootNames wrapped for the dry run text.
+var dryRunNameLines = func() string {
+	var b strings.Builder
+	line := "        "
+	for i, n := range dryRunDocRootNames {
+		if i < len(dryRunDocRootNames)-1 {
+			n += ","
+		}
+		if len(line)+1+len(n) > 79 {
+			b.WriteString(line + "\n")
+			line = "        "
+		}
+		line += " " + n
+	}
+	return b.String() + line
+}()
+
+var dryRunPatterns = `
+Operations that depend on this machine (not listed above, by pattern):
+  read   every file matched by a glob pattern above (the dry run expands none)
+  read   files under each web document root named in the local Apache, nginx or
+         LiteSpeed configuration and under the folder above it, up to three
+         folders deep, as under /srv, /opt, /var/www and /home/* in the glob
+         lines above (never through a link). The names looked for there are:
+` + dryRunNameLines + `
+  walk   file metadata (never contents) under each web document root
+  read   files that the configuration read above points to: Include lines,
+         drop-in folders, and EnvironmentFile= files of systemd units
+  read   the drop-in folder of each systemd unit found, <unit>.d/*.conf, in
+         /etc/systemd/system, /run/systemd/system, /usr/local/lib/systemd/system,
+         /usr/lib/systemd/system and /lib/systemd/system
+  stat   the program each systemd unit starts, and each folder named in a PATH
+         setting of cron, /etc/environment or a login script (metadata only)
+  stat   in the home folder of each account in /etc/passwd: .rhosts, .shosts,
+         .netrc, .ssh and the private keys .ssh/id_* (metadata only); the
+         authorized_keys file of root is read
+  read   in each Tomcat installation found: RELEASE-NOTES, the context files
+         under Catalina/localhost, and web.xml, context.xml and index.html of
+         the manager, host-manager, docs and examples applications
+  http   GET requests to 127.0.0.1 with the Host name of each site found in the
+         local web server configuration, in place of <site> in the http lines
+         above. Those lines are the whole list of paths; no other path is
+         requested. Each request goes over http or https to the port that
+         site's own listen or VirtualHost line names (80 or 443 when it names
+         none). One HEAD request per site asks for /actuator/heapdump (status
+         and headers only, no body), and one GET request per site for /
+         carries the fixed header Origin: https://openvapt-cors-probe.invalid
+  tls    handshakes with 127.0.0.1 on the local TLS ports, with each site name
+         as SNI: TLS 1.2 and 1.3; TLS 1.0 and 1.1 offering every older cipher
+         suite the Go library implements; TLS 1.2 with one weak suite at a
+         time; and TLS 1.3 offering only the key exchange group X25519MLKEM768
+  run    sshd -T -C user=<user>,host=localhost,addr=<address>, once for each user
+         and address named in a Match block of sshd_config (nothing connects)
+  run    systemctl is-active <unit> and systemctl is-enabled <unit> for unit
+         names found on this machine and for a fixed list of legacy service,
+         timer and crash dump units
+  read   /lib/modules/<running kernel release>/modules.builtin, to learn whether
+         nf_tables is built into the kernel, when /sys/module/nf_tables is absent
+
+Every operation, listed or by pattern, is read-only. Requests go to 127.0.0.1
+only. Note that 127.0.0.1 is whatever listens there: a local reverse proxy, an
+SSH port forward or a NAT rule can pass a request on to another host.
+`
+
+// writeDryRun prints what a scan with these options would read, run and
+// send, without doing any of it.
+func writeDryRun(ctx context.Context, w io.Writer, opts engine.Options) {
+	fmt.Fprint(w, dryRunIntro)
+	rec := &sys.Recorder{W: w}
+	engine.Run(ctx, rec, opts)
+	fmt.Fprint(w, dryRunConditional)
+	all.PlanConditional(rec)
+	fmt.Fprint(w, dryRunPatterns)
+}
+
 func cmdScan(ctx context.Context, args []string) error {
 	var f scanFlags
 	fs := scanFlagSet(&f)
@@ -351,10 +471,7 @@ func cmdScan(ctx context.Context, args []string) error {
 
 	opts := f.engineOptions()
 	if f.dryRun {
-		fmt.Println("Dry run: nothing will be read or executed. Operations a real scan would perform:")
-		rec := &sys.Recorder{W: os.Stdout}
-		engine.Run(ctx, rec, opts)
-		fmt.Println("\nEvery operation above is read-only and limited to this machine (127.0.0.1).")
+		writeDryRun(ctx, os.Stdout, opts)
 		return nil
 	}
 	if runtime.GOOS != "linux" {
@@ -460,7 +577,15 @@ func finish(r *report.Report, f scanFlags) error {
 		}
 		f.out = dir
 	}
-	files, err := r.WriteAll(f.out, f.formatList)
+	var files []string
+	var err error
+	if rd != nil {
+		// The default folder was opened when it was created; write through
+		// that handle, not through its path.
+		files, err = rd.write(r, f.formatList)
+	} else {
+		files, err = r.WriteAll(f.out, f.formatList)
+	}
 	if rd != nil {
 		if herr := rd.finish(files); err == nil && herr != nil {
 			err = fmt.Errorf("could not give the report folder back to the sudo user: %w", herr)
@@ -475,7 +600,7 @@ func finish(r *report.Report, f scanFlags) error {
 	}
 	printReports(os.Stdout, files)
 	if r.Integrity != nil && !f.quiet {
-		fmt.Printf("Signed with your local key %s. Anyone can check it with: openvapt verify report.json --key-id %s\n", r.Integrity.KeyID, r.Integrity.KeyID)
+		fmt.Printf("report.json is signed with your local key (the HTML, Markdown and SARIF copies are not signed; check them against the verified JSON).\nKey fingerprint: %s\nAnyone can check it with: openvapt verify report.json --key-id %s\n", r.Integrity.KeyID, r.Integrity.KeyID)
 	}
 	if f.open {
 		openReport(os.Stdout, files, os.Getenv, os.Geteuid())
@@ -586,10 +711,19 @@ func verifyArgs(args []string) (path, keyID string, err error) {
 	return path, *k, nil
 }
 
+// shortKeyIDWarning returns the warning printed when --key-id was given as
+// a legacy short key id, or "" for a full fingerprint or no id at all.
+func shortKeyIDWarning(keyID string) string {
+	if keyID == "" || !sign.IsShortKeyID(keyID) {
+		return ""
+	}
+	return "warning: --key-id is a short key id and was matched as a prefix. A short id (16 characters is 64 bits) can be imitated by another key with enough effort. Ask the report owner for the full 64 character fingerprint and pass that."
+}
+
 func verifyFlagSet(k *string) *flag.FlagSet {
 	fs := flag.NewFlagSet("verify", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	fs.StringVar(k, "key-id", "", "expected signing key id (ask the report owner for it)")
+	fs.StringVar(k, "key-id", "", "expected signing key fingerprint, 64 hex characters (ask the report owner for it); an older 16 character key id is still accepted as a prefix, with a warning")
 	return fs
 }
 
@@ -602,9 +736,13 @@ func cmdVerify(args []string) error {
 	if err != nil {
 		return fmt.Errorf("NOT VERIFIED: %w", err)
 	}
-	fmt.Printf("Verified: unchanged since it was signed by key %s on %s.\n", r.Integrity.KeyID, r.Scan.Finished.Format("2006-01-02 15:04 UTC"))
+	if w := shortKeyIDWarning(keyID); w != "" {
+		fmt.Fprintln(os.Stderr, w)
+	}
+	fmt.Printf("Verified: this JSON file is unchanged since it was signed by key %s on %s.\n", r.Integrity.KeyID, r.Scan.Finished.Format("2006-01-02 15:04 UTC"))
+	fmt.Println("Only report.json is signed. HTML, Markdown and SARIF copies are views; compare them with this file.")
 	if keyID == "" {
-		fmt.Println("Tip: pass --key-id to also confirm WHO signed it (the owner can tell you their key id).")
+		fmt.Println("Tip: pass --key-id to also confirm WHO signed it (the owner can tell you their key fingerprint).")
 	}
 	fmt.Println("A valid signature proves integrity only. It does not prove the machine is secure.")
 	return nil

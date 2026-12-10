@@ -20,7 +20,7 @@ import (
 // (/proc/mounts, stat) except the small text files named in each check.
 //
 // Sources: NIST SP 800-123, NIST SP 800-53 AC-6, CM-6 and CM-7, CIS
-// Controls v8 safeguards 3.3 and 4.1 by id, Linux man-pages.
+// Controls v8.1 safeguards 3.3 and 4.1 by id, Linux man-pages.
 
 var (
 	refMount8   = check.Ref{Title: "mount(8), Linux man-pages (nodev, nosuid, noexec)", URL: "https://man7.org/linux/man-pages/man8/mount.8.html"}
@@ -96,7 +96,7 @@ func init() {
 			Fix:       r.fix,
 			Verify:    "findmnt -no TARGET,OPTIONS " + strings.Join(r.paths, " "),
 			Refs:      []check.Ref{refMount8, refProcMnt, refNIST800123},
-			Standards: check.Standards{CWE: []string{r.cwe}, NIST: []string{"CM-6", "CM-7", "SC-5"}, CISTopic: "Separate partitions and mount options (CIS Controls v8 4.1)"},
+			Standards: check.Standards{CWE: []string{r.cwe}, NIST: []string{"CM-6", "CM-7", "SC-5"}, CISTopic: "Separate partitions and mount options (CIS Controls v8.1 4.1)"},
 			Run: func(ctx context.Context, s sys.System) []check.Result {
 				m, ok := mounts(ctx, s)
 				if !ok {
@@ -133,7 +133,7 @@ func init() {
 		Fix:       "Add noexec to the mount options of each temporary filesystem (systemd tmp.mount drop-in or /etc/fstab) and remount. Some package managers need exec on /tmp during installs; set TMPDIR for them rather than removing noexec.",
 		Verify:    "findmnt -no TARGET,OPTIONS /tmp /var/tmp /dev/shm",
 		Refs:      []check.Ref{refMount8, refNIST800123},
-		Standards: check.Standards{CWE: []string{"CWE-276"}, NIST: []string{"CM-6", "CM-7"}, CISTopic: "noexec on temporary filesystems (CIS Controls v8 4.1)"},
+		Standards: check.Standards{CWE: []string{"CWE-276"}, NIST: []string{"CM-6", "CM-7"}, CISTopic: "noexec on temporary filesystems (CIS Controls v8.1 4.1)"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			m, ok := mounts(ctx, s)
 			if !ok {
@@ -168,7 +168,7 @@ func init() {
 		Fix:       "For each listed file: chmod o-w <path>. Then find the deployment step or chmod 777 habit that created it.",
 		Verify:    "find /usr/local /opt /srv /var/www /home /usr/bin /usr/sbin -xdev -type f -perm -0002  should print nothing.",
 		Refs:      []check.Ref{refNIST800123, refNIST80053},
-		Standards: check.Standards{CWE: []string{"CWE-732"}, NIST: []string{"AC-3", "AC-6", "CM-6"}, CISTopic: "No world-writable files (CIS Controls v8 3.3)"},
+		Standards: check.Standards{CWE: []string{"CWE-732"}, NIST: []string{"AC-3", "AC-6", "CM-6"}, CISTopic: "No world-writable files (CIS Controls v8.1 3.3)"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			var bad []string
 			total, complete, seen := 0, true, false
@@ -186,7 +186,7 @@ func init() {
 				}
 				total += len(w.Files)
 				for _, f := range w.Files {
-					if f.Mode.Perm()&0o002 != 0 {
+					if f.Mode.IsRegular() && f.Mode.Perm()&0o002 != 0 {
 						bad = append(bad, perm(f.Mode)+" "+f.Path)
 					}
 				}
@@ -211,17 +211,21 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:L/I:L/A:N",
 		Summary:   "Looks for files whose owner or group id no longer appears in /etc/passwd or /etc/group.",
 		Rationale: "When an account is deleted, its files keep the numeric id. The next account created with that id silently inherits them, which can hand a new user old keys, scripts or cron jobs.",
-		Detection: "Reads the numeric ids from /etc/passwd and /etc/group, then walks /etc, /usr/local, /opt, /srv, /var/www, /home and /root (metadata only, up to 20000 files per tree, symlinks not followed) and lists files whose uid or gid is unknown. Unreadable account files make the check incomplete.",
+		Detection: "Reads the numeric ids from /etc/passwd and /etc/group, then walks /etc, /usr/local, /opt, /srv, /var/www, /home and /root (metadata only, up to 20000 files per tree, symlinks not followed) and lists files whose uid or gid is unknown. When /etc/nsswitch.conf names another source for passwd or group (sss, ldap, winbind, systemd, nis), ids not found locally may belong to accounts there, so such files make the result incomplete, not a failure. Unreadable account files make the check incomplete.",
 		Fix:       "Decide who should own each listed file and apply  chown <user>:<group> <path>, or remove files that belonged to a deleted account after checking their contents.",
 		Verify:    "find /etc /usr/local /opt /srv /var/www /home -xdev \\( -nouser -o -nogroup \\)  should print nothing.",
 		Refs:      []check.Ref{refNIST800123, {Title: "passwd(5), Linux man-pages", URL: "https://man7.org/linux/man-pages/man5/passwd.5.html"}},
-		Standards: check.Standards{CWE: []string{"CWE-282"}, NIST: []string{"AC-2", "AC-6", "CM-6"}, CISTopic: "No unowned or ungrouped files (CIS Controls v8 3.3)"},
+		Standards: check.Standards{CWE: []string{"CWE-282"}, NIST: []string{"AC-2", "AC-6", "CM-6"}, CISTopic: "No unowned or ungrouped files (CIS Controls v8.1 3.3)"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			uids, ok1 := idSet(ctx, s, "/etc/passwd", 2)
 			gids, ok2 := idSet(ctx, s, "/etc/group", 2)
 			if !ok1 || !ok2 {
 				return []check.Result{check.IncompleteR("/etc/passwd", "Account or group database could not be read")}
 			}
+			// Accounts may also come from a directory service. Those ids are
+			// not in /etc/passwd, so a file owned by one of them would look
+			// ownerless; say so instead of reporting a false finding.
+			remote := nssRemoteSources(ctx, s)
 			var bad []string
 			total, complete, seen := 0, true, false
 			for _, root := range []string{"/etc", "/usr/local", "/opt", "/srv", "/var/www", "/home", "/root"} {
@@ -253,6 +257,10 @@ func init() {
 				if len(bad) > 25 {
 					bad = append(bad[:25], fmt.Sprintf("... and %d more", len(bad)-25))
 				}
+				if len(remote) > 0 {
+					ev := append([]string{"/etc/nsswitch.conf also looks up accounts in: " + strings.Join(remote, ", ") + " (those ids are not in /etc/passwd or /etc/group and cannot be read by this check)"}, bad...)
+					return []check.Result{check.IncompleteR("filesystem", fmt.Sprintf("%d file(s) have an id that is not in the local account files, but accounts also come from a directory service; confirm with  find -nouser -o -nogroup", len(bad)), ev...)}
+				}
 				return []check.Result{check.FailR("filesystem", fmt.Sprintf("%d file(s) have an unknown owner or group", len(bad)), bad...)}
 			}
 			if !seen || !complete {
@@ -268,16 +276,16 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:H/I:H/A:N",
 		Summary:   "Lists set-user-ID and set-group-ID programs in the system binary directories that are not on the documented baseline of what distributions ship.",
 		Rationale: "Every SUID program is a door into another account, usually root. Programs such as nmap, vim, find, python or a custom helper with the SUID bit are a known route to instant root; the fewer unexplained SUID programs, the smaller that door.",
-		Detection: "Walks /bin, /sbin, /usr/bin, /usr/sbin, /usr/libexec and /usr/lib (metadata only, up to 20000 files per tree, symlinks not followed), keeps files with the SUID or SGID bit, and reports those whose file name is not in the baseline list kept in this check's source (passwd, sudo, su, mount, ping, ssh-keysign and about forty others). An empty inventory is reported as incomplete.",
+		Detection: "Walks /bin, /sbin, /usr/bin, /usr/sbin, /usr/libexec and /usr/lib (metadata only, up to 50000 files per tree and 250000 under /usr/lib, symlinks not followed), keeps regular files with the SUID or SGID bit, and reports those that are not on the baseline kept in this check's source: the file name must be on the list (passwd, sudo, su, mount, ping, ssh-keysign and about forty others) and the file must sit directly in a system binary directory or in one of the helper folders distributions use (for example /usr/lib/openssh or /usr/libexec/sssd). A baseline name in any other folder is reported. Under /usr/lib the bulky data trees firmware, modules, python*, node_modules, locale and debug are skipped, so the file limit is not used up before the folders that hold SUID helpers are reached; a SUID or SGID file inside one of those six trees is not seen by this check (the Verify command covers them). A walk that reaches its file limit, or an empty inventory, is reported as incomplete.",
 		Fix:       "For each listed program decide whether the bit is needed. Remove it with  chmod u-s,g-s <path>  or uninstall the package. Record the ones you keep so the next review is quick. Caution: programs such as passwd, sudo, su, mount and ping need their bit to work for normal users; removing it from those breaks password changes and administrator access.",
 		Verify:    "find /bin /sbin /usr/bin /usr/sbin /usr/libexec /usr/lib -xdev -type f -perm /6000  and compare with your record.",
 		Refs:      []check.Ref{refATT1548, refNIST800123},
-		Standards: check.Standards{CWE: []string{"CWE-250"}, NIST: []string{"AC-6", "CM-7"}, CISTopic: "Audit SUID and SGID executables (CIS Controls v8 4.1)"},
+		Standards: check.Standards{CWE: []string{"CWE-250"}, NIST: []string{"AC-6", "CM-7"}, CISTopic: "Audit SUID and SGID executables (CIS Controls v8.1 4.1)"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			var unknown, known []string
 			complete := true
 			for _, root := range []string{"/bin", "/sbin", "/usr/bin", "/usr/sbin", "/usr/libexec", "/usr/lib"} {
-				w, err := s.Walk(ctx, root, 20000)
+				w, err := s.WalkPrune(ctx, root, suidWalkCap(root), suidPrune(root))
 				if err != nil {
 					if !errors.Is(err, fs.ErrNotExist) {
 						complete = false
@@ -288,13 +296,18 @@ func init() {
 					complete = false
 				}
 				for _, f := range w.Files {
-					if f.Mode&(fs.ModeSetuid|fs.ModeSetgid) == 0 {
+					if !f.Mode.IsRegular() || f.Mode&(fs.ModeSetuid|fs.ModeSetgid) == 0 {
 						continue
 					}
-					if suidBaseline[path.Base(f.Path)] {
-						known = append(known, f.Path)
-					} else {
+					switch {
+					case !suidBaseline[path.Base(f.Path)]:
 						unknown = append(unknown, perm(f.Mode)+" "+f.Path)
+					case !suidKnownDir(path.Dir(f.Path)):
+						// A baseline name alone proves nothing: a SUID file
+						// called mount in an odd folder is not mount.
+						unknown = append(unknown, perm(f.Mode)+" "+f.Path+" (a baseline name in a folder distributions do not use for it)")
+					default:
+						known = append(known, f.Path)
 					}
 				}
 			}
@@ -308,7 +321,7 @@ func init() {
 			if !complete || len(known) == 0 {
 				return []check.Result{check.IncompleteR("filesystem", "SUID/SGID inventory was partial or empty")}
 			}
-			return []check.Result{check.PassR("filesystem", fmt.Sprintf("All %d SUID/SGID programs are on the baseline", len(known)))}
+			return []check.Result{check.PassR("filesystem", fmt.Sprintf("All %d SUID/SGID programs are on the baseline", len(known)), "not inspected under /usr/lib: "+strings.Join(suidPruneNames, ", "))}
 		},
 	})
 
@@ -322,7 +335,7 @@ func init() {
 		Fix:       "chmod +t <dir>  for directories that must stay shared, or  chmod o-w <dir>  for those that should not be writable by everyone.",
 		Verify:    "find /var /home /opt /srv /usr/local -xdev -type d -perm -0002 ! -perm -1000  should print nothing.",
 		Refs:      []check.Ref{{Title: "chmod(1), Linux man-pages (restricted deletion flag)", URL: "https://man7.org/linux/man-pages/man1/chmod.1.html"}, refNIST800123},
-		Standards: check.Standards{CWE: []string{"CWE-732", "CWE-377"}, NIST: []string{"AC-3", "CM-6"}, CISTopic: "Sticky bit on world-writable directories (CIS Controls v8 3.3)"},
+		Standards: check.Standards{CWE: []string{"CWE-732", "CWE-377"}, NIST: []string{"AC-3", "CM-6"}, CISTopic: "Sticky bit on world-writable directories (CIS Controls v8.1 3.3)"},
 		Run: func(_ context.Context, s sys.System) []check.Result {
 			var bad []string
 			seen := 0
@@ -355,7 +368,7 @@ func init() {
 		Fix:       "chmod 600 /boot/System.map-* /boot/initrd* /boot/initramfs*  and, on Debian family systems, set  UMASK=0077  in /etc/initramfs-tools/initramfs.conf so new images are created private.",
 		Verify:    "stat -c '%a %n' /boot/System.map-* /boot/initrd*",
 		Refs:      []check.Ref{refKernelDocs, refNIST800123},
-		Standards: check.Standards{CWE: []string{"CWE-497", "CWE-732"}, NIST: []string{"AC-3", "AC-6"}, CISTopic: "Boot file permissions (CIS Controls v8 3.3)"},
+		Standards: check.Standards{CWE: []string{"CWE-497", "CWE-732"}, NIST: []string{"AC-3", "AC-6"}, CISTopic: "Boot file permissions (CIS Controls v8.1 3.3)"},
 		Run: func(_ context.Context, s sys.System) []check.Result {
 			var bad []string
 			seen := 0
@@ -363,7 +376,7 @@ func init() {
 				paths, _ := s.Glob(pat)
 				sort.Strings(paths)
 				for _, p := range paths {
-					st, err := s.Stat(p)
+					st, err := statResolved(s, p)
 					if err != nil || st.IsDir {
 						continue
 					}
@@ -393,7 +406,7 @@ func init() {
 		Fix:       "Create the allow lists:  touch /etc/cron.allow /etc/at.allow && chmod 600 /etc/cron.allow /etc/at.allow && chown root:root /etc/cron.allow /etc/at.allow  then add one user name per line for the accounts that need scheduling, and remove /etc/cron.deny and /etc/at.deny. Caution: once cron.allow exists, crontabs of users not listed stop running, so list every service and user account that has a crontab (ls /var/spool/cron/crontabs or /var/spool/cron) before creating it.",
 		Verify:    "stat -c '%a %U %n' /etc/cron.allow /etc/at.allow; ls /etc/cron.deny /etc/at.deny 2>&1",
 		Refs:      []check.Ref{refCrontab1, refAt1, refNIST800123},
-		Standards: check.Standards{CWE: []string{"CWE-862"}, NIST: []string{"AC-6", "CM-7"}, CISTopic: "Restrict cron and at to authorised users (CIS Controls v8 4.1)"},
+		Standards: check.Standards{CWE: []string{"CWE-862"}, NIST: []string{"AC-6", "CM-7"}, CISTopic: "Restrict cron and at to authorised users (CIS Controls v8.1 4.1)"},
 		Run: func(_ context.Context, s sys.System) []check.Result {
 			var out []check.Result
 			for _, sch := range []struct {
@@ -414,7 +427,7 @@ func init() {
 					continue
 				}
 				_, denyErr := s.Stat(sch.deny)
-				st, err := s.Stat(sch.allow)
+				st, err := statResolved(s, sch.allow)
 				switch {
 				case errors.Is(err, fs.ErrNotExist):
 					msg := sch.allow + " does not exist, so every user may schedule " + sch.name + " jobs"
@@ -451,12 +464,12 @@ func init() {
 		Fix:       "chown root:root /etc/crontab /etc/cron.* && chmod 600 /etc/crontab && chmod 700 /etc/cron.d /etc/cron.hourly /etc/cron.daily /etc/cron.weekly /etc/cron.monthly",
 		Verify:    "stat -c '%a %U %n' /etc/crontab /etc/cron.*",
 		Refs:      []check.Ref{{Title: "crontab(5), Linux man-pages", URL: "https://man7.org/linux/man-pages/man5/crontab.5.html"}, refNIST800123},
-		Standards: check.Standards{CWE: []string{"CWE-732"}, NIST: []string{"AC-3", "AC-6"}, CISTopic: "Cron file permissions (CIS Controls v8 3.3)"},
+		Standards: check.Standards{CWE: []string{"CWE-732"}, NIST: []string{"AC-3", "AC-6"}, CISTopic: "Cron file permissions (CIS Controls v8.1 3.3)"},
 		Run: func(_ context.Context, s sys.System) []check.Result {
 			var bad []string
 			seen := 0
 			for _, p := range []string{"/etc/crontab", "/etc/cron.d", "/etc/cron.hourly", "/etc/cron.daily", "/etc/cron.weekly", "/etc/cron.monthly"} {
-				st, err := s.Stat(p)
+				st, err := statResolved(s, p)
 				if err != nil {
 					continue
 				}
@@ -485,7 +498,7 @@ func init() {
 		Fix:       "Change every  umask 022  line in the listed files to  umask 027, or remove the line so the login.defs value applies. Users start a new login shell to pick it up.",
 		Verify:    "grep -rn '^[[:space:]]*umask' /etc/profile /etc/bash.bashrc /etc/bashrc /etc/profile.d/ 2>/dev/null",
 		Refs:      []check.Ref{refUmask, refLoginDefs},
-		Standards: check.Standards{CWE: []string{"CWE-276"}, NIST: []string{"AC-6", "CM-6"}, CISTopic: "Default user umask in shell start-up files (CIS Controls v8 3.3)"},
+		Standards: check.Standards{CWE: []string{"CWE-276"}, NIST: []string{"AC-6", "CM-6"}, CISTopic: "Default user umask in shell start-up files (CIS Controls v8.1 3.3)"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			paths := []string{"/etc/profile", "/etc/bash.bashrc", "/etc/bashrc", "/etc/zsh/zshrc"}
 			more, _ := s.Glob("/etc/profile.d/*.sh")
@@ -539,7 +552,7 @@ func init() {
 		Fix:       "chown root:root /etc/passwd /etc/passwd- /etc/group /etc/group- && chmod 644 /etc/passwd /etc/group && chmod 600 /etc/passwd- /etc/group- ; chown root:shadow /etc/shadow /etc/shadow- /etc/gshadow /etc/gshadow- && chmod 640 /etc/shadow /etc/gshadow && chmod 600 /etc/shadow- /etc/gshadow-  (use root:root and mode 000 on RHEL family systems).",
 		Verify:    "stat -c '%a %U:%G %n' /etc/passwd* /etc/group* /etc/shadow* /etc/gshadow*",
 		Refs:      []check.Ref{{Title: "shadow(5), Linux man-pages", URL: "https://man7.org/linux/man-pages/man5/shadow.5.html"}, refNIST800123},
-		Standards: check.Standards{CWE: []string{"CWE-732", "CWE-522"}, NIST: []string{"AC-3", "AC-6", "IA-5"}, CISTopic: "Account database file ownership and permissions (CIS Controls v8 3.3)"},
+		Standards: check.Standards{CWE: []string{"CWE-732", "CWE-522"}, NIST: []string{"AC-3", "AC-6", "IA-5"}, CISTopic: "Account database file ownership and permissions (CIS Controls v8.1 3.3)"},
 		Run: func(_ context.Context, s sys.System) []check.Result {
 			var bad []string
 			seen := 0
@@ -553,7 +566,7 @@ func init() {
 				{"/etc/shadow", 0o007, "accessible by others"}, {"/etc/shadow-", 0o007, "accessible by others"},
 				{"/etc/gshadow", 0o007, "accessible by others"}, {"/etc/gshadow-", 0o007, "accessible by others"},
 			} {
-				st, err := s.Stat(f.path)
+				st, err := statResolved(s, f.path)
 				if err != nil {
 					continue
 				}
@@ -613,7 +626,7 @@ func worldWritableDirsCount(s sys.System, root string, depth, limit int) ([]stri
 				return bad, seen
 			}
 			st, err := s.Stat(p)
-			if err != nil || !st.IsDir {
+			if err != nil || !st.IsDir || st.Mode&fs.ModeSymlink != 0 {
 				continue
 			}
 			seen++
@@ -632,9 +645,52 @@ func mountOptsText(opts []string) string {
 	return " carrying the options " + strings.Join(opts, ", ")
 }
 
+// suidWalkCap is the file limit for one tree of the SUID inventory. /usr/lib
+// holds firmware, kernel modules and language runtimes and commonly passes
+// 100000 files, so it gets a higher limit; reaching a limit still makes the
+// result incomplete.
+func suidWalkCap(root string) int {
+	if root == "/usr/lib" {
+		return 250000
+	}
+	return 50000
+}
+
+// suidHelperDirs are the folders under /usr/lib and /usr/libexec where
+// distributions install the SUID and SGID helpers on the baseline.
+var suidHelperDirs = map[string]bool{
+	"/usr/libexec": true, "/usr/libexec/sssd": true, "/usr/libexec/openssh": true, "/usr/libexec/dbus-1": true,
+	"/usr/libexec/utempter": true, "/usr/libexec/polkit-1": true, "/usr/libexec/cockpit": true, "/usr/libexec/lxc": true,
+	"/usr/lib": true, "/usr/lib/openssh": true, "/usr/lib/dbus-1.0": true, "/usr/lib/dbus-1": true, "/usr/lib/policykit-1": true,
+	"/usr/lib/polkit-1": true, "/usr/lib/snapd": true, "/usr/lib/xorg": true, "/usr/lib/utempter": true, "/usr/lib/eject": true,
+	"/usr/lib/chromium": true, "/usr/lib/chromium-browser": true, "/usr/lib/cockpit": true, "/usr/lib/lxc": true,
+	"/usr/lib/ssh": true, "/usr/lib/sssd": true, "/usr/lib/mail-dotlock": true,
+}
+
+var multiarchDir = regexp.MustCompile(`^/usr/lib(?:64|/[a-z0-9_]+-linux-gnu[a-z0-9]*)`)
+
+// suidKnownDir reports whether dir is a place distributions install baseline
+// SUID programs: a system binary directory itself, or a known helper folder
+// (also under /usr/lib64 or a multiarch folder such as
+// /usr/lib/x86_64-linux-gnu).
+func suidKnownDir(dir string) bool {
+	switch dir {
+	case "/bin", "/sbin", "/usr/bin", "/usr/sbin":
+		return true
+	}
+	if suidHelperDirs[dir] {
+		return true
+	}
+	if loc := multiarchDir.FindString(dir); loc != "" {
+		return suidHelperDirs["/usr/lib"+strings.TrimPrefix(dir, loc)]
+	}
+	return false
+}
+
 // suidBaseline lists program names that mainstream distributions ship with
 // the SUID or SGID bit. Anything else with the bit in a system binary
-// directory deserves a look. Names only; paths vary between distributions.
+// directory deserves a look. Paths vary between distributions, so the name is
+// matched here and the folder by suidKnownDir.
 //
 // Sources, checked 2026-10-14 against the distributions' own package file
 // lists: Debian 12 and Ubuntu 24.04 (packages.debian.org and
@@ -664,4 +720,51 @@ var suidBaseline = map[string]bool{
 	"cockpit-session": true, "grub2-set-bootflag": true, "usernetctl": true, "dmcrypt-get-device": true, "pppd": true, "vmware-user-suid-wrapper": true,
 	"su-l": true, "userhelper": true, "ksu": true, "pam_krb5_storetmp": true, "chromium-sandbox": true, "spice-client-glib-usb-acl-helper": true,
 	"xtrlock": true, "camel-lock-helper-1.2": true,
+}
+
+// nssRemoteSources lists the passwd and group sources in /etc/nsswitch.conf
+// other than the local files (sss, ldap, winbind, systemd, nis and so on).
+func nssRemoteSources(ctx context.Context, s sys.System) []string {
+	text, _, ok := readText(ctx, s, "/etc/nsswitch.conf")
+	if !ok {
+		return nil
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(strings.SplitN(line, "#", 2)[0])
+		db, rest, found := strings.Cut(line, ":")
+		if !found || (db != "passwd" && db != "group") {
+			continue
+		}
+		for _, src := range strings.Fields(rest) {
+			if strings.HasPrefix(src, "[") || src == "files" || src == "compat" || src == "db" {
+				continue
+			}
+			if !seen[src] {
+				seen[src] = true
+				out = append(out, src)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// suidPruneNames are the bulky data trees directly under /usr/lib that the
+// SUID inventory skips: kernel firmware and modules, interpreter libraries,
+// locale data and detached debug symbols. Together they can hold several
+// hundred thousand files and no distribution ships a SUID helper there.
+var suidPruneNames = []string{"firmware", "modules", "python*", "node_modules", "locale", "debug"}
+
+// suidPrune returns the folders a SUID walk of root skips.
+func suidPrune(root string) []string {
+	if root != "/usr/lib" {
+		return nil
+	}
+	out := make([]string, len(suidPruneNames))
+	for i, n := range suidPruneNames {
+		out[i] = root + "/" + n
+	}
+	return out
 }

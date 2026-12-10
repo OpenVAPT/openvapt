@@ -25,7 +25,7 @@ func init() {
 		Fix:       "Update the affected library or WordPress core and deploy a refreshed lockfile or asset. For a source build, run 'make vulndb' to embed a generated snapshot.",
 		Verify:    "Re-run OpenVAPT and verify that the vulnerable version is no longer deployed.",
 		Refs:      []check.Ref{{Title: "OSV", URL: "https://osv.dev/"}, {Title: "OSV schema, defined ecosystems (WordPress)", URL: "https://ossf.github.io/osv-schema/"}, {Title: "NVD", URL: "https://nvd.nist.gov/"}},
-		Standards: check.Standards{CWE: []string{"CWE-1104"}, OWASP: []string{"A06:2021"}, NIST: []string{"SI-2", "RA-5"}},
+		Standards: check.Standards{CWE: []string{"CWE-1104"}, OWASP: []string{"A03:2025"}, NIST: []string{"SI-2", "RA-5"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			db, e := collect.VulnDB(ctx, s)
 			if e != nil {
@@ -43,12 +43,14 @@ func init() {
 			}
 			var out []check.Result
 			uncovered := map[string]bool{}
+			var matched []collect.Installed
 			for _, p := range items {
 				eco := strings.SplitN(p.Ecosystem, ":", 2)[0]
 				if !db.HasEcosystem(eco) {
 					uncovered[eco] = true
 					continue
 				}
+				matched = append(matched, p)
 				for _, m := range db.Match(p.Ecosystem, p.Package, p.Version) {
 					a := m.Advisory
 					if !a.KEV && (a.Severity == "medium" || a.Severity == "low") {
@@ -59,6 +61,10 @@ func init() {
 			}
 			for eco := range uncovered {
 				out = append(out, check.IncompleteR(eco+" inventory", "No "+eco+" advisory data in snapshot; "+eco+" components were inventoried but could not be matched", db.Notice()))
+			}
+			if un := collect.VersionsNotUnderstood(matched); len(un) > 0 {
+				msg, ev := collect.ApproximateNote(un)
+				out = append(out, check.IncompleteR("web library versions", msg, append(ev, db.Notice())...))
 			}
 			if !ok { // one big or unreadable folder must not hide what was found elsewhere
 				out = append(out, check.IncompleteR("web inventory", "Web libraries could not be fully inventoried", db.Notice()))

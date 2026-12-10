@@ -15,9 +15,12 @@ Thank you for helping. OpenVAPT is an academic project, so clear explanations ma
 ## Adding a Check
 
 1. Create a file in `internal/checks/host`, `network` or `web`, modelled on an existing check.
-2. Fill in every field: ID, Title, Severity, CVSS, Summary, Rationale, Detection, Fix, Verify, Refs, Standards.
-3. Update `internal/lab/lab.go` so the vulnerable lab triggers it and the hardened lab passes it.
-4. Run `make check` (format, vet, tests). The engine tests fail until both labs behave correctly.
+2. Fill in every field: ID, Title, Severity, CVSS, Summary, Rationale, Detection, Fix, Verify, Refs, Standards. Standards use the current editions: OWASP Top 10:2025 category ids, OWASP ASVS 5.0.0 requirement ids (only where a requirement clearly matches; the test data in `internal/check/testdata` lists the valid ids), CWE and NIST SP 800-53 Rev. 5.
+3. Update the simulated lab (`internal/lab/lab.go` and the `internal/lab/fixtures_*.go` files) so the vulnerable lab triggers it and the hardened lab passes it.
+4. Teach it: name the check id in the `RelatedChecks` of the Academy module (`internal/academy`) whose text explains the topic, and add a short paragraph there if needed.
+5. If the check cites a website that has no publisher entry yet, add one in `internal/sources/sources.go`, then regenerate SOURCES.md with `go test ./internal/sources -update`.
+6. Run `make check` (format, vet, tests). The engine tests fail until both labs behave correctly.
+7. A new collector, probed path, file class or allow-listed command needs the owner's approval first, and the same change updates EULA.md section 8 and PRIVACY.md section 3 (AGENTS.md 3.11 and 6.2).
 
 ## Commits and Pull Requests
 

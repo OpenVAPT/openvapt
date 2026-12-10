@@ -39,7 +39,7 @@ func init() {
 		Fix:       "Set  ENCRYPT_METHOD YESCRYPT  (or SHA512 on older systems) in /etc/login.defs, and make sure pam_unix uses the same algorithm. Ask users to change passwords so existing hashes are upgraded.",
 		Verify:    "grep -i '^ENCRYPT_METHOD' /etc/login.defs",
 		Refs:      []check.Ref{refLoginDefs, refNIST63B},
-		Standards: check.Standards{CWE: []string{"CWE-916", "CWE-328"}, OWASP: []string{"A02:2021"}, NIST: []string{"IA-5(1)"}, CISTopic: "Password hashing algorithm"},
+		Standards: check.Standards{CWE: []string{"CWE-916", "CWE-328"}, OWASP: []string{"A04:2025"}, NIST: []string{"IA-5(1)"}, CISTopic: "Password hashing algorithm"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			cfg := collect.ReadConfigs(ctx, s, "/etc/login.defs")
 			if len(cfg) == 0 {
@@ -67,7 +67,7 @@ func init() {
 		Fix:       "Configure a modern algorithm (HOST-PWD-001), then force a password change for each listed account (chage -d 0 <user>) or lock unused accounts (passwd -l <user>).",
 		Verify:    "Re-run this check; no accounts should be listed.",
 		Refs:      []check.Ref{{Title: "crypt(5), libxcrypt, Debian trixie manual pages (hashing methods)", URL: "https://manpages.debian.org/trixie/libcrypt-dev/crypt.5.en.html"}, refNIST63B},
-		Standards: check.Standards{CWE: []string{"CWE-916", "CWE-328"}, OWASP: []string{"A02:2021"}, NIST: []string{"IA-5(1)"}},
+		Standards: check.Standards{CWE: []string{"CWE-916", "CWE-328"}, OWASP: []string{"A04:2025"}, NIST: []string{"IA-5(1)"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			text, complete, ok := readText(ctx, s, "/etc/shadow")
 			if !ok {
@@ -102,14 +102,27 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N",
 		Summary:   "Checks that the password quality policy requires at least 15 characters.",
 		Rationale: "Length is the single most effective property against guessing. NIST SP 800-63B-4 (2025) requires at least 15 characters for a password used as the only authentication factor, and recommends allowing long passphrases.",
-		Detection: "Reads minlen from /etc/security/pwquality.conf and /etc/security/pwquality.conf.d/*.conf. A value of 15 or more passes; a value below 15, or no pwquality configuration, fails.",
+		Detection: "Reads minlen the way libpwquality applies it: the files in /etc/security/pwquality.conf.d/*.conf in sorted order, then /etc/security/pwquality.conf, where the last assignment read is the one in effect, and finally a minlen= argument on the pam_pwquality line of the PAM password stack, which overrides the files. A value of 15 or more passes; a value below 15, or no pwquality configuration, fails.",
 		Fix:       "Install libpam-pwquality (Debian/Ubuntu) or libpwquality (RHEL family) and set  minlen = 15  (or more) in /etc/security/pwquality.conf.",
 		Verify:    "grep -r '^minlen' /etc/security/pwquality.conf /etc/security/pwquality.conf.d/",
 		Refs:      []check.Ref{refPwquality, refNIST63B},
-		Standards: check.Standards{CWE: []string{"CWE-521"}, OWASP: []string{"A07:2021"}, NIST: []string{"IA-5(1)"}, CISTopic: "Password creation requirements"},
+		Standards: check.Standards{CWE: []string{"CWE-521"}, OWASP: []string{"A07:2025"}, NIST: []string{"IA-5(1)"}, CISTopic: "Password creation requirements"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
+			// libpwquality reads the conf.d files in sorted order and the
+			// main file last, each assignment replacing the one before, so
+			// the last value read is the one in effect. Arguments on the
+			// pam_pwquality line are applied after the files and override
+			// them.
 			cfg := collect.ReadConfigs(ctx, s, "/etc/security/pwquality.conf.d/*.conf", "/etc/security/pwquality.conf")
-			v, path, ok := collect.First(cfg, "minlen")
+			v, path, ok := collect.Last(cfg, "minlen")
+			if stacks, _ := pamStacks(ctx, s, passwordStacks); len(stacks) > 0 {
+				for _, f := range stacks {
+					if mv, mok := pamOption(f.Text, "pam_pwquality", "minlen"); mok {
+						v, path, ok = mv, f.Path+" (pam_pwquality argument)", true
+						break
+					}
+				}
+			}
 			if !ok {
 				return []check.Result{check.FailR("pwquality", "No minimum password length is configured (pwquality minlen)")}
 			}
@@ -131,7 +144,7 @@ func init() {
 		Fix:       "Enable pam_faillock (authselect enable-feature with-faillock on RHEL family; pam-auth-update or a faillock profile on Debian/Ubuntu) with settings such as deny=5 unlock_time=900 in /etc/security/faillock.conf. Keep a root session open and test a login in a second session before closing it: a wrong PAM line can lock every user out, including administrators. Do not lock root (no even_deny_root) unless console access is assured.",
 		Verify:    "grep -E 'pam_faillock|pam_tally2' /etc/pam.d/common-auth /etc/pam.d/system-auth",
 		Refs:      []check.Ref{refFaillock, refNIST80053},
-		Standards: check.Standards{CWE: []string{"CWE-307"}, OWASP: []string{"A07:2021"}, NIST: []string{"AC-7"}, CISTopic: "Lockout for failed password attempts"},
+		Standards: check.Standards{CWE: []string{"CWE-307"}, OWASP: []string{"A07:2025"}, NIST: []string{"AC-7"}, CISTopic: "Lockout for failed password attempts"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			found := false
 			var notes []string
@@ -159,12 +172,15 @@ func init() {
 		Severity: check.Info, Category: check.CatIdentity, Effort: check.EffortLow,
 		CVSS:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:N",
 		Summary:   "Reports whether new accounts are forced to change passwords on a short fixed schedule.",
-		Rationale: "NIST SP 800-63B-4 (section 3.1.1.2) says verifiers should not require periodic password changes, and should force a change only on evidence of compromise. Frequent forced rotation pushes users toward predictable variations. CIS Controls v8 safeguard 5.2 asks for unique passwords with a minimum length (8 characters where multi-factor authentication is used, 14 where it is not) and does not ask for periodic changes. This finding is informational: a short PASS_MAX_DAYS is not a vulnerability, but it is worth reviewing against current guidance.",
+		Rationale: "NIST SP 800-63B-4 (section 3.1.1.2) says verifiers should not require periodic password changes, and should force a change only on evidence of compromise. Frequent forced rotation pushes users toward predictable variations. CIS Controls v8.1 safeguard 5.2 asks for unique passwords with a minimum length (8 characters where multi-factor authentication is used, 14 where it is not) and does not ask for periodic changes. This finding is informational: a short PASS_MAX_DAYS is not a vulnerability, but it is worth reviewing against current guidance.",
 		Detection: "Reads PASS_MAX_DAYS from /etc/login.defs. A value below 365 days is reported. Unset, 99999 (no expiry) or 365 and above passes.",
 		Fix:       "Prefer long passphrases, a breached-password blocklist and multi-factor authentication over forced rotation. If policy allows, set  PASS_MAX_DAYS 365  or  99999  in /etc/login.defs and change passwords when compromise is suspected.",
 		Verify:    "grep '^PASS_MAX_DAYS' /etc/login.defs",
-		Refs:      []check.Ref{refLoginDefs, refNIST63B, {Title: "CIS Critical Security Controls v8, Control 5 (Account Management)", URL: "https://www.cisecurity.org/controls/account-management"}},
-		Standards: check.Standards{CWE: []string{"CWE-262"}, NIST: []string{"IA-5(1)"}, CISTopic: "Password expiration"},
+		Refs:      []check.Ref{refLoginDefs, refNIST63B, {Title: "CIS Critical Security Controls v8.1, Control 5 (Account Management)", URL: "https://www.cisecurity.org/controls/account-management"}},
+		// CWE-262 (Not Using Password Aging) would be the opposite of what
+		// this check reports. A rule that pushes users to predictable
+		// variations is a weak password requirement.
+		Standards: check.Standards{CWE: []string{"CWE-521"}, NIST: []string{"IA-5(1)"}, CISTopic: "Password expiration"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			cfg := collect.ReadConfigs(ctx, s, "/etc/login.defs")
 			if len(cfg) == 0 {

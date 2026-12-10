@@ -16,7 +16,7 @@ func TestDrupalCoreLifecycle(t *testing.T) {
 	}{
 		{"drupal 8", "/var/www/app/core/lib/Drupal.php", "class Drupal {\n  const VERSION = '8.9.20';\n}\n", check.Fail},
 		{"drupal 9", "/var/www/app/core/lib/Drupal.php", "const VERSION = '9.5.11';\n", check.Fail},
-		{"drupal 10", "/var/www/app/core/lib/Drupal.php", "const VERSION = '10.3.1';\n", check.Pass},
+		{"drupal 10", "/var/www/app/core/lib/Drupal.php", "const VERSION = '10.6.1';\n", check.Fail}, // end of life 2026-12-09 per drupal.org
 		{"drupal 11 dev", "/var/www/app/core/lib/Drupal.php", "const VERSION = '11.1.0-dev';\n", check.Pass},
 		{"drupal 7", "/var/www/app/includes/bootstrap.inc", "define('VERSION', '7.98');\n", check.Fail},
 		{"drupal 6", "/var/www/app/includes/bootstrap.inc", "define('VERSION', '6.38');\n", check.Fail},

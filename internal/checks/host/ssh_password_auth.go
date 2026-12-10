@@ -17,7 +17,7 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:L/A:N",
 		Summary:   "Checks whether SSH accepts passwords instead of only keys.",
 		Rationale: "Internet-facing SSH receives constant automated password guessing. Public-key authentication cannot be guessed, phished as easily, or reused from another breached site.",
-		Detection: "Reads PasswordAuthentication and KbdInteractiveAuthentication (ChallengeResponseAuthentication on older versions) from the effective sshd configuration. Either set to 'yes' fails. A risky value set inside a Match block in the config files fails as a conditional finding, with the Match condition in the evidence.",
+		Detection: "Reads PasswordAuthentication and KbdInteractiveAuthentication (ChallengeResponseAuthentication on older versions) from the effective sshd configuration. Either set to 'yes' fails. When sshd -T is unavailable and the config files are parsed instead, an unset keyword is judged by its OpenSSH default, which is yes for both. A risky value set inside a Match block in the config files fails as a conditional finding, with the Match condition in the evidence.",
 		Fix:       "Install your public key for each admin user (ssh-copy-id), confirm key login works in a second session, then set  PasswordAuthentication no  and  KbdInteractiveAuthentication no  in /etc/ssh/sshd_config and reload sshd.",
 		Verify:    "sshd -T | grep -Ei 'passwordauthentication|kbdinteractive'  should show 'no' for both.",
 		Refs:      []check.Ref{refSSHDManual, refNIST63B},
@@ -38,12 +38,23 @@ func init() {
 			if kbd == "yes" {
 				return []check.Result{check.FailR("sshd", "Keyboard-interactive (password-style) logins are accepted", "kbdinteractiveauthentication yes")}
 			}
+			if sshKbdDefaultYes(cfg, kbd) {
+				return []check.Result{check.FailR("sshd", "Keyboard-interactive (password-style) logins are accepted: KbdInteractiveAuthentication is not set in the config files and defaults to yes", "kbdinteractiveauthentication (not set, default yes)", "source: config files (sshd -T was not available)")}
+			}
 			if r, bad := sshMatchFail(cfg, "Password logins are accepted", "passwordauthentication", "kbdinteractiveauthentication", "challengeresponseauthentication"); bad {
 				return []check.Result{r}
 			}
 			return []check.Result{check.PassR("sshd", "Only key-based SSH authentication is accepted")}
 		},
 	})
+}
+
+// sshKbdDefaultYes reports the case where the settings came from the config
+// files (sshd -T was unavailable, so defaults are not shown) and neither
+// KbdInteractiveAuthentication nor its older alias is set: sshd_config(5)
+// gives the default as yes.
+func sshKbdDefaultYes(cfg map[string]string, kbd string) bool {
+	return kbd == "" && cfg[collect.SSHDSourceKey] == collect.SSHDSourceFile
 }
 
 func orDefault(v string) string {

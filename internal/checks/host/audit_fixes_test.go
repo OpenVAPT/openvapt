@@ -18,6 +18,7 @@ func run(t *testing.T, id string, f *sys.Fake) check.Result {
 	if c == nil {
 		t.Fatalf("%s not registered", id)
 	}
+	collect.MarkNetfilterLoaded(f)
 	r := c.Run(context.Background(), f)
 	if len(r) != 1 {
 		t.Fatalf("%s: want one result, got %+v", id, r)
@@ -136,7 +137,7 @@ func TestOSEOLEdges(t *testing.T) {
 		{"ol", "9.4", false, true},
 		{"centos", "9", false, true},
 		{"fedora", "42", true, true},
-		{"fedora", "43", true, true},  // ends about 2026-12-09: inside the 90-day window
+		{"fedora", "43", true, true},  // ends 2026-12-01: inside the 90-day window
 		{"fedora", "44", false, true}, // about 2027-05
 		{"centos", "10", false, true}, // CentOS Stream 10, about 2030-01-01
 		{"amzn", "2017.09", true, true},
@@ -173,6 +174,7 @@ func TestFirewallPortlessAccept(t *testing.T) {
 		"-A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT\n" +
 		"-A INPUT -p icmp -j ACCEPT\n" +
 		"-A INPUT -s 203.0.113.0/24 -j ACCEPT\n"}}
+	collect.MarkNetfilterLoaded(ipt)
 	fw := collect.ReadFirewall(ctx, ipt)
 	if len(fw.Rules) != 1 || !fw.Rules[0].Covers("tcp", 3306) || fw.Rules[0].Any() {
 		t.Errorf("iptables port-less accept: %+v", fw.Rules)
@@ -180,6 +182,7 @@ func TestFirewallPortlessAccept(t *testing.T) {
 
 	nft := &sys.Fake{Commands: map[string]string{"nft list ruleset": "table inet filter {\n chain input {\n  type filter hook input priority 0; policy drop;\n" +
 		"  ct state established,related accept\n  iif \"lo\" accept\n  meta l4proto icmp accept\n  iifname \"eth1\" accept\n }\n}\n"}}
+	collect.MarkNetfilterLoaded(nft)
 	fw = collect.ReadFirewall(ctx, nft)
 	// An interface match restricts the rule to that interface's traffic; the
 	// interface is recorded as the source.
@@ -190,6 +193,7 @@ func TestFirewallPortlessAccept(t *testing.T) {
 	ufw := &sys.Fake{Commands: map[string]string{"ufw status verbose": "Status: active\nDefault: deny (incoming), allow (outgoing)\n\n" +
 		"To                         Action      From\n--                         ------      ----\n" +
 		"22/tcp                     ALLOW IN    Anywhere\nAnywhere                   ALLOW IN    198.51.100.7\n"}}
+	collect.MarkNetfilterLoaded(ufw)
 	fw = collect.ReadFirewall(ctx, ufw)
 	found := false
 	for _, r := range fw.Rules {

@@ -3,6 +3,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    # Weekly on main, so a new advisory against the pinned Go toolchain
+    # (govulncheck) is seen even when no pull request is open.
+    - cron: "41 4 * * 3"
 permissions:
   contents: read
 jobs:
@@ -84,6 +88,11 @@ jobs:
         run: |
           if grep -rEl "https?://(fonts\.googleapis|www\.google-analytics|googletagmanager|cdn\.|unpkg|jsdelivr)" dist/site; then exit 1; fi
           if grep -rE "document\.cookie|localStorage|sessionStorage|navigator\.sendBeacon|fetch\(" dist/site/assets; then exit 1; fi
+          # Every other script on the site: no storage, cookies or beacons at all, and
+          # fetch only in webmcp.js, which reads same-origin pages without credentials.
+          if grep -rlE "document\.cookie|localStorage|sessionStorage|navigator\.sendBeacon" --include="*.js" dist/site --exclude-dir=vendor; then exit 1; fi
+          if grep -rlE "fetch\(" --include="*.js" dist/site --exclude-dir=vendor | grep -v "^dist/site/webmcp\.js$"; then exit 1; fi
+          if grep -n "fetch(" dist/site/webmcp.js | grep -v "credentials: *.omit."; then exit 1; fi
       - name: No email addresses published (project-authored files only)
         run: |
           if git grep -IEoh "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}" -- . ':!site/static/assets/vendor' ':!site/package-lock.json' ':!.github/workflows/ci.yml' \

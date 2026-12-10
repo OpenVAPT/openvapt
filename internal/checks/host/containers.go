@@ -78,7 +78,7 @@ func init() {
 		Fix:       "Remove tcp:// listeners and use the local Unix socket or SSH (docker context with ssh://). If remote access is unavoidable, enable tlsverify with client certificates and restrict the port in the firewall.",
 		Verify:    "ss -tlnp | grep -E ':(2375|2376)'  and  grep -r 'tcp://' /etc/docker /etc/systemd/system/docker.service.d",
 		Refs:      []check.Ref{refDockerSock, refOWASPDock},
-		Standards: check.Standards{CWE: []string{"CWE-306", "CWE-319"}, OWASP: []string{"A05:2021", "A07:2021"}, NIST: []string{"AC-3", "SC-8"}},
+		Standards: check.Standards{CWE: []string{"CWE-306", "CWE-319"}, OWASP: []string{"A02:2025", "A07:2025"}, NIST: []string{"AC-3", "SC-8"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			var tcp []string
 			tlsOn := false
@@ -262,7 +262,7 @@ func init() {
 		Fix:       "Set authentication.anonymous.enabled: false, authorization.mode: Webhook and readOnlyPort: 0 in the kubelet configuration, then restart the kubelet.",
 		Verify:    "grep -A2 -E 'anonymous|authorization|readOnlyPort' /var/lib/kubelet/config.yaml",
 		Refs:      []check.Ref{refKubelet, refK8sSec},
-		Standards: check.Standards{CWE: []string{"CWE-306", "CWE-862"}, OWASP: []string{"A01:2021", "A07:2021"}, NIST: []string{"AC-3", "IA-2"}},
+		Standards: check.Standards{CWE: []string{"CWE-306", "CWE-862"}, OWASP: []string{"A01:2025", "A07:2025"}, NIST: []string{"AC-3", "IA-2"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			t, _, ok := readText(ctx, s, "/var/lib/kubelet/config.yaml")
 			if !ok {
@@ -297,7 +297,7 @@ func init() {
 		Refs:      []check.Ref{{Title: "Kubernetes documentation, Operating etcd clusters for Kubernetes", URL: "https://kubernetes.io/docs/tasks/administer-cluster/configure-upgrade-etcd/"}, refK8sSec},
 		Standards: check.Standards{CWE: []string{"CWE-732"}, NIST: []string{"AC-3", "SC-28"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
-			st, err := s.Stat("/var/lib/etcd")
+			st, err := statResolved(s, "/var/lib/etcd")
 			if err != nil {
 				return []check.Result{check.SkipR("/var/lib/etcd", "No etcd data directory found")}
 			}
