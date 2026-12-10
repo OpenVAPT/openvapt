@@ -375,15 +375,15 @@ Operations that run only when a condition holds:
 // dry run prints them, and TestDryRunCoversLabOperations accepts an
 // operation under such a folder only when it ends in one of them.
 var dryRunDocRootNames = []string{
-	".*", ".env", ".env.*", ".git", ".git/*", ".git/HEAD", ".hg/*", ".svn/*", "Gemfile.lock",
+	".*", ".env", ".env.*", ".git", ".git/*", ".git/HEAD", ".hg/*", ".svn/*", "Cargo.lock", "Gemfile.lock", "Pipfile.lock",
 	"administrator/manifests/files/joomla.xml", "app.py", "app/etc/env.php", "application-prod.properties",
 	"application-prod.yml", "application.properties", "application.yaml", "application.yml", "bootstrap/cache",
 	"compose.yaml", "compose.yml", "composer.lock", "config.production.json", "config/application.properties",
 	"config/application.yml", "config/credentials/*.key", "config/environments/production.rb", "config/master.key",
-	"config/secrets.yml", "configuration.php", "core/lib/Drupal.php", "docker-compose.yaml", "docker-compose.yml",
-	"includes/bootstrap.inc", "main.py", "package-lock.json", "poetry.lock", "run.py", "server.py", "settings.py",
+	"config/secrets.yml", "configuration.php", "core/lib/Drupal.php", "docker-compose.yaml", "docker-compose.yml", "go.mod",
+	"includes/bootstrap.inc", "jquery*.js", "main.py", "package-lock.json", "poetry.lock", "requirements.txt", "run.py", "server.py", "settings.py",
 	"settings/*.py", "sites/*/settings.php", "storage/framework", "storage/logs", "var/cache", "var/log",
-	"wp-config.php", "wsgi.py", "yarn.lock",
+	"wp-config.php", "wp-includes/version.php", "wsgi.py", "yarn.lock",
 }
 
 // dryRunNameLines is dryRunDocRootNames wrapped for the dry run text.
