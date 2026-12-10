@@ -1,6 +1,6 @@
 package academy
 
-// Module P15 teaches the kernel parameter depth, filesystem depth and boot
+// Module P17 teaches the kernel parameter depth, filesystem depth and boot
 // and integrity check families (HOST-KRN-019 onwards, HOST-FS-010 onwards,
 // HOST-BOOT). It is appended to the course from init so this file never
 // edits the module list another file owns.
@@ -34,23 +34,31 @@ var kernelFSBoot = []Module{
 			{"Integrity Monitoring, Prelink and Core Dumps", []string{
 				"After a compromise the question is which files changed. A file integrity tool such as AIDE records a baseline of hashes and permissions and compares against it on a schedule. A tool that is installed but never scheduled protects nothing, so the check wants both. Prelink rewrites binaries in place, which breaks those hashes and package verification, so it should be absent. Core dumps are copies of a crashed program's memory, including any passwords or keys it held. A hard core 0 limit in PAM, and Storage=none where systemd-coredump collects dumps, keep them from being written at all.",
 			}},
+			{"Settings That Must Survive a Reboot", []string{
+				"Rarely used network protocols are kernel code that almost no server needs. HOST-BOOT-009 asks for an install line that refuses the DCCP, SCTP, RDS and TIPC modules, because a blacklist line alone does not stop loading on demand. Check first that nothing on the machine uses SCTP, TIPC or RDS.",
+				"Rescue and emergency mode should ask for the root password through sulogin. HOST-BOOT-010 fails when a drop-in removes that prompt, and when Ctrl+Alt+Del on the console still reboots the server.",
+				"HOST-FS-023 checks that /tmp and /dev/shm are each their own mount. Only a separate mount can carry nodev, nosuid and noexec, and only a separate mount stops a full /tmp from filling the root filesystem.",
+				"The dynamic loader decides which libraries every program loads. A library named in /etc/ld.so.preload runs inside every process, which is a known rootkit technique. HOST-FS-024 fails on any preload entry, and on loader files or library folders that a user other than root can change.",
+				"A sysctl value set by hand lasts until the next reboot. HOST-KRN-032 compares the hardening parameters running now with the values the sysctl files will apply at boot, and reports each difference. The kernel also reports its own view of processor flaws such as Spectre and Meltdown under /sys/devices/system/cpu/vulnerabilities. HOST-KRN-033 fails on any entry that starts with Vulnerable, and on mitigations=off in the kernel command line.",
+				"Mandatory access control has the same two states, now and after a reboot. HOST-MAC-002 fails when /etc/selinux/config says permissive or disabled, and when a loaded AppArmor profile is in complain mode.",
+			}},
 			{"In Summary", []string{
 				"The kernel, the mounts and the boot chain decide what a process may do before any application code runs. Read sysctl values from /proc/sys and give temporary and shared directories noexec, nosuid and nodev. Keep the SUID list short and known, and protect the boot loader and the module list. Let an integrity tool and a core dump policy show when something changed.",
 			}},
 		},
 		KeyTerms:      []string{"Sysctl", "Mount Option", "Sticky Bit", "SUID", "Umask", "Secure Boot", "Kernel Module", "File Integrity Monitoring", "Core Dump", "Hardening"},
-		RelatedChecks: []string{"HOST-KRN-019", "HOST-KRN-020", "HOST-KRN-021", "HOST-KRN-022", "HOST-KRN-023", "HOST-KRN-024", "HOST-KRN-025", "HOST-KRN-026", "HOST-KRN-027", "HOST-KRN-028", "HOST-KRN-029", "HOST-KRN-030", "HOST-KRN-031", "HOST-FS-010", "HOST-FS-011", "HOST-FS-012", "HOST-FS-013", "HOST-FS-014", "HOST-FS-015", "HOST-FS-016", "HOST-FS-017", "HOST-FS-018", "HOST-FS-019", "HOST-FS-020", "HOST-FS-021", "HOST-FS-022", "HOST-BOOT-"},
+		RelatedChecks: []string{"HOST-KRN-019", "HOST-KRN-020", "HOST-KRN-021", "HOST-KRN-022", "HOST-KRN-023", "HOST-KRN-024", "HOST-KRN-025", "HOST-KRN-026", "HOST-KRN-027", "HOST-KRN-028", "HOST-KRN-029", "HOST-KRN-030", "HOST-KRN-031", "HOST-FS-010", "HOST-FS-011", "HOST-FS-012", "HOST-FS-013", "HOST-FS-014", "HOST-FS-015", "HOST-FS-016", "HOST-FS-017", "HOST-FS-018", "HOST-FS-019", "HOST-FS-020", "HOST-FS-021", "HOST-FS-022", "HOST-BOOT-", "HOST-BOOT-009", "HOST-BOOT-010", "HOST-FS-023", "HOST-FS-024", "HOST-KRN-032", "HOST-KRN-033", "HOST-MAC-002"},
 		Lab: []string{
-			"Run: openvapt demo --only HOST-KRN- --out p15 and read the evidence line of each failed kernel parameter; find its hardened value in internal/lab/fixtures_kernel_fs_boot.go.",
+			"Run: openvapt demo --only HOST-KRN- --out p17 and read the evidence line of each failed kernel parameter; find its hardened value in internal/lab/fixtures_kernel_fs_boot.go.",
 			"Run: openvapt explain HOST-FS-016 and compare the baseline list in the source with the SUID programs on a test machine you own: find /usr/bin /usr/sbin -perm /6000 -type f",
 			"Run: openvapt demo --only HOST-BOOT- and explain, for each finding, what an attacker with console access could do before the fix.",
 			"On a test machine you own: findmnt -no TARGET,OPTIONS /tmp /var/tmp /dev/shm /home and decide which options are missing.",
 		},
 		Quiz: []Question{
 			{"Where does OpenVAPT read kernel parameter values from?", []string{"The output of the sysctl command", "Files under /proc/sys", "/etc/sysctl.conf", "The kernel boot log from dmesg"}, 1, "Reading /proc/sys shows the value the kernel enforces now, without running a command."},
-			{"What does the noexec mount option on /tmp prevent?", []string{"Creating files in /tmp", "Running programs stored in /tmp", "Reading other users' files in /tmp", "Deleting other users' files in /tmp"}, 1, "Downloaded tools cannot be executed from a noexec filesystem."},
-			{"A file is owned by uid 1003, which is not in /etc/passwd. What is the risk?", []string{"The file cannot be opened by anyone", "The next account created with uid 1003 inherits it", "The kernel deletes it at reboot", "Root automatically takes ownership of it"}, 1, "Ownership is numeric; a new account with that id silently owns old files."},
-			{"Why does a GRUB password matter on a server in a locked room?", []string{"It encrypts the disk", "Console and virtual console access still allows editing the boot command line", "It is required by Secure Boot", "It makes the server boot faster"}, 1, "Anyone with console or out-of-band management access can otherwise boot to a root shell."},
+			{"What does the noexec mount option on /tmp prevent?", []string{"Running programs stored in /tmp", "Creating files in /tmp", "Reading other users' files in /tmp", "Deleting other users' files in /tmp"}, 0, "Downloaded tools cannot be executed from a noexec filesystem."},
+			{"A file is owned by uid 1003, which is not in /etc/passwd. What is the risk?", []string{"The file cannot be opened by anyone", "Root automatically takes ownership of it", "The kernel deletes it at reboot", "The next account created with uid 1003 inherits it"}, 3, "Ownership is numeric; a new account with that id silently owns old files."},
+			{"Why does a GRUB password matter on a server in a locked room?", []string{"It encrypts the disk", "It is required by Secure Boot", "Console and virtual console access still allows editing the boot command line", "It makes the server boot faster"}, 2, "Anyone with console or out-of-band management access can otherwise boot to a root shell."},
 			{"AIDE is installed but no timer or cron job runs it. Does the integrity check pass?", []string{"Yes, the tool is present", "No, a baseline that is never compared protects nothing", "Only if prelink is absent", "Yes, if it came from a signed package"}, 1, "The check wants the tool and a scheduled comparison."},
 		},
 		Refs: []Ref{

@@ -34,6 +34,22 @@ func unitsOrSkip(ctx context.Context, s sys.System, filter func(collect.Unit) bo
 	return out, nil
 }
 
+// unitsVerdict turns a Pass or Skip into Incomplete when the unit view it
+// rests on is partial: a unit file was truncated or unreadable, or the
+// machine has more units than one scan reads. A Fail stands as it is.
+func unitsVerdict(ctx context.Context, s sys.System, customOnly bool, rs []check.Result) []check.Result {
+	gap := collect.UnitsGap(ctx, s, customOnly)
+	if len(gap) == 0 {
+		return rs
+	}
+	for i, r := range rs {
+		if r.Status == check.Pass || r.Status == check.Skip {
+			rs[i] = check.IncompleteR(r.Target, "Not every service unit could be read, so this result is not confirmed: "+r.Message, append(gap, r.Evidence...)...)
+		}
+	}
+	return rs
+}
+
 func customLongRunning(u collect.Unit) bool { return u.Custom && u.LongRunning() }
 
 // sandbox lists the settings HOST-SYSD-002 expects and how to judge each.
@@ -57,6 +73,15 @@ var secretVar = regexp.MustCompile(`(?i)(pass(word|wd)?|secret|token|api[_-]?key
 // unsafeDirs hold files any local user can create or replace.
 var unsafeDirs = []string{"/tmp/", "/var/tmp/", "/dev/shm/"}
 
+func inUnsafeDir(p string) bool {
+	for _, d := range unsafeDirs {
+		if strings.HasPrefix(p, d) {
+			return true
+		}
+	}
+	return false
+}
+
 func init() {
 	check.Register(&check.Check{
 		ID: "HOST-SYSD-001", Title: "Custom Services Run as Root", Domain: check.DomainHost,
@@ -72,7 +97,7 @@ func init() {
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			units, skip := unitsOrSkip(ctx, s, customLongRunning)
 			if skip != nil {
-				return skip
+				return unitsVerdict(ctx, s, true, skip)
 			}
 			var bad []string
 			for _, u := range units {
@@ -83,7 +108,7 @@ func init() {
 			if len(bad) > 0 {
 				return []check.Result{check.FailR("systemd units", fmt.Sprintf("%d custom service(s) run as root", len(bad)), bad...)}
 			}
-			return []check.Result{check.PassR("systemd units", fmt.Sprintf("All %d custom long-running services run as a non-root user", len(units)))}
+			return unitsVerdict(ctx, s, true, []check.Result{check.PassR("systemd units", fmt.Sprintf("All %d custom long-running services run as a non-root user", len(units)))})
 		},
 	})
 
@@ -101,7 +126,7 @@ func init() {
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			units, skip := unitsOrSkip(ctx, s, customLongRunning)
 			if skip != nil {
-				return skip
+				return unitsVerdict(ctx, s, true, skip)
 			}
 			var bad []string
 			for _, u := range units {
@@ -118,7 +143,7 @@ func init() {
 			if len(bad) > 0 {
 				return []check.Result{check.FailR("systemd units", fmt.Sprintf("%d custom service(s) lack basic sandboxing", len(bad)), bad...)}
 			}
-			return []check.Result{check.PassR("systemd units", "Custom services use the basic sandboxing options")}
+			return unitsVerdict(ctx, s, true, []check.Result{check.PassR("systemd units", "Custom services use the basic sandboxing options")})
 		},
 	})
 
@@ -136,13 +161,13 @@ func init() {
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			units, skip := unitsOrSkip(ctx, s, func(collect.Unit) bool { return true })
 			if skip != nil {
-				return skip
+				return unitsVerdict(ctx, s, false, skip)
 			}
 			var bad []string
 			for _, u := range units {
 				for _, p := range append([]string{u.Path}, u.DropIns...) {
-					st, err := s.Stat(p)
-					if err != nil {
+					st, ok := statEffective(s, p)
+					if !ok || !st.Mode.IsRegular() {
 						continue
 					}
 					if st.Mode.Perm()&0o022 != 0 || st.UID != 0 {
@@ -153,7 +178,7 @@ func init() {
 			if len(bad) > 0 {
 				return []check.Result{check.FailR("systemd units", "Service unit files can be changed by non-root users", bad...)}
 			}
-			return []check.Result{check.PassR("systemd units", fmt.Sprintf("All %d service units are owned by root and not writable by others", len(units)))}
+			return unitsVerdict(ctx, s, false, []check.Result{check.PassR("systemd units", fmt.Sprintf("All %d service units are owned by root and not writable by others", len(units)))})
 		},
 	})
 
@@ -163,7 +188,7 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
 		Summary:   "Checks whether a service starts a program from a temporary folder, or a program file that other users can replace.",
 		Rationale: "If the program a root service starts lives in /tmp or is writable by other users, any local user (or a compromised web application) can replace it and gain root the next time the service restarts.",
-		Detection: "Takes the program path of each long-running service's ExecStart= line and flags paths under /tmp, /var/tmp or /dev/shm, program files that are world-writable, and, for services running as root, program files not owned by root.",
+		Detection: "Takes the program path of each long-running service's ExecStart= line, and the script or archive it names when the program is an interpreter (sh, bash, python3, perl, node, php, ruby, java -jar), and flags paths under /tmp, /var/tmp or /dev/shm, files that are world-writable, and, for services running as root, files not owned by root. Symbolic links are resolved first and the file they point to is judged.",
 		Fix:       "Install the program in a root-owned location (/usr/local/bin or /opt/<app>), chown root:root and chmod 755 it, point ExecStart= at it, then systemctl daemon-reload and restart the service.",
 		Verify:    "stat -c '%U %a %n' $(systemctl show -p ExecStart --value <unit> | awk '{print $2}' | sed 's/path=//;s/;//')",
 		Refs:      []check.Ref{refSystemdExec, {Title: "MITRE ATT&CK T1574.010, Hijack Execution Flow: Services File Permissions Weakness", URL: "https://attack.mitre.org/techniques/T1574/010/"}},
@@ -171,7 +196,7 @@ func init() {
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			units, skip := unitsOrSkip(ctx, s, collect.Unit.LongRunning)
 			if skip != nil {
-				return skip
+				return unitsVerdict(ctx, s, false, skip)
 			}
 			var bad []string
 			for _, u := range units {
@@ -179,33 +204,43 @@ func init() {
 				if !strings.HasPrefix(prog, "/") {
 					continue
 				}
-				unsafe := false
-				for _, d := range unsafeDirs {
-					if strings.HasPrefix(prog, d) {
-						bad = append(bad, u.Name+": starts "+prog+" from a temporary folder")
-						unsafe = true
-						break
+				paths := []string{prog}
+				if f := strings.Fields(u.Get("service.execstart")); len(f) > 1 {
+					f[0] = prog
+					if script := scriptArgument(f); script != "" {
+						paths = append(paths, script)
 					}
 				}
-				if unsafe {
-					continue
-				}
-				st, err := s.Stat(prog)
-				if err != nil {
-					continue
-				}
-				switch {
-				case st.Mode.Perm()&0o002 != 0:
-					bad = append(bad, fmt.Sprintf("%s: %s is world-writable (mode %04o)", u.Name, prog, st.Mode.Perm()))
-				case u.RunsAsRoot() && st.UID != 0:
-					bad = append(bad, fmt.Sprintf("%s: runs as root but %s is owned by uid %d", u.Name, prog, st.UID))
+				for _, p := range paths {
+					if inUnsafeDir(p) {
+						bad = append(bad, u.Name+": starts "+p+" from a temporary folder")
+						continue
+					}
+					// A link's own mode is always 0777: judge the file it
+					// resolves to (python3 -> python3.12, /bin -> usr/bin).
+					st, ok := statEffective(s, p)
+					if !ok || !st.Mode.IsRegular() {
+						continue
+					}
+					shown := p
+					if st.Path != "" && st.Path != p {
+						shown = p + " (" + st.Path + ")"
+					}
+					switch {
+					case inUnsafeDir(st.Path):
+						bad = append(bad, u.Name+": starts "+shown+" from a temporary folder")
+					case st.Mode.Perm()&0o002 != 0:
+						bad = append(bad, fmt.Sprintf("%s: %s is world-writable (mode %04o)", u.Name, shown, st.Mode.Perm()))
+					case u.RunsAsRoot() && st.UID != 0:
+						bad = append(bad, fmt.Sprintf("%s: runs as root but %s is owned by uid %d", u.Name, shown, st.UID))
+					}
 				}
 			}
 			sort.Strings(bad)
 			if len(bad) > 0 {
 				return []check.Result{check.FailR("systemd units", "Services start programs that other users can replace", bad...)}
 			}
-			return []check.Result{check.PassR("systemd units", "Service programs are in protected locations")}
+			return unitsVerdict(ctx, s, false, []check.Result{check.PassR("systemd units", "Service programs are in protected locations")})
 		},
 	})
 
@@ -219,11 +254,11 @@ func init() {
 		Fix:       "Move secrets to a root-owned file readable only by root (chmod 600) and load it with EnvironmentFile=, or better use LoadCredential=/SetCredentialEncrypted= so the secret is only visible to the service. Then rotate every secret that was exposed.",
 		Verify:    "systemctl show -p Environment <unit>  should show no secret values.",
 		Refs:      []check.Ref{refSystemdExec, {Title: "systemd, System and Service Credentials", URL: "https://systemd.io/CREDENTIALS/"}},
-		Standards: check.Standards{CWE: []string{"CWE-526", "CWE-312"}, OWASP: []string{"A05:2021"}, NIST: []string{"IA-5", "SC-28"}, CISTopic: "Protect stored credentials"},
+		Standards: check.Standards{CWE: []string{"CWE-526", "CWE-312"}, OWASP: []string{"A02:2025"}, NIST: []string{"IA-5", "SC-28"}, CISTopic: "Protect stored credentials"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			units, skip := unitsOrSkip(ctx, s, func(collect.Unit) bool { return true })
 			if skip != nil {
-				return skip
+				return unitsVerdict(ctx, s, false, skip)
 			}
 			var bad []string
 			for _, u := range units {
@@ -241,7 +276,7 @@ func init() {
 			if len(bad) > 0 {
 				return []check.Result{check.FailR("systemd units", "Service unit files store secrets", bad...)}
 			}
-			return []check.Result{check.PassR("systemd units", "No Environment= setting names look like secrets")}
+			return unitsVerdict(ctx, s, false, []check.Result{check.PassR("systemd units", "No Environment= setting names look like secrets")})
 		},
 	})
 }

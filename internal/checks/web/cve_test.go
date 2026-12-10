@@ -46,3 +46,27 @@ func TestWebCVEWordPressAndFixture(t *testing.T) {
 		t.Errorf("want Incomplete for uncovered WordPress inventory, got %+v", rs)
 	}
 }
+
+// A version the comparator cannot order exactly was compared by
+// approximation: finding nothing for it is Incomplete, never a clean Pass.
+func TestWebCVEUnparsedVersionIsIncomplete(t *testing.T) {
+	f := lab.Hardened()
+	if rs := check.Get("WEB-CVE-001").Run(context.Background(), f); len(rs) != 1 || rs[0].Status != check.Pass {
+		t.Fatalf("hardened lab baseline: %+v", rs)
+	}
+	f = lab.Hardened()
+	f.Files["/var/www/shop/api/requirements.txt"] = "Flask==3.0.3.weird_build\n"
+	rs := check.Get("WEB-CVE-001").Run(context.Background(), f)
+	found := false
+	for _, r := range rs {
+		if r.Status == check.Pass {
+			t.Errorf("an unparsed version must not pass: %+v", r)
+		}
+		if r.Status == check.Incomplete && strings.Contains(r.Message, "does not recognise") && strings.Contains(strings.Join(r.Evidence, "\n"), "flask 3.0.3.weird_build (PyPI)") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("want Incomplete naming the unparsed version, got %+v", rs)
+	}
+}

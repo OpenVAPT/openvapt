@@ -59,7 +59,7 @@ Website: https://openvapt.com (generated from this repository; every check page 
 
 ### Build From Source
 
-**Building from source is the recommended, most transparent way**: you run exactly the code you can read, and it needs nothing but Go (1.26 or newer; `go.mod` pins the 1.26.9 toolchain, which newer Go downloads automatically).
+**Building from source is the recommended, most transparent way**: you run exactly the code you can read, and it needs nothing but Go (1.26 or newer; `go.mod` pins the 1.26.12 toolchain, which newer Go downloads automatically).
 
 ```bash
 git clone https://github.com/OpenVAPT/openvapt.git && cd openvapt
@@ -68,11 +68,11 @@ CGO_ENABLED=0 go build -trimpath -o openvapt ./cmd/openvapt
 ./openvapt terms                                      # read the acknowledgements
 ./openvapt demo                                       # scan the simulated vulnerable lab (safe, in memory)
 ./openvapt learn                                      # the OpenVAPT Academy, offline
-./openvapt scan --dry-run                             # preview every file, command and request
+./openvapt scan --dry-run                             # preview: fixed operations one by one, the rest by pattern
 sudo ./openvapt scan                                  # assess this Linux machine; reports go to ~/openvapt-reports/<UTC time>/
 ```
 
-**Vulnerability snapshot.** The repository embeds only a tiny test fixture in `internal/vulndb/data/`, so a plain source build has no advisory data: `HOST-CVE-001`, `HOST-CVE-002`, `HOST-CVE-003` and `WEB-CVE-001` then report Incomplete (never Pass), and `openvapt vulndb` prints `Fixture: true`. To match real advisories, generate the snapshot from the public OSV exports and the CISA KEV feed before building:
+**Vulnerability snapshot.** The repository embeds only a tiny test fixture in `internal/vulndb/data/`, so a plain source build has no advisory data: `HOST-CVE-001` to `HOST-CVE-005` and `WEB-CVE-001` then report Incomplete (never Pass) where they apply, and `openvapt vulndb` prints `Fixture: true`. To match real advisories, generate the snapshot from the public OSV exports and the CISA KEV feed before building:
 
 ```bash
 make vulndb                                           # downloads OSV and KEV data, writes internal/vulndb/data/snapshot.json.gz
@@ -84,23 +84,23 @@ Release builds run the same generator (see `docs/VULNDB.md`). Every report heade
 
 ### One-Command Install
 
-One command downloads the Linux binary for your CPU from the most stable release channel that has a release (Stable, then Release Candidate, then Beta, then Alpha; it warns and names the channel when that is a pre-release, and `--channel NAME` forces one), verifies its SHA-256 checksum (always) and its Sigstore signature (when `cosign` is installed), and installs it to `~/.local/bin` without root. Read [scripts/install.sh](scripts/install.sh) first. There are two ways to run it.
+One command downloads the Linux binary for your CPU from the most stable release channel that has a release (Stable, then Release Candidate, then Beta, then Alpha; it warns and names the channel when that is a pre-release, and `--channel NAME` forces one), verifies its SHA-256 checksum (always) and its Sigstore signature (when `cosign` is installed), and installs it to `~/.local/bin` without root. It refuses to replace a newer installed release with an older one unless you name the release with `--version`. Read [scripts/install.sh](scripts/install.sh) first. There are two ways to run it.
 
-**Download Only** (the default) installs, verifies and prints the next steps. It scans nothing; you scan later with `openvapt scan --dry-run`, then `sudo openvapt scan`.
+**Download Only** (the default) installs, verifies and prints the next steps. It scans nothing; you scan later with `openvapt scan --dry-run`, then `sudo openvapt scan`. The installer executes the downloaded binary (to print its version) only when the signature was verified. With the checksum alone it does not run the binary at all: it prints where the file is and how to verify it first.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/install.sh | sh
 ```
 
-**Download and Scan** (`--run`) installs, verifies, then scans this machine in the same terminal. The scan still shows the acknowledgements and waits for you to type `I ACCEPT` (read from the terminal even when the script is piped; the installer never accepts for you, and with no terminal it refuses). It writes every report (HTML, JSON, SARIF, Markdown, signed) to a new folder `~/openvapt-reports/<UTC time>/` (mode 0700), then prints the severity summary, the exit code and what it means, every report path and how to open the HTML report.
+**Download and Scan** (`--run`) installs, verifies, then scans this machine in the same terminal. Because `--run` executes the downloaded binary (as root with `--sudo`), the installer refuses it unless the signature was verified, with `cosign` or with `gh attestation verify` when the GitHub CLI is signed in; in that case nothing is installed. Setting `OPENVAPT_ALLOW_UNSIGNED_RUN=1` lets `--run` continue on the checksum alone, with a warning, at your own risk. The scan still shows the acknowledgements and waits for you to type `I ACCEPT` (read from the terminal even when the script is piped; the installer never accepts for you, and with no terminal it refuses). It writes every report (HTML, JSON, SARIF, Markdown, signed) to a new folder `~/openvapt-reports/<UTC time>/` (mode 0700), then prints the severity summary, the exit code and what it means, every report path and how to open the HTML report.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/install.sh | sh -s -- --run
 ```
 
-Options: `--sudo` (with `--run`) runs only the scan with sudo for full coverage, `--out DIR` chooses a new report folder, `--open` opens `report.html` with `xdg-open` only in a desktop session, `--dry-run` previews what a scan would read and run without scanning, `--version vX.Y.Z` pins a release, `--dir DIR` chooses the install folder. A forced channel with no release fails and lists the channels that have one.
+Options: `--sudo` (with `--run`) runs only the scan with sudo for full coverage, `--out DIR` chooses a new report folder, `--open` opens `report.html` with `xdg-open` only in a desktop session, `--dry-run` (which executes the downloaded binary, so it needs `cosign` or `OPENVAPT_ALLOW_UNSIGNED_RUN=1`) previews what a scan would read and run without scanning (fixed operations one by one, machine-dependent ones by pattern), `--version vX.Y.Z` pins a release, `--dir DIR` chooses the install folder. A forced channel with no release fails and lists the channels that have one.
 
-The installer downloads only over HTTPS with TLS 1.2 or newer, including redirects. To refuse installation unless the Sigstore signature is verified (instead of continuing with the checksum alone when `cosign` is missing), set `OPENVAPT_REQUIRE_SIGNATURE=1`:
+The installer downloads only over HTTPS with TLS 1.2 or newer, including redirects. To refuse installation unless the Sigstore signature is verified (instead of continuing with the checksum alone when `cosign` is missing, which the download-only mode otherwise does with a warning), set `OPENVAPT_REQUIRE_SIGNATURE=1`:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/install.sh | OPENVAPT_REQUIRE_SIGNATURE=1 sh
@@ -108,22 +108,26 @@ curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/inst
 
 ### Verify
 
-**Optional verified binaries.** For machines without Go, each release publishes Linux binaries built only by GitHub Actions through the promotion workflow (promote.yml, after every channel gate passed), with `SHA256SUMS`, Sigstore signature bundles, build provenance, an SBOM and a source archive. See [docs/REPORT_SIGNING.md](docs/REPORT_SIGNING.md) for the `gh attestation verify` and `cosign verify-blob` commands. You can rebuild the same bytes yourself with `GOTOOLCHAIN=go1.26.9 make release VERSION=<tag>` using the same Go version, and compare checksums.
+**Optional verified binaries.** For machines without Go, each release publishes Linux binaries built only by GitHub Actions through the promotion workflow (promote.yml, after every channel gate passed), with `SHA256SUMS`, Sigstore signature bundles, build provenance, an SBOM and a source archive. See [docs/REPORT_SIGNING.md](docs/REPORT_SIGNING.md) for the `gh attestation verify` and `cosign verify-blob` commands. You can rebuild the same bytes yourself with `GOTOOLCHAIN=go1.26.12 make release VERSION=<tag>` using the same Go version, and compare checksums.
 
 ## VAPT Skill for AI Assistants
 
-[skills/openvapt-vapt](skills/openvapt-vapt/SKILL.md) is a free Agent Skills folder that teaches an AI assistant (Claude Code, OpenAI Codex, OpenCode and others that read SKILL.md) to assess and defend a machine you own or control: a scope and authorisation gate, an OpenVAPT scan, read-only manual checks, CVSS scoring, hardening with backups and rollback, a re-scan to check each fix, detection and monitoring, and a report. It is detection and defence only: loopback only, no exploit code, no other hosts. Copy the folder into `~/.claude/skills/` or your project's `.claude/skills/` and keep its LICENSE.md with it. Own Use only: do not bundle it into a product or run it for clients or as a service. It helps reduce risk; it does not make a machine secure. Version 0.1 ships from the main branch and is not yet in a tagged release. Read it online at https://openvapt.com/vapt-skill.html.
+[skills/openvapt-vapt](skills/openvapt-vapt/SKILL.md) is a free Agent Skills folder that teaches an AI assistant (Claude Code, OpenAI Codex, OpenCode and others that read SKILL.md) to assess and defend a machine you own or control: a scope and authorisation gate, an OpenVAPT scan, read-only manual checks, CVSS scoring, hardening with backups and rollback, a re-scan to check each fix, detection and monitoring, and a report. It is detection and defence only: loopback only, no exploit code, no other hosts. Copy the folder into `~/.claude/skills/` or your project's `.claude/skills/` and keep its LICENSE.md with it. Own Use only: do not bundle it into a product or run it for clients or as a service. It helps reduce risk; it does not make a machine secure. Version 0.2 ships from the main branch and is not yet in a tagged release. Read it online at https://openvapt.com/vapt-skill.html.
 
 ## Commands
 
 | Command | Purpose |
 |---|---|
 | `openvapt scan` | Assess this machine; writes `report.html`, `report.json`, `report.sarif`, `report.md` |
-| `openvapt demo [--lab vulnerable or hardened]` | Scan a simulated server, for learning |
+| `openvapt demo [vulnerable\|hardened]` | Scan a simulated server, for learning |
+| `openvapt demo practice --seed <SEED>` | Scan a practice server generated from a seed, for example a student number |
 | `openvapt checks [--json]` | List every check |
 | `openvapt explain <ID>` | Full documentation for one check |
+| `openvapt learn [MODULE] [--quiz] [--term WORD]` | The OpenVAPT Academy offline: modules, quizzes and the glossary |
+| `openvapt teach courses\|course <ID>\|worksheet <MODULE>\|rubric\|answers --seed <SEED>` | Teacher toolkit: course plans, worksheets, the marking rubric and practice lab answer keys |
 | `openvapt diff old.json new.json` | What was fixed, what is new, what is still open |
-| `openvapt verify report.json [--key-id ID]` | Confirm a signed report was not edited |
+| `openvapt verify report.json [--key-id FINGERPRINT]` | Confirm a signed report was not edited; `--key-id` takes the signer's 64 character key fingerprint (an older 16 character key id is still accepted as a prefix, with a warning) |
+| `openvapt vulndb` | Show the embedded vulnerability snapshot: date, sources and whether it is the test fixture |
 | `openvapt cite [--format apa\|ieee\|harvard\|mla\|chicago\|bibtex\|ris\|csl\|cff] [--check ID] [--module ID]` | Print how to cite this exact version, a check or an Academy module |
 | `openvapt terms` / `version` | Terms of use, version |
 | `openvapt man` | Print the manual page: `openvapt man > openvapt.1`, then `man ./openvapt.1` |
@@ -152,9 +156,9 @@ Checked in order 5, 4, 3: an error or coverage gap is reported before findings, 
 
 ## What It Covers
 
-316 checks in three domains and ten control categories mapped to CIS Controls v8 and NIST CSF 2.0: server (patching and lifecycle, accounts and password policy, SSH, sudo, file and key permissions, mount options, kernel hardening, mandatory access control, services, systemd service hardening, logging and auditing), network and data services (listening services rated by service identity and how they are bound, firewalls including IPv6, firewall rules compared with what is actually listening, Docker firewall bypass, exposed debugger and application server ports, Redis, MongoDB, PostgreSQL, MySQL, Memcached, Elasticsearch, NFS, Samba, DNS and mail configuration, admin ports, TLS versions, ciphers, keys and certificates), containers (Docker daemon, privileged containers, socket mounts, kubelet, etcd), known vulnerabilities (offline matching of OS packages and web libraries against OSV and CISA KEV data, with WordPress core inventoried and reported Incomplete because OSV publishes no WordPress feed, each match labelled with its matcher) and web apps (security headers, cookies, CORS, HTTPS, exposed files, logs, debug pages and admin tools, secrets and backups inside web roots on disk, PHP and WordPress hygiene), application stacks (Apache Tomcat Manager, AJP, users and sample apps; Node.js runtime lifecycle, inspector and production mode; Django and Flask debug, host and secret key settings, development servers) and deeper CMS checks (WordPress, Joomla and Drupal configuration permissions, debug output, file editor, automatic updates and version files). Run `openvapt checks` for the full list.
+357 checks in three domains and ten control categories mapped to CIS Controls v8.1 and NIST CSF 2.0: server (patching and lifecycle, accounts and password policy, SSH, sudo, file and key permissions, mount options, kernel hardening, mandatory access control, services, systemd service hardening, logging and auditing), network and data services (listening services rated by service identity and how they are bound, firewalls including IPv6, firewall rules compared with what is actually listening, Docker firewall bypass, exposed debugger and application server ports, Redis, MongoDB, PostgreSQL, MySQL, Memcached, Elasticsearch, NFS, Samba, DNS and mail configuration, message brokers, monitoring consoles, SNMP, rsync, VNC and xrdp configuration, self-hosted AI services and MCP servers, admin ports, TLS versions including TLS 1.3 and one post-quantum hybrid key exchange group, ciphers, keys and certificates), containers (Docker daemon, privileged containers, socket mounts, kubelet, etcd), known vulnerabilities (offline matching of OS packages and web libraries against OSV and CISA KEV data, with WordPress core inventoried and reported Incomplete because OSV publishes no WordPress feed, each match labelled with its matcher) and web apps (security headers, cookies, CORS, HTTPS, exposed files, logs, debug pages and admin tools, secrets and backups inside web roots on disk, PHP and WordPress hygiene), application stacks (Apache Tomcat Manager, AJP, users and sample apps; Node.js runtime lifecycle, inspector and production mode; Django and Flask debug, host and secret key settings, development servers) and deeper CMS checks (WordPress, Joomla and Drupal configuration permissions, debug output, file editor, automatic updates and version files). Run `openvapt checks` for the full list.
 
-**Known-vulnerability data.** Release builds embed an offline snapshot of OSV advisories for Debian 11 to 13, Ubuntu 20.04 to 24.04 LTS, AlmaLinux and Rocky Linux 8 to 10, Alpine 3.20 to 3.24, Packagist, npm, PyPI, RubyGems, Go and crates.io, plus the CISA KEV list. It ages from the day of the release, covers no other distribution, and a clean result does not prove that no known vulnerability applies. HOST-CVE-001 lists High and Critical advisories, HOST-CVE-002 known exploited ones, HOST-CVE-004 sums up Medium and Low advisories per package, and HOST-CVE-005 reads dpkg and apk package lists inside local Docker image layers, labelled heuristic because a later layer may hold a newer version.
+**Known-vulnerability data.** Release builds embed an offline snapshot of OSV advisories for Debian 11 to 13, Ubuntu 20.04 to 26.04 LTS, AlmaLinux and Rocky Linux 8 to 10, Alpine 3.20 to 3.25, Packagist, npm, PyPI, RubyGems, Go and crates.io, plus the CISA KEV list. It ages from the day of the release, covers no other distribution, and a clean result does not prove that no known vulnerability applies. HOST-CVE-001 lists High and Critical advisories, HOST-CVE-002 known exploited ones, HOST-CVE-004 sums up Medium and Low advisories per package, and HOST-CVE-005 reads dpkg and apk package lists inside local Docker image layers, labelled heuristic because a later layer may hold a newer version.
 
 ## What It Does Not Do
 
@@ -174,14 +178,16 @@ internal/redact       secret redaction
 internal/report       HTML, JSON, SARIF, Markdown, diff
 internal/sign         Ed25519 report signing
 internal/lab          simulated vulnerable and hardened servers
-scripts/install.sh    one-command installer (verifies checksum and signature, scans nothing)
+internal/vulndb       offline vulnerability snapshot and version matching
+internal/academy      Academy modules, glossary, course plans and worksheets
+scripts/install.sh    one-command installer (verifies the checksum, and the signature when it can; scans nothing unless you pass --run)
 site/                 website templates, content and assets
 docs/                 architecture, threat model, decision records
 ```
 
 ## Standards
 
-NIST SP 800-115 (methodology, minus the attack phase), CVSS v3.1 (severity), OWASP Top 10 2021 and ASVS 4.0.3, CWE, NIST SP 800-53 Rev. 5, SARIF 2.1.0 (report format). See https://openvapt.com/standards.html.
+NIST SP 800-115 (methodology, minus the attack phase), CVSS v3.1 (severity), OWASP Top 10:2025, OWASP ASVS 5.0.0 and OWASP WSTG v4.2, CWE, CIS Controls v8.1, NIST CSF 2.0, NIST SP 800-53 Rev. 5, SARIF 2.1.0 (report format). See https://openvapt.com/standards.html.
 
 ## Contributing, Security, Citation
 

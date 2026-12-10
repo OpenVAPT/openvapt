@@ -108,11 +108,12 @@ func TestStatusPageLocalOnlyNuance(t *testing.T) {
 		t.Errorf("unrestricted status page must fail with the nuance, got %+v", r)
 	}
 	local := webFake(conf, resp)
+	local.Files["/etc/apache2/apache2.conf"] = apaMain
 	local.Files["/etc/apache2/mods-enabled/status.conf"] = "<Location /server-status>\n SetHandler server-status\n Require local\n</Location>\n"
 	if r := one(t, "WEB-EXP-006", local); r.Status != check.Pass || !strings.Contains(strings.Join(r.Evidence, " "), "Require local") {
 		t.Errorf("Require local must pass with evidence, got %+v", r)
 	}
-	nginx := &sys.Fake{Files: map[string]string{"/etc/nginx/sites-enabled/s": "server {\n listen 443 ssl;\n server_name " + shop + ";\n location /nginx_status {\n stub_status;\n allow 127.0.0.1;\n deny all;\n }\n}\n"},
+	nginx := &sys.Fake{Files: map[string]string{"/etc/nginx/nginx.conf": ngxMain, "/etc/nginx/sites-enabled/s": "server {\n listen 443 ssl;\n server_name " + shop + ";\n location /nginx_status {\n stub_status;\n allow 127.0.0.1;\n deny all;\n }\n}\n"},
 		HTTPResp: map[string]sys.HTTPResponse{"https://" + shop + "/": html("<html>ok</html>"), "https://" + shop + "/nginx_status": {Status: 200, Header: http.Header{"Content-Type": {"text/plain"}}, Body: "Active connections: 1"}}}
 	if r := one(t, "WEB-EXP-006", nginx); r.Status != check.Pass {
 		t.Errorf("nginx allow/deny must pass, got %+v", r)

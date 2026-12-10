@@ -55,11 +55,14 @@ func init() {
 			if v == "yes" {
 				return []check.Result{check.FailR("sshd", "Root may log in over SSH with a password", "permitrootlogin "+v)}
 			}
-			if !set {
-				return []check.Result{rootLoginUnset(ctx, s, cfg)}
-			}
+			// A Match block that turns root login on is a finding whether or
+			// not the global keyword is set, so look at it before the
+			// version-based judgement of an unset global value.
 			if r, bad := sshMatchFail(cfg, "Root may log in over SSH with a password", "permitrootlogin"); bad {
 				return []check.Result{r}
+			}
+			if !set {
+				return []check.Result{rootLoginUnset(ctx, s, cfg)}
 			}
 			return []check.Result{check.PassR("sshd", "Direct root password login is disabled", "permitrootlogin "+v)}
 		},

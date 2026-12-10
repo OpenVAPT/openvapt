@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/openvapt/openvapt/internal/check"
+	"github.com/openvapt/openvapt/internal/checks/collect"
 	"github.com/openvapt/openvapt/internal/sys"
 )
 
@@ -24,16 +25,18 @@ import (
 // recommendations are referred to by number only and paraphrased.
 
 var (
-	refDockerLogging  = check.Ref{Title: "Docker documentation, Configure logging drivers", URL: "https://docs.docker.com/engine/logging/configure/"}
-	refDockerdRef     = check.Ref{Title: "Docker documentation, dockerd daemon reference", URL: "https://docs.docker.com/reference/cli/dockerd/"}
-	refDockerRootless = check.Ref{Title: "Docker documentation, Rootless mode", URL: "https://docs.docker.com/engine/security/rootless/"}
-	refDockerSeccomp  = check.Ref{Title: "Docker documentation, Seccomp security profiles", URL: "https://docs.docker.com/engine/security/seccomp/"}
-	refDockerLimits   = check.Ref{Title: "Docker documentation, Resource constraints", URL: "https://docs.docker.com/engine/containers/resource_constraints/"}
-	refDockerTrust    = check.Ref{Title: "Docker documentation, Content trust in Docker", URL: "https://docs.docker.com/engine/security/trust/"}
-	refContainerdOps  = check.Ref{Title: "containerd documentation, Operations (configuration)", URL: "https://github.com/containerd/containerd/blob/main/docs/ops.md"}
-	refPodmanConf     = check.Ref{Title: "containers.conf(5), Podman configuration", URL: "https://github.com/containers/common/blob/main/docs/containers.conf.5.md"}
-	refOWASPDockerCS  = check.Ref{Title: "OWASP Docker Security Cheat Sheet", URL: "https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html"}
-	refCISDockerBench = check.Ref{Title: "CIS Docker Benchmark (referenced by recommendation number)", URL: "https://www.cisecurity.org/benchmark/docker"}
+	refDockerLogging    = check.Ref{Title: "Docker documentation, Configure logging drivers", URL: "https://docs.docker.com/engine/logging/configure/"}
+	refDockerdRef       = check.Ref{Title: "Docker documentation, dockerd daemon reference", URL: "https://docs.docker.com/reference/cli/dockerd/"}
+	refDockerRootless   = check.Ref{Title: "Docker documentation, Rootless mode", URL: "https://docs.docker.com/engine/security/rootless/"}
+	refDockerSeccomp    = check.Ref{Title: "Docker documentation, Seccomp security profiles", URL: "https://docs.docker.com/engine/security/seccomp/"}
+	refDockerLimits     = check.Ref{Title: "Docker documentation, Resource constraints", URL: "https://docs.docker.com/engine/containers/resource_constraints/"}
+	refDockerRetired    = check.Ref{Title: "Docker documentation, Deprecated and retired Docker products and features: Docker Content Trust (DCT)", URL: "https://docs.docker.com/retired/#docker-content-trust-dct"}
+	refDockerPin        = check.Ref{Title: "Docker documentation, Building best practices: Pin base image versions", URL: "https://docs.docker.com/build/building/best-practices/#pin-base-image-versions"}
+	refContainersPolicy = check.Ref{Title: "containers-policy.json(5), signature verification policy for container images", URL: "https://github.com/containers/image/blob/main/docs/containers-policy.json.5.md"}
+	refContainerdOps    = check.Ref{Title: "containerd documentation, Operations (configuration)", URL: "https://github.com/containerd/containerd/blob/main/docs/ops.md"}
+	refPodmanConf       = check.Ref{Title: "containers.conf(5), Podman configuration", URL: "https://github.com/containers/common/blob/main/docs/containers.conf.5.md"}
+	refOWASPDockerCS    = check.Ref{Title: "OWASP Docker Security Cheat Sheet", URL: "https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html"}
+	refCISDockerBench   = check.Ref{Title: "CIS Docker Benchmark (referenced by recommendation number)", URL: "https://www.cisecurity.org/benchmark/docker"}
 )
 
 // dockerDaemonMore is the second subset of daemon.json these checks read.
@@ -340,7 +343,7 @@ func init() {
 			var sock sys.FileInfo
 			found := false
 			for _, p := range []string{"/var/run/docker.sock", "/run/docker.sock"} {
-				if st, err := s.Stat(p); err == nil {
+				if st, err := statResolved(s, p); err == nil {
 					sock, found = st, true
 					break
 				}
@@ -603,35 +606,121 @@ func init() {
 	})
 
 	check.Register(&check.Check{
-		ID: "HOST-CTR-015", Title: "Docker Content Trust Not Enabled", Domain: check.DomainHost,
+		ID: "HOST-CTR-015", Title: "Container Images Referenced by Mutable Tag, Not by Digest", Domain: check.DomainHost,
 		Severity: check.Low, Category: check.CatConfig, Effort: check.EffortMedium,
 		CVSS:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:N/I:L/A:N",
-		Summary:   "Checks whether DOCKER_CONTENT_TRUST=1 is set system-wide so that only signed images are pulled.",
-		Rationale: "Without content trust, docker pull accepts whatever the registry or a tampering proxy returns for a tag. Signature verification makes a substituted image fail to pull instead of running as root on your host.",
-		Detection: "Reads /etc/environment, /etc/profile, /etc/profile.d/*.sh and the Docker service drop-ins for DOCKER_CONTENT_TRUST=1. Fails when Docker is installed and the variable is not set anywhere system-wide.",
-		Fix:       "Add  DOCKER_CONTENT_TRUST=1  to /etc/environment (or a file in /etc/profile.d) and sign your own images with docker trust sign; images without signatures then need an explicit --disable-content-trust for a deliberate exception.",
-		Verify:    "grep -r DOCKER_CONTENT_TRUST /etc/environment /etc/profile.d",
-		Refs:      []check.Ref{refDockerTrust, refCISDockerBench},
-		Standards: check.Standards{CWE: []string{"CWE-494", "CWE-347"}, NIST: []string{"SI-7", "CM-14"}, CISTopic: "CIS Docker Benchmark 4.5 (enable content trust)"},
+		Summary:   "Checks whether the Compose files on this machine name their images by content digest (@sha256:...), so the image that runs cannot change under an unchanged file.",
+		Rationale: "A tag such as :latest or :1.2 is a label the publisher, or anyone who takes over the publisher's registry account, can point at different content at any time. The next pull then runs that content, often as root, with nothing on the host having changed. A digest names the exact bytes, so a substituted image fails to pull. Docker Content Trust used to be the control for this; Docker has retired it together with the Notary v1 service, so setting DOCKER_CONTENT_TRUST no longer protects a host and this check does not ask for it.",
+		Detection: "When Docker is installed, reads the Compose files (docker-compose.yml, docker-compose.yaml, compose.yml, compose.yaml) found up to three folders deep under /srv, /opt, /var/www, home directories and web document roots, never through a symbolic link, and looks at every image: line. A reference that ends in @sha256: and 64 hexadecimal digits is pinned; one with only a tag, or none, fails. A reference built from a variable cannot be judged and is Incomplete, as is a truncated file. As notes only, it reports a container signature policy in /etc/containers/policy.json and a DOCKER_CONTENT_TRUST setting in /etc/environment, /etc/profile, /etc/profile.d/*.sh or the Docker service drop-ins. Not seen by this check: images started by hand with docker run, by systemd units, by Kubernetes or another orchestrator, base images in Dockerfiles, and whether any signature is verified at pull time. No Compose file with an image: line is Skip.",
+		Fix:       "Replace each tag with the digest of the image you tested, for example  image: nginx:1.27@sha256:<digest>  (docker buildx imagetools inspect <image>:<tag> prints it), and let an update tool raise the digest through review. For images you build, sign them and verify the signature before deployment with Sigstore cosign or Notation. Do not rely on DOCKER_CONTENT_TRUST=1: Docker has retired it, and its documentation gives 8 December 2026 as the day the Notary v1 service at notary.docker.io shuts down.",
+		Verify:    "grep -rn 'image:' <compose file>  shows @sha256: on every line.",
+		Refs:      []check.Ref{refDockerPin, refDockerRetired, refContainersPolicy, refNIST190},
+		Standards: check.Standards{CWE: []string{"CWE-494", "CWE-347"}, NIST: []string{"SI-7", "CM-14"}, CISTopic: "CIS Docker Benchmark 4.5 (image provenance; judged here by digest pinning, because Docker has retired Content Trust)"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			_, installed, _ := readDaemonMore(ctx, s)
 			if !installed {
 				return []check.Result{check.SkipR("docker", "Docker is not installed")}
 			}
-			files := []string{"/etc/environment", "/etc/profile"}
-			for _, pat := range []string{"/etc/profile.d/*.sh", "/etc/systemd/system/docker.service.d/*.conf"} {
-				m, _ := s.Glob(pat)
-				files = append(files, m...)
-			}
-			re := regexp.MustCompile(`(?m)^\s*(export\s+)?(Environment=)?"?DOCKER_CONTENT_TRUST"?=\"?1\"?`)
-			for _, p := range files {
-				if t, _, ok := readText(ctx, s, p); ok && re.MatchString(t) {
-					return []check.Result{check.PassR(p, "DOCKER_CONTENT_TRUST=1 is set system-wide")}
+			var mutable, unjudged []string
+			pinned := 0
+			complete := true
+			for _, p := range collect.ProjectFiles(ctx, s, "docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml") {
+				r, err := sys.ReadFileNoFollow(ctx, s, p)
+				if err != nil {
+					continue
+				}
+				if !r.Complete {
+					complete = false
+				}
+				for _, ref := range composeImages(string(r.Data)) {
+					switch {
+					case strings.ContainsAny(ref, "$"):
+						unjudged = append(unjudged, p+": "+ref+" (set by a variable)")
+					case imageDigest.MatchString(ref):
+						pinned++
+					default:
+						mutable = append(mutable, p+": "+ref)
+					}
 				}
 			}
-			return []check.Result{check.FailR("/etc/environment", "DOCKER_CONTENT_TRUST is not set system-wide; unsigned images are accepted")}
+			notes := imageTrustNotes(ctx, s)
+			sort.Strings(mutable)
+			switch {
+			case len(mutable) > 0:
+				n := len(mutable)
+				if n > 25 {
+					mutable = append(mutable[:25], fmt.Sprintf("... and %d more", n-25))
+				}
+				return []check.Result{check.FailR("compose files", fmt.Sprintf("%d image reference(s) use a tag that can be repointed instead of a digest", n), append(mutable, notes...)...)}
+			case len(unjudged) > 0 || !complete:
+				sort.Strings(unjudged)
+				if !complete {
+					unjudged = append(unjudged, "a Compose file was too large to read whole")
+				}
+				return []check.Result{check.IncompleteR("compose files", "Some image references could not be judged", append(unjudged, notes...)...)}
+			case pinned == 0:
+				return []check.Result{check.SkipR("compose files", "No Compose file with an image: line was found; images started in other ways are not seen by this check")}
+			}
+			return []check.Result{check.PassR("compose files", fmt.Sprintf("All %d image reference(s) in Compose files are pinned by digest", pinned), notes...)}
 		},
 	})
+}
+
+var (
+	composeImageLine = regexp.MustCompile(`^\s*-?\s*image:\s*(\S.*)$`)
+	imageDigest      = regexp.MustCompile(`@sha256:[0-9a-f]{64}$`)
+	contentTrustSet  = regexp.MustCompile(`(?m)^\s*(export\s+)?(Environment=)?"?DOCKER_CONTENT_TRUST"?="?1"?`)
+)
+
+// composeImages returns the image references of a Compose file: the value
+// of every image: key, without quotes or a trailing comment.
+func composeImages(text string) []string {
+	var out []string
+	for _, line := range strings.Split(text, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "#") {
+			continue
+		}
+		m := composeImageLine.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		v := m[1]
+		if i := strings.Index(v, " #"); i >= 0 {
+			v = v[:i]
+		}
+		if v = strings.Trim(strings.TrimSpace(v), `"'`); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// imageTrustNotes reports, as evidence only, what else on the machine bears
+// on image trust: a signature policy for the containers/image tools
+// (Podman, CRI-O, Skopeo) and the retired Docker Content Trust switch.
+func imageTrustNotes(ctx context.Context, s sys.System) []string {
+	var notes []string
+	if t, complete, ok := readText(ctx, s, "/etc/containers/policy.json"); ok && complete {
+		switch {
+		case strings.Contains(t, `"sigstoreSigned"`) || strings.Contains(t, `"signedBy"`):
+			notes = append(notes, "note: /etc/containers/policy.json holds signature requirements (signedBy or sigstoreSigned); they apply to Podman, CRI-O and Skopeo, not to the Docker engine")
+		case strings.Contains(t, `"insecureAcceptAnything"`):
+			notes = append(notes, "note: /etc/containers/policy.json accepts images without a signature (insecureAcceptAnything)")
+		}
+	}
+	files := []string{"/etc/environment", "/etc/profile"}
+	for _, pat := range []string{"/etc/profile.d/*.sh", "/etc/systemd/system/docker.service.d/*.conf"} {
+		m, _ := s.Glob(pat)
+		sort.Strings(m)
+		files = append(files, m...)
+	}
+	for _, p := range files {
+		if t, _, ok := readText(ctx, s, p); ok && contentTrustSet.MatchString(t) {
+			notes = append(notes, "note: DOCKER_CONTENT_TRUST=1 is set in "+p+"; Docker has retired Content Trust and the Notary v1 service, so it is not counted as a control here")
+			break
+		}
+	}
+	return notes
 }
 
 func orElse(v, def string) string {

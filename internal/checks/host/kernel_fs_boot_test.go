@@ -323,10 +323,10 @@ func TestBootLoaderAndSecureBoot(t *testing.T) {
 
 func TestModulesIntegrityPrelinkCoreDumps(t *testing.T) {
 	f := empty()
-	f.Files["/etc/modprobe.d/blacklist.conf"] = "blacklist cramfs\nblacklist freevxfs\nblacklist jffs2\nblacklist hfs\nblacklist hfsplus\nblacklist udf\n"
+	f.Files["/etc/modprobe.d/blacklist.conf"] = "install cramfs /bin/false\ninstall freevxfs /bin/false\ninstall jffs2 /bin/false\ninstall hfs /bin/false\ninstall hfsplus /bin/false\ninstall udf /bin/false\n"
 	f.Infos["/snap"] = sys.FileInfo{Path: "/snap", IsDir: true, Mode: fs.ModeDir | 0o755}
 	if r := run(t, "HOST-BOOT-003", f); r.Status != check.Pass {
-		t.Errorf("snap host with the six others blacklisted: want Pass, got %s %q", r.Status, r.Message)
+		t.Errorf("snap host with the six others refused by install lines: want Pass, got %s %q", r.Status, r.Message)
 	}
 	delete(f.Infos, "/snap")
 	if r := run(t, "HOST-BOOT-003", f); r.Status != check.Fail || !contains(r.Message, "squashfs") {
@@ -373,6 +373,10 @@ func TestModulesIntegrityPrelinkCoreDumps(t *testing.T) {
 		t.Errorf("tripwire without schedule: want Fail, got %s", r.Status)
 	}
 	i.Files["/etc/systemd/system/tripwire-check.timer"] = "[Timer]\nOnCalendar=daily\n"
+	if r := run(t, "HOST-BOOT-006", i); r.Status != check.Fail {
+		t.Errorf("tripwire timer file that is not enabled: want Fail, got %s", r.Status)
+	}
+	i.Files["/etc/systemd/system/timers.target.wants/tripwire-check.timer"] = "[Timer]\nOnCalendar=daily\n"
 	if r := run(t, "HOST-BOOT-006", i); r.Status != check.Pass {
 		t.Errorf("tripwire with timer: want Pass, got %s", r.Status)
 	}

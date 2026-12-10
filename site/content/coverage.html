@@ -1,6 +1,6 @@
 {{define "content"}}{{$d := .Data}}
 <h1>Coverage Dashboard</h1>
-<p class="lead">What OpenVAPT assesses, organised the way professional assessments report: by control category and severity, and mapped to CIS Controls v8 safeguards, NIST CSF 2.0 subcategories, OWASP Top 10 and the OWASP Web Security Testing Guide v4.2.</p>
+<p class="lead">What OpenVAPT assesses, organised the way professional assessments report: by control category and severity, and mapped to CIS Controls v8.1 safeguards, NIST CSF 2.0 subcategories, OWASP Top 10:2025 and the OWASP Web Security Testing Guide v4.2.</p>
 
 <section class="mt-8 grid grid-cols-2 gap-6 border-y border-line-2 py-6 md:grid-cols-5">
   <div><div class="stat-title">Checks</div><div class="stat-value">{{$d.Counts.total}}</div></div>
@@ -22,15 +22,15 @@
 
 <h2>Framework Coverage</h2>
 <div class="grid gap-6 lg:grid-cols-2">
-  <div class="card"><h3>CIS Critical Security Controls v8</h3><p class="muted">Checks per safeguard. Each check counts only toward the safeguard it maps itself, not toward the whole control. Safeguard ids with short paraphrased names; no CIS text is reproduced.</p><div id="chart-cis" class="h-[420px] w-full" role="img" aria-label="Bar chart of checks per CIS Controls v8 safeguard"></div>{{chartTable $d.ChartData "cis" "Checks per CIS Safeguard"}}</div>
+  <div class="card"><h3>CIS Critical Security Controls v8.1</h3><p class="muted">Checks per safeguard. Each check counts only toward the safeguard it maps itself, not toward the whole control. Safeguard ids with short paraphrased names; no CIS text is reproduced.</p><div id="chart-cis" class="h-[420px] w-full" role="img" aria-label="Bar chart of checks per CIS Controls v8.1 safeguard"></div>{{chartTable $d.ChartData "cis" "Checks per CIS Safeguard"}}</div>
   <div class="card"><h3>NIST Cybersecurity Framework 2.0</h3><p class="muted">Checks per CSF subcategory, from each check's own mapping. A check can support more than one subcategory.</p><div id="chart-csf" class="h-[420px] w-full" role="img" aria-label="Bar chart of checks per NIST CSF subcategory"></div>{{chartTable $d.ChartData "csf" "Checks per NIST CSF Subcategory"}}</div>
 </div>
-<div class="card mt-6"><h3>OWASP Top 10 (2021)</h3><div id="chart-owasp" class="h-[380px] w-full" role="img" aria-label="Bar chart of checks per OWASP Top 10 category"></div>{{chartTable $d.ChartData "owasp" "Checks per OWASP Top 10 Category"}}</div>
+<div class="card mt-6"><h3>OWASP Top 10:2025</h3><div id="chart-owasp" class="h-[380px] w-full" role="img" aria-label="Bar chart of checks per OWASP Top 10 category"></div>{{chartTable $d.ChartData "owasp" "Checks per OWASP Top 10 Category"}}</div>
 
 <h2>Control Categories</h2>
 <p class="muted">Each category also points to the CIS controls and CSF categories it broadly relates to. This is orientation only; the charts above use each check's own safeguard mapping.</p>
 <div class="table-wrap"><table class="table">
-<thead><tr><th>Category</th><th>What It Covers</th><th>CIS Controls v8 (Broad)</th><th>NIST CSF 2.0 (Broad)</th></tr></thead>
+<thead><tr><th>Category</th><th>What It Covers</th><th>CIS Controls v8.1 (Broad)</th><th>NIST CSF 2.0 (Broad)</th></tr></thead>
 <tbody>{{range $d.Categories}}<tr><td><strong>{{.Name}}</strong></td><td>{{.About}}</td><td>{{join .CIS ", "}}</td><td>{{join .NISTCSF ", "}}</td></tr>{{end}}</tbody>
 </table></div>
 

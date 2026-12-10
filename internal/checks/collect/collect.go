@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
 	"net"
 	"regexp"
 	"sort"
@@ -257,7 +258,7 @@ func addMatchContexts(ctx context.Context, s sys.System, dst map[string]string, 
 // that keyword (for example PermitRootLogin yes, X11Forwarding yes).
 func SSHDangerous(k, v string) bool {
 	switch k {
-	case "maxauthtries", "logingracetime":
+	case "maxauthtries", "logingracetime", "disableforwarding", "maxsessions", "clientaliveinterval", "clientalivecountmax":
 		return false
 	}
 	return sshDanger(k, v) >= 10
@@ -280,14 +281,67 @@ func sshDanger(k, v string) int {
 		case "yes", "any", "all", "point-to-point", "ethernet", "clientspecified", "local", "remote":
 			return 10
 		}
-	case "maxauthtries":
+	case "maxauthtries", "maxsessions":
 		n, _ := strconv.Atoi(v)
 		return n
-	case "logingracetime":
-		n, _ := strconv.Atoi(strings.TrimSuffix(v, "s"))
+	case "clientalivecountmax":
+		// 0 never ends a session whose client stopped answering.
+		if n, err := strconv.Atoi(v); err == nil && n == 0 {
+			return math.MaxInt32
+		}
+	case "clientaliveinterval", "logingracetime":
+		// 0 means no time limit at all, so it ranks above every real value.
+		n, ok := SSHSeconds(v)
+		if !ok {
+			return 0
+		}
+		if n == 0 {
+			return math.MaxInt32
+		}
 		return n
+	case "disableforwarding":
+		// The protective value is yes; anything else leaves the other
+		// forwarding keywords in charge.
+		if v != "yes" {
+			return 10
+		}
 	}
 	return 0
+}
+
+// SSHSeconds parses an sshd_config time value (TIME FORMATS in
+// sshd_config(5)): a bare number of seconds, or a sequence of numbers each
+// followed by s, m, h, d or w, which are added together, for example 2m,
+// 90s or 1h30m.
+func SSHSeconds(v string) (int, bool) {
+	v = strings.ToLower(strings.TrimSpace(v))
+	if v == "" {
+		return 0, false
+	}
+	total, num, digits := 0, 0, false
+	for _, r := range v {
+		switch {
+		case r >= '0' && r <= '9':
+			num = num*10 + int(r-'0')
+			digits = true
+			if num > math.MaxInt32 {
+				return 0, false
+			}
+		case digits && strings.ContainsRune("smhdw", r):
+			mult := map[rune]int{'s': 1, 'm': 60, 'h': 3600, 'd': 86400, 'w': 604800}[r]
+			total += num * mult
+			if total > math.MaxInt32 {
+				return 0, false
+			}
+			num, digits = 0, false
+		default:
+			return 0, false
+		}
+	}
+	if digits {
+		total += num // a trailing bare number is seconds
+	}
+	return total, true
 }
 
 // parseSSHFile applies sshd's first-value-wins rule to one config file and
@@ -295,7 +349,8 @@ func sshDanger(k, v string) int {
 // Settings after the first Match line apply only to some connections, so
 // they never override global values; they are recorded under the key
 // "match:<keyword>" (most dangerous value wins) for checks that want them,
-// with the condition of that Match line under "matchcond:<keyword>".
+// with the condition of that Match line under "matchcond:<keyword>". A Match
+// block ends at the next Match line or at the end of the file it is in.
 func parseSSHFile(ctx context.Context, s sys.System, path string, cfg map[string]string, visiting map[string]bool, depth int) bool {
 	cond := ""
 	return parseSSHFileM(ctx, s, path, cfg, visiting, depth, &cond, nil)
@@ -337,9 +392,17 @@ func parseSSHFileM(ctx context.Context, s sys.System, path string, cfg map[strin
 				files, _ := s.Glob(pat)
 				sort.Strings(files)
 				for _, inc := range files {
+					// sshd saves the Match state before an Include and
+					// restores it after each included file (servconf.c:
+					// "*activep = oactive"), so a Match block opened inside
+					// an included file ends with that file, while an Include
+					// placed inside a Match block stays under that block's
+					// condition.
+					saved := *cond
 					if !parseSSHFileM(ctx, s, inc, cfg, visiting, depth+1, cond, conds) {
 						complete = false
 					}
+					*cond = saved
 				}
 			}
 			continue
@@ -384,6 +447,10 @@ func sshKeyword(raw string) (string, string, bool) {
 			f[i] = strings.ToLower(f[i])
 		}
 		return k, strings.Join(f, " "), true
+	}
+	// sshd accepts arguments in double quotes: PermitRootLogin="yes".
+	for i := range f {
+		f[i] = strings.Trim(f[i], `"`)
 	}
 	return k, strings.ToLower(strings.Join(f, " ")), true
 }
@@ -549,11 +616,16 @@ var (
 	vhostOnce sync.Map // per System, cached for the duration of one scan
 )
 
-type WebTarget struct{ Name, Scheme string }
+// WebTarget is one configured site: its name, scheme and the TCP port its
+// own listen, Listen or <VirtualHost addr:port> directive names (always a
+// decimal port from 1 to 65535; 80 or 443 when the block names none).
+type WebTarget struct{ Name, Scheme, Port string }
 
 // VHosts returns the host names configured in Apache, nginx or LiteSpeed on
-// this machine. Only these names are ever requested, and always through
-// 127.0.0.1, so the scan never leaves the machine.
+// this machine. Only these names are ever requested, and every connection
+// is made to 127.0.0.1. The scan itself never connects to another machine;
+// it cannot see whether a local reverse proxy or port forward listening on
+// loopback relays a request onwards.
 func VHosts(s sys.System) []string {
 	if v, ok := vhostOnce.Load(s); ok {
 		return v.([]string)
@@ -585,6 +657,10 @@ func WebTargets(s sys.System) []WebTarget {
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Name == out[j].Name {
+			if out[i].Scheme == out[j].Scheme {
+				// Numeric order, so the default port comes first.
+				return len(out[i].Port) < len(out[j].Port) || len(out[i].Port) == len(out[j].Port) && out[i].Port < out[j].Port
+			}
 			return out[i].Scheme < out[j].Scheme
 		}
 		return out[i].Name < out[j].Name
@@ -627,11 +703,14 @@ func collectWebTargets(s sys.System, path string, out *[]WebTarget, seen, visiti
 			continue
 		}
 	}
-	add := func(scheme, name string) {
-		key := scheme + "://" + name
+	add := func(scheme, port, name string) {
+		if !sys.ValidPort(port) {
+			port = sys.DefaultPort(scheme)
+		}
+		key := scheme + "://" + name + ":" + port
 		if !seen[key] {
 			seen[key] = true
-			*out = append(*out, WebTarget{Name: name, Scheme: scheme})
+			*out = append(*out, WebTarget{Name: name, Scheme: scheme, Port: port})
 		}
 	}
 	// Decide the scheme per <VirtualHost> or server {} block, so an http-only
@@ -641,7 +720,7 @@ func collectWebTargets(s sys.System, path string, out *[]WebTarget, seen, visiti
 	blocks, rest := vhostBlocks(text)
 	for _, b := range blocks {
 		for _, name := range parseVHostNames(b.text) {
-			add(b.scheme, name)
+			add(b.scheme, b.port, name)
 		}
 	}
 	scheme := "http"
@@ -650,13 +729,35 @@ func collectWebTargets(s sys.System, path string, out *[]WebTarget, seen, visiti
 		scheme = "https"
 	}
 	for _, name := range parseVHostNames(rest) {
-		add(scheme, name)
+		add(scheme, "", name)
 	}
 }
 
 type vhostBlock struct {
 	scheme string
+	port   string // "" when the block names no usable port
 	text   string
+}
+
+// listenPort returns the TCP port in one nginx listen argument, Apache
+// Listen argument or <VirtualHost> address: "8080", "127.0.0.1:8080",
+// "[::]:8443", "*:443". It returns "" for a unix socket, a variable, a
+// bare address or anything that is not a port from 1 to 65535.
+func listenPort(arg string) string {
+	arg = strings.Trim(arg, `"'<>;`)
+	if strings.HasPrefix(strings.ToLower(arg), "unix:") {
+		return ""
+	}
+	if i := strings.LastIndex(arg, ":"); i >= 0 {
+		if strings.HasSuffix(arg, "]") { // bare IPv6 literal such as [::1]
+			return ""
+		}
+		arg = arg[i+1:]
+	}
+	if sys.ValidPort(arg) {
+		return arg
+	}
+	return ""
 }
 
 // vhostBlocks splits a web server configuration into its Apache
@@ -669,22 +770,34 @@ func vhostBlocks(text string) ([]vhostBlock, string) {
 	depth := 0 // nginx brace depth inside a server block
 	inApache, inNginx := false, false
 	https := false
+	// plainPort and tlsPort are the first port the block listens on without
+	// and with TLS. An Apache block has one address list, kept in plainPort.
+	plainPort, tlsPort := "", ""
 	flush := func() {
-		scheme := "http"
+		// An nginx block marked https only by "ssl on" or a certificate
+		// speaks TLS on every listen socket, so plainPort is right there too.
+		scheme, port := "http", plainPort
 		if https {
 			scheme = "https"
+			if tlsPort != "" {
+				port = tlsPort
+			}
 		}
-		blocks = append(blocks, vhostBlock{scheme: scheme, text: cur.String()})
+		blocks = append(blocks, vhostBlock{scheme: scheme, port: port, text: cur.String()})
 		cur.Reset()
 		https = false
+		plainPort, tlsPort = "", ""
 	}
-	for _, raw := range strings.Split(text, "\n") {
+	for _, raw := range strings.Split(unfoldServerLines(text), "\n") {
 		line := strings.TrimSpace(strings.SplitN(raw, "#", 2)[0])
 		lower := strings.ToLower(line)
 		switch {
 		case !inApache && !inNginx && strings.HasPrefix(lower, "<virtualhost"):
 			inApache = true
 			https = strings.Contains(lower, ":443")
+			if f := strings.Fields(strings.TrimSuffix(line, ">")); len(f) > 1 {
+				plainPort = listenPort(f[1])
+			}
 			cur.WriteString(raw + "\n")
 			continue
 		case inApache:
@@ -704,7 +817,17 @@ func vhostBlocks(text string) ([]vhostBlock, string) {
 			continue
 		case inNginx:
 			cur.WriteString(raw + "\n")
-			if strings.HasPrefix(lower, "listen") && (strings.Contains(lower, "443") || strings.Contains(lower, " ssl")) || strings.HasPrefix(lower, "ssl on") || strings.HasPrefix(lower, "ssl_certificate ") {
+			if f := strings.Fields(strings.TrimSuffix(lower, ";")); len(f) > 1 && f[0] == "listen" {
+				p := listenPort(f[1])
+				if strings.Contains(lower, "443") || strings.Contains(lower, " ssl") {
+					https = true
+					if tlsPort == "" {
+						tlsPort = p
+					}
+				} else if plainPort == "" {
+					plainPort = p
+				}
+			} else if strings.HasPrefix(lower, "ssl on") || strings.HasPrefix(lower, "ssl_certificate ") {
 				https = true
 			}
 			depth += strings.Count(line, "{") - strings.Count(line, "}")
@@ -720,6 +843,28 @@ func vhostBlocks(text string) ([]vhostBlock, string) {
 		flush()
 	}
 	return blocks, rest.String()
+}
+
+// unfoldServerLines rewrites an nginx server block written on one line
+// ("server { listen 80; server_name a.example; }") as one statement per
+// line, which is the form the line reader above understands.
+func unfoldServerLines(text string) string {
+	if !strings.Contains(text, "{") {
+		return text
+	}
+	lines := strings.Split(text, "\n")
+	for i, raw := range lines {
+		line := strings.TrimSpace(strings.SplitN(raw, "#", 2)[0])
+		if len(line) < 7 || !strings.EqualFold(line[:6], "server") {
+			continue
+		}
+		body := strings.TrimSpace(line[6:])
+		if !strings.HasPrefix(body, "{") || len(body) == 1 {
+			continue
+		}
+		lines[i] = "server {\n" + strings.NewReplacer(";", ";\n", "{", " {\n", "}", "\n}\n").Replace(body[1:])
+	}
+	return strings.Join(lines, "\n")
 }
 
 func safeConfigPattern(p string) bool {

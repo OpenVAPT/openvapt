@@ -23,7 +23,7 @@ func runOne(t *testing.T, id string, f *sys.Fake) check.Result {
 	return r[0]
 }
 
-var serverIDs = []string{"WEB-NGX-001", "WEB-NGX-002", "WEB-NGX-003", "WEB-NGX-004", "WEB-NGX-005", "WEB-NGX-006", "WEB-NGX-007",
+var serverIDs = []string{"WEB-NGX-001", "WEB-NGX-002", "WEB-NGX-003", "WEB-NGX-004", "WEB-NGX-005", "WEB-NGX-006", "WEB-NGX-007", "WEB-NGX-013",
 	"WEB-APA-001", "WEB-APA-002", "WEB-APA-003", "WEB-APA-004", "WEB-APA-005", "WEB-APA-006", "WEB-APA-007", "WEB-APA-008", "WEB-APA-009", "WEB-APA-010"}
 
 func TestServerHardeningLabPair(t *testing.T) {
@@ -119,8 +119,11 @@ func TestWeakCiphersTable(t *testing.T) {
 		weak bool
 	}{
 		{"ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-CHACHA20-POLY1305", false},
-		{"HIGH:!aNULL:!MD5", false}, // exclusions are not flagged
-		{"ALL:!aNULL", true}, {"DEFAULT", true}, {"ECDHE-RSA-DES-CBC3-SHA", true}, {"RC4-SHA", true},
+		{"HIGH:!aNULL:!MD5", false},              // exclusions are not flagged
+		{"ALL:!aNULL", true}, {"DEFAULT", false}, // DEFAULT already leaves out NULL, anonymous, export, RC4 and 3DES in OpenSSL 1.1.0 and later
+		{"LOW:EXP:kRSA:@SECLEVEL=0:AES128-SHA", true}, {"HIGH", true}, {"HIGH:!aNULL:!MD5:RC4-SHA", true}, {"HIGH:!aNULL:!RC4:RC4-SHA", false},
+		{"ECDHE-RSA-AES128-GCM-SHA256:AES128-GCM-SHA256", true}, {"ECDHE-RSA-AES256-SHA", true}, {"ECDHE+AESGCM:ECDHE+CHACHA20:@STRENGTH", false},
+		{"ECDHE+AESGCM:+SHA1", false}, {"ECDHE-RSA-AES256-GCM-SHA384:@SECLEVEL=1", true}, {"kRSA+AES", true}, {"EECDH+AESGCM:EDH+AESGCM", false}, {"ECDHE-RSA-DES-CBC3-SHA", true}, {"RC4-SHA", true},
 		{"ECDHE-RSA-AES256-SHA:ADH-AES128-SHA", true}, {"TLS_AES_128_GCM_SHA256", false}, {"EXP-RC2-CBC-MD5", true},
 	} {
 		if got := len(weakCiphers(tc.in)) > 0; got != tc.weak {
@@ -170,7 +173,15 @@ func TestApacheIncludeTreeAndMarkers(t *testing.T) {
 	if len(c.Paths) != 2 {
 		t.Fatalf("want httpd.conf and conf.d/ssl.conf, got %v", c.Paths)
 	}
-	if r := runOne(t, "WEB-APA-005", f); r.Status != check.Pass {
+	// The include outside /etc/httpd is not read and is recorded as such.
+	if !c.Outside {
+		t.Error("include outside /etc/httpd: want Outside set")
+	}
+	g := &sys.Fake{Files: map[string]string{
+		"/etc/httpd/conf/httpd.conf": "ServerRoot /etc/httpd\nIncludeOptional conf.d/*.conf\n",
+		"/etc/httpd/conf.d/ssl.conf": f.Files["/etc/httpd/conf.d/ssl.conf"],
+	}}
+	if r := runOne(t, "WEB-APA-005", g); r.Status != check.Pass {
 		t.Errorf("RHEL layout SSLProtocol: want Pass, got %s %v", r.Status, r.Evidence)
 	}
 	if r := runOne(t, "WEB-APA-002", f); r.Status != check.Fail {

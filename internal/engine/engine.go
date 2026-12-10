@@ -9,6 +9,7 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"runtime/debug"
@@ -188,11 +189,29 @@ func statusRank(s string) int {
 	}
 }
 
+// abandonGrace is how long a timed-out check that ignores its context keeps
+// its --parallel slot while the engine waits for it to return.
+var abandonGrace = 15 * time.Second
+
+// stopReason says why a running check was stopped. The scan's own context
+// tells the three cases apart: it is cancelled by Ctrl-C, it passes its
+// deadline when --timeout runs out, and it is untouched when only this
+// check ran past its own limit.
+func stopReason(parent context.Context, timeout time.Duration) string {
+	switch {
+	case errors.Is(parent.Err(), context.DeadlineExceeded):
+		return "stopped: the scan time limit was reached while this check was running"
+	case parent.Err() != nil:
+		return "stopped: the scan was interrupted while this check was running"
+	}
+	return "timed out after " + timeout.String()
+}
+
 // runOne runs a single check with a timeout and turns a panic into an Error
 // result, so one broken check can never stop the whole scan. The check runs
 // in its own goroutine: a check that ignores its context (for example one
-// stuck in a blocking read) is abandoned when the timeout fires instead of
-// stalling the scan.
+// stuck in a blocking read) is abandoned when the timeout fires, after a
+// bounded wait (abandonGrace), instead of stalling the scan.
 func runOne(parent context.Context, s sys.System, c *check.Check, timeout time.Duration) report.Finding {
 	f := report.FromCheck(c)
 	if parent.Err() != nil {
@@ -224,12 +243,24 @@ func runOne(parent context.Context, s sys.System, c *check.Check, timeout time.D
 		if o.panicked != nil {
 			res = []check.Result{{Status: check.Error, Target: c.ID, Message: fmt.Sprintf("internal error: %v", o.panicked)}}
 		} else if ctx.Err() != nil {
-			res = []check.Result{{Status: check.Error, Target: c.ID, Message: "timed out after " + timeout.String()}}
+			res = []check.Result{{Status: check.Error, Target: c.ID, Message: stopReason(parent, timeout)}}
 		} else {
 			res = o.res
 		}
 	case <-ctx.Done():
-		res = []check.Result{{Status: check.Error, Target: c.ID, Message: "timed out after " + timeout.String()}}
+		res = []check.Result{{Status: check.Error, Target: c.ID, Message: stopReason(parent, timeout)}}
+		// The caller holds a --parallel slot until this function returns.
+		// Wait for the abandoned check to really stop before giving the slot
+		// back, so checks that ignore their context cannot pile up beyond
+		// --parallel. The wait is bounded: a check stuck for good is left
+		// behind after abandonGrace and the scan goes on.
+		grace := time.NewTimer(abandonGrace)
+		select {
+		case <-done:
+		case <-grace.C:
+			res[0].Message += "; the check did not stop within " + abandonGrace.String() + " and was left running"
+		}
+		grace.Stop()
 	}
 	for i := range res {
 		res[i].Target = redact.String(res[i].Target)

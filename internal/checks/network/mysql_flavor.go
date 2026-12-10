@@ -16,6 +16,18 @@ type mysqlFlavor struct {
 	mariadb bool
 	major   int
 	source  string
+	// partial is set when the dpkg status file was truncated and held no
+	// database server package in the part that was read: the server may be
+	// named in the part that was not.
+	partial bool
+}
+
+// unknownReason says why the flavour is unknown, for an Incomplete result.
+func (f mysqlFlavor) unknownReason() string {
+	if f.partial {
+		return "the server flavour and version could not be read because the package database (/var/lib/dpkg/status) was truncated"
+	}
+	return "the server flavour and version could not be read"
 }
 
 func (f mysqlFlavor) known() bool { return f.mariadb || f.major > 0 }
@@ -53,7 +65,11 @@ func detectMySQLFlavor(ctx context.Context, s sys.System) mysqlFlavor {
 	if g, _ := s.Glob("/etc/mysql/mariadb.conf.d/*.cnf"); len(g) > 0 {
 		return mysqlFlavor{mariadb: true, source: "/etc/mysql/mariadb.conf.d"}
 	}
+	partial := false
 	if r, err := s.ReadFile(ctx, "/var/lib/dpkg/status"); err == nil {
+		// A truncated database can still name the server in the part that
+		// was read; when it does not, the answer is unknown, not "absent".
+		partial = !r.Complete
 		for _, block := range strings.Split(string(r.Data), "\n\n") {
 			m := map[string]string{}
 			for _, l := range strings.Split(block, "\n") {
@@ -78,7 +94,7 @@ func detectMySQLFlavor(ctx context.Context, s sys.System) mysqlFlavor {
 			}
 		}
 	}
-	return mysqlFlavor{}
+	return mysqlFlavor{partial: partial}
 }
 
 func flavorFromPackage(name, ver, src string) (mysqlFlavor, bool) {

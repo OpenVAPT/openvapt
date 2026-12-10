@@ -2,6 +2,7 @@ package collect
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"path/filepath"
 	"sort"
@@ -89,35 +90,82 @@ var unitDirs = []string{"/usr/lib/systemd/system", "/lib/systemd/system", "/run/
 
 var unitCache sync.Map // per System, cached for one scan
 
-// Units reads every service unit (at most 400) and merges its drop-ins.
-// Symlinks are skipped: in /etc/systemd/system they are enablement links or
-// masks pointing at files that are read from their real location.
-func Units(ctx context.Context, s sys.System) []Unit {
+// maxUnits bounds how many service units one scan reads.
+const maxUnits = 400
+
+// unitSet is one scan's view of the service units.
+type unitSet struct {
+	units  []Unit
+	unread []string // unit names left unread because of maxUnits
+}
+
+// Units reads the service units (at most maxUnits, units from
+// /etc/systemd/system first) and merges their drop-ins.
+//
+// Symbolic links are resolved through the sys layer. A link to /dev/null
+// masks the unit, so the unit is dropped, including the packaged copy of
+// the same name. A link to a file outside the unit folders (systemctl link)
+// is read as the unit. A link to a file inside a unit folder is an alias or
+// an enablement link to a unit that is read from its real location.
+func Units(ctx context.Context, s sys.System) []Unit { return loadUnits(ctx, s).units }
+
+func inUnitDir(p string) bool {
+	for _, d := range unitDirs {
+		if filepath.Dir(p) == d {
+			return true
+		}
+	}
+	return false
+}
+
+func loadUnits(ctx context.Context, s sys.System) unitSet {
 	if v, ok := unitCache.Load(s); ok {
-		return v.([]Unit)
+		return v.(unitSet)
 	}
 	winner := map[string]string{}
 	for _, dir := range unitDirs {
 		files, _ := s.Glob(dir + "/*.service")
 		for _, f := range files {
-			if st, err := s.Stat(f); err == nil && st.Mode&fs.ModeSymlink != 0 {
+			name := filepath.Base(f)
+			st, err := s.Stat(f)
+			if err != nil || st.Mode&fs.ModeSymlink == 0 {
+				winner[name] = f
 				continue
 			}
-			winner[filepath.Base(f)] = f
+			switch {
+			case st.Target == nil:
+				// A broken link, or a system that cannot resolve it: the
+				// copy from a lower folder, if any, stays in effect.
+			case st.Target.Path == "/dev/null":
+				delete(winner, name) // masked
+			case inUnitDir(st.Target.Path):
+				// Alias or link to a unit read from its real location.
+			default:
+				winner[name] = f // systemctl link: the read follows the link
+			}
 		}
 	}
 	names := make([]string, 0, len(winner))
 	for n := range winner {
 		names = append(names, n)
 	}
-	sort.Strings(names)
-	if len(names) > 400 {
-		names = names[:400]
+	custom := func(n string) bool { return strings.HasPrefix(winner[n], "/etc/systemd/system/") }
+	// Units written by the administrator come first, so the limit can only
+	// ever cut packaged units, and what it cuts is reported.
+	sort.Slice(names, func(i, j int) bool {
+		if ci, cj := custom(names[i]), custom(names[j]); ci != cj {
+			return ci
+		}
+		return names[i] < names[j]
+	})
+	set := unitSet{}
+	if len(names) > maxUnits {
+		set.unread = append(set.unread, names[maxUnits:]...)
+		names = names[:maxUnits]
 	}
-	var out []Unit
 	for _, n := range names {
 		u := Unit{Name: n, Path: winner[n], Values: map[string][]string{}, Complete: true}
-		u.Custom = strings.HasPrefix(u.Path, "/etc/systemd/system/")
+		u.Custom = custom(n)
 		if !parseUnitFile(ctx, s, u.Path, u.Values) {
 			u.Complete = false
 		}
@@ -142,10 +190,15 @@ func Units(ctx context.Context, s sys.System) []Unit {
 				u.Complete = false
 			}
 		}
-		out = append(out, u)
+		set.units = append(set.units, u)
 	}
-	unitCache.Store(s, out)
-	return out
+	// A result built while the caller's context was ending (one check timed
+	// out) has units marked incomplete only because their reads were
+	// cancelled. Caching it would hand that damage to every later check.
+	if ctx.Err() == nil {
+		unitCache.Store(s, set)
+	}
+	return set
 }
 
 // parseUnitFile applies one unit file to vals. An empty assignment (Key=)
@@ -206,4 +259,35 @@ func splitEnv(s string) []string {
 		out = append(out, cur.String())
 	}
 	return out
+}
+
+// UnitsGap describes what the unit view is missing, as evidence lines, or
+// returns nil when every unit was read whole. A check that would report
+// Pass or Skip from the units must report Incomplete while this is not
+// empty. With customOnly, only administrator-written units count: the
+// maxUnits limit never cuts those, and a truncated packaged unit does not
+// affect a check that judges custom units alone.
+func UnitsGap(ctx context.Context, s sys.System, customOnly bool) []string {
+	set := loadUnits(ctx, s)
+	var partial []string
+	for _, u := range set.units {
+		if !u.Complete && (u.Custom || !customOnly) {
+			partial = append(partial, u.Name)
+		}
+	}
+	var out []string
+	if len(partial) > 0 {
+		out = append(out, fmt.Sprintf("%d unit file(s) or drop-ins were truncated or unreadable: %s", len(partial), listSome(partial)))
+	}
+	if !customOnly && len(set.unread) > 0 {
+		out = append(out, fmt.Sprintf("%d service unit(s) beyond the limit of %d were not read: %s", len(set.unread), maxUnits, listSome(set.unread)))
+	}
+	return out
+}
+
+func listSome(names []string) string {
+	if len(names) > 10 {
+		return strings.Join(names[:10], ", ") + fmt.Sprintf(" and %d more", len(names)-10)
+	}
+	return strings.Join(names, ", ")
 }

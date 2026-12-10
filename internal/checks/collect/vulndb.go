@@ -3,7 +3,9 @@ package collect
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"github.com/openvapt/openvapt/internal/sys"
+	"github.com/openvapt/openvapt/internal/vulndb"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -34,13 +36,56 @@ type Installed struct {
 // Matcher labels how an inventory item's version was established, so a CVE
 // finding can say "exact version", "range" or "heuristic" in its evidence.
 func (i Installed) Matcher(rangeMatcher string) string {
+	// An approximate comparison stays visible under the heuristic labels:
+	// it is a second, separate reason to weigh the match.
+	approx := ""
+	if rangeMatcher == vulndb.MatcherApproximate {
+		approx = "; " + vulndb.MatcherApproximate
+	}
 	if i.Layer != "" {
-		return "heuristic (image layer: a later layer may hold a newer version)"
+		return "heuristic (image layer: a later layer may hold a newer version)" + approx
 	}
 	if i.Heuristic {
-		return "heuristic (version read from a file header)"
+		return "heuristic (version read from a file header)" + approx
 	}
 	return rangeMatcher
+}
+
+// VersionsNotUnderstood lists the inventory items whose version is not in
+// the form the comparator for their ecosystem orders exactly (an Alpine
+// version outside the apk form, a PyPI version outside PEP 440). Their
+// comparisons are approximations, so a check that found no advisory for
+// them has not established that they are clean: it must report Incomplete,
+// with this list as evidence, instead of a plain Pass.
+func VersionsNotUnderstood(items []Installed) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, i := range items {
+		for _, nv := range i.Names() {
+			if vulndb.VersionUnderstood(i.Ecosystem, nv[1]) {
+				continue
+			}
+			line := nv[0] + " " + nv[1] + " (" + i.Ecosystem + ")"
+			if i.Layer != "" {
+				line += " in layer " + i.Layer
+			}
+			if !seen[line] {
+				seen[line] = true
+				out = append(out, line)
+			}
+		}
+	}
+	return out
+}
+
+// ApproximateNote is the Incomplete message and evidence for a CVE check
+// whose inventory holds versions the comparator could not order exactly.
+func ApproximateNote(unparsed []string) (string, []string) {
+	msg := fmt.Sprintf("%d installed version(s) are in a form the version comparator does not recognise; they were compared by their leading numbers only, so advisories for them may have been missed", len(unparsed))
+	if len(unparsed) > 10 {
+		unparsed = append(append([]string{}, unparsed[:10]...), fmt.Sprintf("... and %d more", len(unparsed)-10))
+	}
+	return msg, unparsed
 }
 
 // Names returns each name and version this item can be matched under.

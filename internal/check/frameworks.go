@@ -7,16 +7,16 @@ import (
 
 // Per-check framework mapping (audit A2-08).
 //
-// Every check carries a CIS Critical Security Controls v8 safeguard id in
+// Every check carries a CIS Critical Security Controls v8.1 safeguard id in
 // Standards.CIS and NIST CSF 2.0 subcategory ids in Standards.CSF, so a
 // reader can trace a finding to one safeguard rather than to a whole control.
 // A check may set them itself; otherwise Register derives them here, in this
-// order: a "v8 N.M" safeguard named in CISTopic, a per-check override, then a
+// order: a "v8.1 N.M" safeguard named in CISTopic, a per-check override, then a
 // rule based on the check's category and weakness. CSF subcategories follow
 // from the safeguard. Safeguard and subcategory names below are short
 // paraphrases written for OpenVAPT; no CIS or NIST text is reproduced.
 
-// CISNone is the explicit marker for "no CIS Controls v8 safeguard fits".
+// CISNone is the explicit marker for "no CIS Controls v8.1 safeguard fits".
 const CISNone = "none"
 
 // CISSafeguards names every safeguard OpenVAPT maps to, paraphrased.
@@ -72,16 +72,17 @@ var csfFor = map[string][]string{
 	"16.2": {"ID.RA-08"}, "16.7": {"PR.PS-01"},
 }
 
-// asvsFill gives OWASP ASVS 4.0.3 requirement ids to web checks that do
-// not name one themselves. Only clear matches are listed (14.2.1 components
-// up to date, 14.3.2 debug modes off in production, 14.3.3 no version
-// details in responses, 2.2.1 anti-automation); a check without a clear ASVS requirement stays unmapped.
+// asvsFill gives OWASP ASVS 5.0.0 requirement ids to web checks that do
+// not name one themselves. Only clear matches are listed (15.2.1 components
+// inside their update time frames, 13.4.2 debug modes off in production,
+// 13.4.6 no detailed version information, 6.3.1 controls against password
+// brute force); a check without a clear ASVS requirement stays unmapped.
 var asvsFill = map[string][]string{
-	"WEB-CVE-001": {"14.2.1"}, "WEB-NODE-001": {"14.2.1"}, "WEB-CMS-008": {"14.2.1"},
-	"WEB-CMS-006": {"14.3.2"}, "WEB-CMS-009": {"14.3.2"}, "WEB-NODE-002": {"14.3.2"},
-	"WEB-NODE-003": {"14.3.2"}, "WEB-PY-004": {"14.3.2"}, "WEB-PY-005": {"14.3.2"},
-	"WEB-CMS-010": {"14.3.3"}, "WEB-CMS-011": {"14.3.3"},
-	"WEB-CMS-002": {"2.2.1"},
+	"WEB-CVE-001": {"15.2.1"}, "WEB-NODE-001": {"15.2.1"}, "WEB-CMS-008": {"15.2.1"},
+	"WEB-CMS-006": {"13.4.2"}, "WEB-CMS-009": {"13.4.2"}, "WEB-NODE-002": {"13.4.2"},
+	"WEB-NODE-003": {"13.4.2"}, "WEB-PY-004": {"13.4.2"}, "WEB-PY-005": {"13.4.2"},
+	"WEB-CMS-010": {"13.4.6"}, "WEB-CMS-011": {"13.4.6"},
+	"WEB-CMS-002": {"6.3.1"},
 }
 
 // cisOverride pins checks the category rule would place less precisely.
@@ -93,9 +94,11 @@ var cisOverride = map[string]string{
 	"HOST-PAM-007": "5.3", "HOST-PAM-008": "4.1", "HOST-PAM-009": "4.3", "HOST-USR-005": "4.7",
 }
 
-var cisInTopic = regexp.MustCompile(`v8 (\d{1,2}\.\d{1,2})\b`)
+// cisInTopic accepts the older "v8 N.M" spelling as well as "v8.1 N.M";
+// safeguard numbering is the same in both.
+var cisInTopic = regexp.MustCompile(`v8(?:\.1)? (\d{1,2}\.\d{1,2})\b`)
 
-// applyFrameworks fills Standards.CIS and Standards.CSF when a check does
+// applyFrameworks fills Standards.ASVS, Standards.CIS and Standards.CSF when a check does
 // not set them itself.
 func applyFrameworks(c *Check) {
 	if len(c.Standards.ASVS) == 0 {

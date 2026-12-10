@@ -2,6 +2,9 @@ package academy
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -30,8 +33,10 @@ func TestCourseIsComplete(t *testing.T) {
 			}
 		}
 	}
-	if len(Modules) < 12 {
-		t.Errorf("expected at least 12 modules, have %d", len(Modules))
+	// Raise this floor whenever modules are added, so a file that stops
+	// registering its modules fails here.
+	if len(Modules) < 48 {
+		t.Errorf("expected at least 48 modules, have %d", len(Modules))
 	}
 }
 
@@ -202,13 +207,13 @@ func TestModulesInTeachingOrder(t *testing.T) {
 		got = append(got, m.ID)
 	}
 	var want []string
-	for i := 1; i <= 3; i++ {
+	for i := 1; i <= 5; i++ {
 		want = append(want, fmt.Sprintf("F%d", i))
 	}
-	for i := 1; i <= 25; i++ {
+	for i := 1; i <= 32; i++ {
 		want = append(want, fmt.Sprintf("P%d", i))
 	}
-	for i := 1; i <= 8; i++ {
+	for i := 1; i <= 11; i++ {
 		want = append(want, fmt.Sprintf("A%d", i))
 	}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
@@ -222,6 +227,116 @@ func TestPractitionerAndAppliedHavePrereqs(t *testing.T) {
 	for _, m := range Modules {
 		if m.Level != Foundation && len(m.Prereqs) == 0 {
 			t.Errorf("%s has no prerequisites", m.ID)
+		}
+	}
+}
+
+// No two glossary terms differ only by letter case ("umask" and "Umask"), and
+// every term has a definition.
+func TestGlossaryTermsAreUniqueIgnoringCase(t *testing.T) {
+	seen := map[string]string{}
+	for k, v := range Glossary {
+		if strings.TrimSpace(v) == "" {
+			t.Errorf("glossary term %q has no definition", k)
+		}
+		low := strings.ToLower(k)
+		if prev, dup := seen[low]; dup {
+			t.Errorf("glossary terms %q and %q differ only by letter case", prev, k)
+		}
+		seen[low] = k
+	}
+}
+
+// Every init-time glossary merge goes through mergeGlossary, which refuses a
+// duplicate term in any letter case and adds nothing when it refuses.
+func TestMergeGlossaryRejectsDuplicates(t *testing.T) {
+	dst := map[string]string{"PAM": "first"}
+	for _, dup := range []string{"PAM", "pam", "Pam"} {
+		if err := mergeGlossary(dst, map[string]string{"Aardvark": "new", dup: "second"}); err == nil {
+			t.Errorf("merging %q over PAM was accepted", dup)
+		}
+	}
+	if len(dst) != 1 || dst["PAM"] != "first" {
+		t.Errorf("a refused merge changed the glossary: %v", dst)
+	}
+	if err := mergeGlossary(dst, map[string]string{"Empty": " "}); err == nil {
+		t.Error("an empty definition was accepted")
+	}
+	if err := mergeGlossary(dst, map[string]string{"Umask": "ok"}); err != nil || dst["Umask"] != "ok" {
+		t.Errorf("a new term was refused: %v", err)
+	}
+	defer func() {
+		if recover() == nil {
+			t.Error("addGlossary did not panic on a duplicate of an existing term")
+		}
+	}()
+	addGlossary(map[string]string{"cve": "duplicate of CVE in another letter case"})
+}
+
+// Module files merge their terms with addGlossary, never by assigning to
+// Glossary directly, so a duplicate can not overwrite silently.
+func TestNoDirectGlossaryAssignment(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Clean(f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(b), "Glossary[k] = ") {
+			t.Errorf("%s assigns to Glossary directly; use addGlossary", f)
+		}
+	}
+}
+
+var (
+	labOutDir   = regexp.MustCompile(`--out (\S+)`)
+	labRepoPath = regexp.MustCompile(`\binternal/[A-Za-z0-9_./-]*[A-Za-z0-9_]`)
+)
+
+// Lab steps keep two promises. Each --out folder starts with the module id in
+// lower case, so a student who works through several modules never has one
+// lab overwrite or collide with another (the tool refuses to write into a
+// folder that already holds a report). And every repository path a lab tells
+// the student to read exists.
+func TestLabSteps(t *testing.T) {
+	for _, m := range Modules {
+		for _, step := range m.Lab {
+			for _, sm := range labOutDir.FindAllStringSubmatch(step, -1) {
+				if !strings.HasPrefix(sm[1], strings.ToLower(m.ID)) {
+					t.Errorf("%s lab writes to --out %s; the folder name must start with %q", m.ID, sm[1], strings.ToLower(m.ID))
+				}
+			}
+			for _, p := range labRepoPath.FindAllString(step, -1) {
+				if _, err := os.Stat(filepath.Join("..", "..", filepath.FromSlash(p))); err != nil {
+					t.Errorf("%s lab names %s, which does not exist in the repository", m.ID, p)
+				}
+			}
+		}
+	}
+}
+
+// TestQuizAnswerPositionsAreSpread fails when a quiz gives its answers away by
+// position: in a module with at least four questions, no option position may
+// hold more than half of the keyed answers.
+func TestQuizAnswerPositionsAreSpread(t *testing.T) {
+	for _, m := range Modules {
+		if len(m.Quiz) < 4 {
+			continue
+		}
+		count := map[int]int{}
+		for _, q := range m.Quiz {
+			count[q.Answer]++
+		}
+		for pos, n := range count {
+			if n*2 > len(m.Quiz) {
+				t.Errorf("%s quiz keys %d of %d answers to option %c; reorder the options", m.ID, n, len(m.Quiz), 'A'+pos)
+			}
 		}
 	}
 }

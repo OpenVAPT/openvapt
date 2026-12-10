@@ -1,6 +1,7 @@
 package check_test
 
 import (
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -33,6 +34,72 @@ var discouragedCWE = []string{"CWE-20", "CWE-200", "CWE-269", "CWE-284", "CWE-28
 
 var safeguardRe = regexp.MustCompile(`^\d{1,2}\.\d{1,2}$`)
 
+// Edition id lists saved from the primary sources (see the header of each
+// file in testdata). A mapping that is not in its list fails the build.
+func loadIDs(t *testing.T, name string) map[string]bool {
+	t.Helper()
+	b, err := os.ReadFile("testdata/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]bool{}
+	for _, l := range strings.Split(string(b), "\n") {
+		l = strings.TrimSpace(l)
+		if l != "" && !strings.HasPrefix(l, "#") {
+			ids[l] = true
+		}
+	}
+	return ids
+}
+
+// TestStandardsEditions: OWASP Top 10 ids are 2025 categories, ASVS ids are
+// 5.0.0 requirements and WSTG ids are v4.2 tests.
+func TestStandardsEditions(t *testing.T) {
+	top10 := loadIDs(t, "owasp-top10-2025-ids.txt")
+	asvs := loadIDs(t, "asvs-5.0.0-ids.txt")
+	wstg := loadIDs(t, "wstg-4.2-ids.txt")
+	if len(top10) != 10 || len(asvs) != 345 || len(wstg) == 0 {
+		t.Fatalf("id lists hold %d Top 10, %d ASVS and %d WSTG ids", len(top10), len(asvs), len(wstg))
+	}
+	// A 2021 category id and a 4.0.3-only requirement id must both be rejected.
+	if top10["A05:2021"] || !top10["A10:2025"] || asvs["14.4.5"] || !asvs["13.4.2"] {
+		t.Fatal("id lists are not the 2025 and 5.0.0 editions")
+	}
+	nOWASP, nASVS := 0, 0
+	for _, c := range check.All() {
+		st := c.Standards
+		for _, o := range st.OWASP {
+			nOWASP++
+			if !top10[o] {
+				t.Errorf("%s: %q is not an OWASP Top 10:2025 category id", c.ID, o)
+			}
+		}
+		for _, a := range st.ASVS {
+			nASVS++
+			if !asvs[a] {
+				t.Errorf("%s: %q is not an OWASP ASVS 5.0.0 requirement id", c.ID, a)
+			}
+		}
+		for _, w := range st.WSTG {
+			if !wstg[w] {
+				t.Errorf("%s: %q is not an OWASP WSTG v4.2 test id", c.ID, w)
+			}
+		}
+		for _, l := range [][]string{st.OWASP, st.ASVS, st.WSTG} {
+			seen := map[string]bool{}
+			for _, x := range l {
+				if seen[x] {
+					t.Errorf("%s: %q is listed twice", c.ID, x)
+				}
+				seen[x] = true
+			}
+		}
+	}
+	if nOWASP == 0 || nASVS == 0 {
+		t.Error("no OWASP or ASVS mappings were checked")
+	}
+}
+
 func TestStandardsMetadataQuality(t *testing.T) {
 	wd := map[string]bool{}
 	for _, w := range withdrawn80053 {
@@ -58,18 +125,18 @@ func TestStandardsMetadataQuality(t *testing.T) {
 			}
 		}
 		if len(st.CIS) == 0 {
-			t.Errorf("%s: no CIS Controls v8 safeguard and no %q marker", c.ID, check.CISNone)
+			t.Errorf("%s: no CIS Controls v8.1 safeguard and no %q marker", c.ID, check.CISNone)
 		}
 		for _, s := range st.CIS {
 			if s == check.CISNone {
 				continue
 			}
 			if !safeguardRe.MatchString(s) || check.CISSafeguards[s] == "" {
-				t.Errorf("%s: CIS reference %q is not a known v8 safeguard id", c.ID, s)
+				t.Errorf("%s: CIS reference %q is not a known v8.1 safeguard id", c.ID, s)
 			}
 		}
-		if strings.Contains(st.CISTopic, "CIS Controls v8") && !regexp.MustCompile(`v8 \d{1,2}\.\d{1,2}`).MatchString(st.CISTopic) {
-			t.Errorf("%s: CIS topic names CIS Controls v8 without a safeguard id: %q", c.ID, st.CISTopic)
+		if strings.Contains(st.CISTopic, "CIS Controls v8") && !regexp.MustCompile(`v8\.1 \d{1,2}\.\d{1,2}`).MatchString(st.CISTopic) {
+			t.Errorf("%s: CIS topic must name the edition and safeguard as \"CIS Controls v8.1 N.M\": %q", c.ID, st.CISTopic)
 		}
 		if len(st.CSF) == 0 && !(len(st.CIS) == 1 && st.CIS[0] == check.CISNone) {
 			t.Errorf("%s: no NIST CSF 2.0 subcategory", c.ID)

@@ -119,7 +119,7 @@ Always pin the site's name to `127.0.0.1` with `--resolve`, never let the public
 ```
 H=<site-hostname>
 R="--resolve $H:443:127.0.0.1"
-curl -skI $R "https://$H/" | grep -Ei 'server|x-powered-by|strict-transport|content-security|x-frame|x-content-type|referrer-policy|permissions-policy|set-cookie'
+curl -skI $R "https://$H/" | grep -Ei 'server|x-powered-by|strict-transport|content-security|x-frame|x-content-type|referrer-policy|permissions-policy|set-cookie' | sed -E 's/^([Ss]et-[Cc]ookie: *[^=]+=)[^;]*/\1REDACTED/'
 for p in .git/HEAD .env .env.bak wp-config.php.bak backup.zip phpinfo.php server-status .DS_Store composer.json; do
   printf '%s %s\n' "$(curl -sk $R -o /dev/null -w '%{http_code}' "https://$H/$p")" "$p"
 done

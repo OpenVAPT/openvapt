@@ -56,7 +56,7 @@ a{color:var(--accent)}ul{padding-left:20px}
 <tr><th>Run As Root</th><td>{{if .Scan.AsRoot}}Yes{{else}}No, some checks were skipped{{end}}</td></tr>
 <tr><th>Tool</th><td>{{.Tool.Name}} {{.Tool.Version}} (commit {{short .Tool.Commit}}){{if and .Tool.Channel (ne .Tool.Channel "stable")}} <span class="tag">Pre-Release: {{.Tool.Channel}}</span>{{end}}</td></tr>
 <tr><th>Vulnerability Data</th><td>{{with .Scan.VulnDB}}{{if .Fixture}}Test fixture data only: no CVE matching was possible (build with make vulndb or use a release build){{else}}Snapshot {{.Generated}}, {{.AgeDays}} days old, {{.Advisories}} advisories{{if .Stale}} <span class="medium">Warning: older than 90 days; newer vulnerabilities are not in it (not a failure)</span>{{end}}{{end}}{{else}}Not available{{end}}</td></tr>
-{{with .Integrity}}<tr><th>Integrity</th><td>Signed with key <code>{{.KeyID}}</code>. Check with <code>openvapt verify report.json</code>.</td></tr>{{end}}
+{{with .Integrity}}<tr><th>Integrity</th><td>This HTML page is not signed. The signature covers <code>report.json</code> only, made with key <code>{{.KeyID}}</code>. Run <code>openvapt verify report.json --key-id {{.KeyID}}</code>, then compare this page with the verified file.</td></tr>{{end}}
 </table>
 
 <h3>Top 5 Risks</h3>
@@ -96,7 +96,7 @@ a{color:var(--accent)}ul{padding-left:20px}
 <dt>Category</dt><dd>{{catName .Category}}</dd>
 <dt>Effort</dt><dd>{{title .Effort}}</dd>
 <dt>Confidence</dt><dd>{{title .Confidence}}</dd>
-{{if .Standards.CWE}}<dt>Standards</dt><dd>{{join .Standards.CWE ", "}}{{if .Standards.OWASP}}, OWASP {{join .Standards.OWASP ", "}}{{end}}{{if .Standards.ASVS}}, ASVS {{join .Standards.ASVS ", "}}{{end}}{{if .Standards.NIST}}, NIST 800-53 {{join .Standards.NIST ", "}}{{end}}</dd>{{end}}
+{{if .Standards.CWE}}<dt>Standards</dt><dd>{{join .Standards.CWE ", "}}{{if .Standards.OWASP}}, OWASP Top 10 {{join .Standards.OWASP ", "}}{{end}}{{if .Standards.ASVS}}, ASVS 5.0.0 {{join .Standards.ASVS ", "}}{{end}}{{if .Standards.NIST}}, NIST 800-53 {{join .Standards.NIST ", "}}{{end}}</dd>{{end}}
 <dt>References</dt><dd>{{range .Refs}}<a href="{{.URL}}" rel="noreferrer">{{.Title}}</a><br>{{end}}</dd>
 {{if .Academy}}<dt>Learn</dt><dd>{{range .Academy}}<a href="{{.URL}}" rel="noreferrer">{{.ID}}: {{.Title}}</a> (offline: <code>openvapt learn {{.ID}}</code>)<br>{{end}}</dd>{{end}}
 <dt>Source</dt><dd><code>{{.Source}}</code></dd>

@@ -14,7 +14,7 @@ import (
 )
 
 var cveRefs = []check.Ref{{Title: "OSV vulnerability database", URL: "https://osv.dev/"}, {Title: "NVD", URL: "https://nvd.nist.gov/"}, {Title: "CISA KEV", URL: "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"}}
-var cveStandards = check.Standards{CWE: []string{"CWE-1104"}, OWASP: []string{"A06:2021"}, NIST: []string{"SI-2", "RA-5"}}
+var cveStandards = check.Standards{CWE: []string{"CWE-1104"}, OWASP: []string{"A03:2025"}, NIST: []string{"SI-2", "RA-5"}}
 
 // repeatsKnownFlaw records the advisory's CVEs for the group and reports
 // whether every one of them was already seen.
@@ -143,8 +143,15 @@ func init() {
 				if len(items) > 0 && !db.Covers(items[0].Ecosystem) {
 					return []check.Result{check.IncompleteR("OS package inventory", "The snapshot has no advisories for "+items[0].Ecosystem, db.Notice())}
 				}
+				// Versions the comparator cannot order exactly were compared by
+				// approximation: no match for them is not a clean result.
+				var approx []check.Result
+				if un := collect.VersionsNotUnderstood(items); len(un) > 0 {
+					msg, ev := collect.ApproximateNote(un)
+					approx = []check.Result{check.IncompleteR("OS package inventory", msg, append(ev, db.Notice())...)}
+				}
 				if x.minor {
-					out := minorResults(items, db, func(a vulndb.Advisory) bool { return a.Severity == "medium" || a.Severity == "low" }, "Medium or Low")
+					out := append(minorResults(items, db, func(a vulndb.Advisory) bool { return a.Severity == "medium" || a.Severity == "low" }, "Medium or Low"), approx...)
 					if len(out) == 0 {
 						return []check.Result{check.PassR("OS package inventory", "No Medium or Low advisories match the embedded snapshot", db.Notice())}
 					}
@@ -184,6 +191,7 @@ func init() {
 						}
 					}
 				}
+				out = append(out, approx...)
 				if len(out) == 0 {
 					return []check.Result{check.PassR("OS package inventory", "No matching advisories in the embedded snapshot", db.Notice())}
 				}
@@ -228,6 +236,10 @@ func init() {
 			out := minorResults(covered, db, func(a vulndb.Advisory) bool {
 				return a.KEV || a.Severity == "high" || a.Severity == "critical"
 			}, "High, Critical or known exploited")
+			if un := collect.VersionsNotUnderstood(covered); len(un) > 0 {
+				msg, ev := collect.ApproximateNote(un)
+				out = append(out, check.IncompleteR("image layer package versions", msg, append(ev, db.Notice())...))
+			}
 			if !complete {
 				out = append(out, check.IncompleteR("image layers", "Some image layers could not be read, placed in a distribution or matched to snapshot data", db.Notice()))
 			}

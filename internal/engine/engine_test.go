@@ -9,15 +9,42 @@ import (
 	"github.com/openvapt/openvapt/internal/lab"
 )
 
+// notFailingOnVulnerableLab is the complete list of checks that do not fail
+// on the vulnerable lab, each with its reason. AGENTS.md 6.4 asks every check
+// to fail there; an informational check that cannot is named here, so the
+// rule and the code agree and no other check can slip through.
+var notFailingOnVulnerableLab = map[string]string{
+	"NET-LSN-001": "an inventory of listening services: it reports and never fails",
+	"NET-FW-006":  "a firewall exposure map: it reports and never fails",
+	// The vulnerable lab runs OpenSSH 7.6 so that the CVE and weak crypto
+	// checks have an old server to find. That release has no hybrid key
+	// exchange to offer, so this check is skipped there. Its Fail is proved
+	// on an OpenSSH 9.6 fixture in internal/checks/host/review_checks_test.go.
+	"HOST-SSH-015": "the vulnerable lab's OpenSSH 7.6 predates hybrid key exchange (9.0)",
+}
+
 // Every check must fire on the vulnerable lab server...
 func TestEveryCheckFiresOnVulnerableLab(t *testing.T) {
 	r := Run(context.Background(), lab.Vulnerable(), Options{})
+	seen := map[string]bool{}
 	for _, f := range r.Findings {
-		if f.Severity == string(check.Info) {
+		if notFailingOnVulnerableLab[f.ID] != "" {
+			seen[f.ID] = true
+			if f.Severity != string(check.Info) {
+				t.Errorf("%s is %s: only an informational check may be excused from failing on the vulnerable lab", f.ID, f.Severity)
+			}
+			if f.Status == string(check.Fail) {
+				t.Errorf("%s now fails on the vulnerable lab; remove it from notFailingOnVulnerableLab", f.ID)
+			}
 			continue
 		}
 		if f.Status != string(check.Fail) {
 			t.Errorf("%s (%s) should FAIL on the vulnerable lab, got %s: %+v", f.ID, f.Title, f.Status, f.Results)
+		}
+	}
+	for id := range notFailingOnVulnerableLab {
+		if !seen[id] {
+			t.Errorf("%s is in notFailingOnVulnerableLab but is not a registered check", id)
 		}
 	}
 }

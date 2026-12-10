@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -104,8 +106,8 @@ func registerFileMode(r fileModeRule) {
 						paths, _ = s.Glob(pat)
 					}
 					for _, p := range paths {
-						st, err := s.Stat(p)
-						if err != nil || st.IsDir {
+						st, err := statResolved(s, p)
+						if err != nil || !st.Mode.IsRegular() {
 							continue
 						}
 						seen++
@@ -170,7 +172,7 @@ func registerHardening() {
 		Fix:       "Set  LogLevel VERBOSE  (or INFO) in /etc/ssh/sshd_config and reload sshd.",
 		Verify:    "sshd -T | grep -i loglevel",
 		Refs:      []check.Ref{refSSHDManual},
-		Standards: check.Standards{CWE: []string{"CWE-778"}, OWASP: []string{"A09:2021"}, NIST: []string{"AU-2", "AU-3"}},
+		Standards: check.Standards{CWE: []string{"CWE-778"}, OWASP: []string{"A09:2025"}, NIST: []string{"AU-2", "AU-3"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			cfg, ok := collect.SSHD(ctx, s)
 			if !ok {
@@ -266,7 +268,7 @@ func registerHardening() {
 		CVSS:      "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:L/I:N/A:N",
 		Summary:   "Checks that AppArmor or SELinux is enabled and enforcing.",
 		Rationale: "Mandatory access control confines services even when they run as root, so a compromised web server or database cannot freely read or change the rest of the system.",
-		Detection: "Reads /sys/fs/selinux/enforce (1 means enforcing) and /sys/module/apparmor/parameters/enabled (Y means enabled).",
+		Detection: "Reads /sys/fs/selinux/enforce (1 means enforcing) and /sys/module/apparmor/parameters/enabled (Y means enabled). For AppArmor it also reads the loaded profile list in /sys/kernel/security/apparmor/profiles: enabled with no profile loaded, or with every profile in complain mode, fails, because nothing is confined. The list needs root; when it exists but cannot be read the result is incomplete.",
 		Fix:       "Ubuntu/Debian: keep AppArmor enabled (systemctl enable --now apparmor) and its profiles in enforce mode. RHEL family: set SELINUX=enforcing in /etc/selinux/config and relabel. Test applications in permissive or complain mode first.",
 		Verify:    "getenforce  or  aa-status",
 		Refs:      []check.Ref{{Title: "Linux kernel documentation, Linux Security Module development and LSMs", URL: "https://docs.kernel.org/admin-guide/LSM/index.html"}},
@@ -276,7 +278,19 @@ func registerHardening() {
 				return []check.Result{check.PassR("selinux", "SELinux is enforcing")}
 			}
 			if v, _, ok := readText(ctx, s, "/sys/module/apparmor/parameters/enabled"); ok && strings.TrimSpace(v) == "Y" {
-				return []check.Result{check.PassR("apparmor", "AppArmor is enabled")}
+				// Enabled with no profile loaded confines nothing.
+				enforce, complain, st := apparmorProfiles(ctx, s)
+				switch {
+				case st == fileUnreadable:
+					return []check.Result{check.IncompleteR("apparmor", "AppArmor is enabled, but the loaded profile list could not be read (run as root for this check)", apparmorProfilesPath)}
+				case st == fileRead && enforce+complain == 0:
+					return []check.Result{check.FailR("apparmor", "AppArmor is enabled but no profile is loaded, so no program is confined", apparmorProfilesPath+" is empty")}
+				case st == fileRead && enforce == 0:
+					return []check.Result{check.FailR("apparmor", fmt.Sprintf("AppArmor is enabled but all %d loaded profile(s) are in complain mode, which only logs", complain))}
+				case st == fileRead:
+					return []check.Result{check.PassR("apparmor", fmt.Sprintf("AppArmor is enabled with %d profile(s) in enforce mode", enforce))}
+				}
+				return []check.Result{check.PassR("apparmor", "AppArmor is enabled", "the loaded profile list ("+apparmorProfilesPath+") is not present, so the number of profiles was not confirmed")}
 			}
 			return []check.Result{check.FailR("mac", "Neither SELinux (enforcing) nor AppArmor is active")}
 		},
@@ -288,19 +302,32 @@ func registerHardening() {
 		CVSS:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N",
 		Summary:   "Checks that security updates are installed automatically.",
 		Rationale: "Many compromises use vulnerabilities fixed days or weeks earlier. Automatic security updates close that window without relying on someone remembering.",
-		Detection: "Debian/Ubuntu: reads /etc/apt/apt.conf.d/20auto-upgrades (and 50unattended-upgrades) for APT::Periodic::Unattended-Upgrade \"1\". RHEL family: asks systemd whether dnf-automatic.timer or dnf-automatic-install.timer is active.",
-		Fix:       "Debian/Ubuntu: apt install unattended-upgrades && dpkg-reconfigure -plow unattended-upgrades . RHEL family: dnf install dnf-automatic, set apply_updates = yes and upgrade_type = security, then systemctl enable --now dnf-automatic.timer .",
+		Detection: "Debian/Ubuntu: reads the files in /etc/apt/apt.conf.d in sorted order for APT::Periodic::Unattended-Upgrade with a value other than 0, ignoring lines commented out with // or #; the last value wins. RHEL family: asks systemd whether dnf-automatic-install.timer is active, which always installs; when only dnf-automatic.timer or dnf5-automatic.timer is active, reads apply_updates from /etc/dnf/automatic.conf (and /etc/dnf/automatic.conf.d/*.conf and the packaged defaults for dnf5) and fails unless it is yes, because the default only downloads or reports.",
+		Fix:       "Debian/Ubuntu: apt install unattended-upgrades && dpkg-reconfigure -plow unattended-upgrades . RHEL family: dnf install dnf-automatic, set apply_updates = yes and upgrade_type = security in /etc/dnf/automatic.conf, then systemctl enable --now dnf-automatic.timer (dnf5-automatic.timer on releases that ship dnf5), or enable dnf-automatic-install.timer, which installs whatever the file says.",
 		Verify:    "Re-run this check.",
-		Refs:      []check.Ref{{Title: "Debian, UnattendedUpgrades", URL: "https://wiki.debian.org/UnattendedUpgrades"}, {Title: "NIST SP 800-40 Rev. 4", URL: "https://csrc.nist.gov/pubs/sp/800/40/r4/final"}},
-		Standards: check.Standards{CWE: []string{"CWE-1104"}, OWASP: []string{"A06:2021"}, NIST: []string{"SI-2(2)"}},
+		Refs:      []check.Ref{{Title: "Debian, UnattendedUpgrades", URL: "https://wiki.debian.org/UnattendedUpgrades"}, {Title: "DNF Automatic, DNF documentation source", URL: "https://github.com/rpm-software-management/dnf/blob/master/doc/automatic.rst"}, {Title: "NIST SP 800-40 Rev. 4", URL: "https://csrc.nist.gov/pubs/sp/800/40/r4/final"}},
+		Standards: check.Standards{CWE: []string{"CWE-1104"}, OWASP: []string{"A03:2025"}, NIST: []string{"SI-2(2)"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
-			for _, p := range []string{"/etc/apt/apt.conf.d/20auto-upgrades", "/etc/apt/apt.conf.d/50unattended-upgrades"} {
-				if t, _, ok := readText(ctx, s, p); ok && strings.Contains(t, `Unattended-Upgrade "1"`) {
-					return []check.Result{check.PassR(p, "Unattended upgrades are enabled")}
-				}
+			if p, ok := aptUnattendedOn(ctx, s); ok {
+				return []check.Result{check.PassR(p, "Unattended upgrades are enabled")}
 			}
-			if u, ok := collect.ServiceActive(ctx, s, "dnf-automatic.timer", "dnf-automatic-install.timer"); ok {
+			// dnf-automatic-install.timer always installs. The plain
+			// dnf-automatic.timer (and dnf5-automatic.timer) only installs
+			// when apply_updates is on in automatic.conf; its default is no,
+			// which downloads or notifies and leaves the fixes uninstalled.
+			if u, ok := collect.ServiceActive(ctx, s, "dnf-automatic-install.timer"); ok {
 				return []check.Result{check.PassR(u, u+" is active")}
+			}
+			if u, ok := collect.ServiceActive(ctx, s, "dnf-automatic.timer", "dnf5-automatic.timer"); ok {
+				v, src, set := dnfApplyUpdates(ctx, s, u)
+				if set && collect.Truthy(v) {
+					return []check.Result{check.PassR(u, u+" is active and installs updates", "apply_updates = "+v+" ("+src+")")}
+				}
+				ev := "apply_updates is not set (default no)"
+				if set {
+					ev = "apply_updates = " + v + " (" + src + ")"
+				}
+				return []check.Result{check.FailR(u, u+" is active but only downloads or reports updates; it does not install them", ev)}
 			}
 			return []check.Result{check.FailR("updates", "No automatic security update mechanism is enabled")}
 		},
@@ -378,7 +405,7 @@ func registerHardening() {
 					}
 				}
 			}
-			st, err := s.Stat("/var/run/docker.sock")
+			st, err := statResolved(s, "/var/run/docker.sock")
 			if err == nil && st.Mode.Perm()&0o002 != 0 {
 				ev = append(ev, "/var/run/docker.sock is world-writable ("+perm(st.Mode)+")")
 			}
@@ -398,31 +425,36 @@ func registerHardening() {
 		CVSS:      "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:N/I:L/A:N",
 		Summary:   "Checks that sudo uses a pseudo-terminal and keeps its own log file.",
 		Rationale: "Defaults use_pty stops background processes from a sudo session lingering after it ends. A dedicated logfile keeps an easily reviewed record of privileged commands.",
-		Detection: "Reads /etc/sudoers and /etc/sudoers.d/* for 'Defaults use_pty' and 'Defaults logfile='.",
+		Detection: "Reads /etc/sudoers and the files it includes and parses the Defaults lines that apply to every user. The last entry wins, so  Defaults !use_pty  or a commented line does not count; use_pty must be on and logfile= must name a file.",
 		Fix:       "With visudo add:  Defaults use_pty  and  Defaults logfile=\"/var/log/sudo.log\"",
 		Verify:    "grep -rE 'use_pty|logfile' /etc/sudoers /etc/sudoers.d",
 		Refs:      []check.Ref{{Title: "sudoers(5) manual", URL: "https://www.sudo.ws/docs/man/sudoers.man/"}},
-		Standards: check.Standards{CWE: []string{"CWE-778"}, OWASP: []string{"A09:2021"}, NIST: []string{"AU-2", "AU-12"}, CISTopic: "Sudo uses pty and log file"},
+		Standards: check.Standards{CWE: []string{"CWE-778"}, OWASP: []string{"A09:2025"}, NIST: []string{"AU-2", "AU-12"}, CISTopic: "Sudo uses pty and log file"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
-			files := []string{"/etc/sudoers"}
-			more, _ := s.Glob("/etc/sudoers.d/*")
-			files = append(files, more...)
-			var all strings.Builder
-			read := false
-			for _, f := range files {
-				if t, _, ok := readText(ctx, s, f); ok {
-					read = true
-					all.WriteString(t + "\n")
-				}
-			}
-			if !read {
+			v := readSudoers(ctx, s)
+			if !v.Found {
 				return []check.Result{check.SkipR("/etc/sudoers", "Not readable (run as root for this check)")}
 			}
+			// The last unbound Defaults entry wins, so "Defaults !use_pty"
+			// after "Defaults use_pty" turns it off again; comments and
+			// entries bound to one user, host or command do not count.
+			pty, logfile := false, false
+			for _, d := range v.defaults() {
+				if d.Scope != "" {
+					continue
+				}
+				switch d.Name {
+				case "use_pty":
+					pty = !d.Negated
+				case "logfile":
+					logfile = !d.Negated && d.Op == "=" && d.Value != ""
+				}
+			}
 			var miss []string
-			if !strings.Contains(all.String(), "use_pty") {
+			if !pty {
 				miss = append(miss, "Defaults use_pty")
 			}
-			if !strings.Contains(all.String(), "logfile") {
+			if !logfile {
 				miss = append(miss, "Defaults logfile=")
 			}
 			if len(miss) > 0 {
@@ -438,14 +470,17 @@ func registerHardening() {
 		CVSS:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N",
 		Summary:   "Checks that a log-based intrusion prevention service (fail2ban, sshguard or CrowdSec) is running.",
 		Rationale: "Internet-facing services receive constant guessing. Automatically blocking sources that fail repeatedly reduces noise and risk, and turns logs into active defence.",
-		Detection: "Asks systemd whether fail2ban, sshguard or crowdsec is active.",
-		Fix:       "Install and enable one, for example: apt install fail2ban && systemctl enable --now fail2ban , with an sshd jail enabled.",
+		Detection: "Asks systemd whether fail2ban, sshguard or crowdsec is active. Failing that, accepts the PerSourcePenalties feature of OpenSSH 9.8 and later, which is on by default and refuses connections from addresses that keep failing authentication: it passes when sshd -T prints persourcepenalties with a value other than no, or when the installed OpenSSH is 9.8 or later and the config files do not switch it off. That feature protects SSH only.",
+		Fix:       "Install and enable one, for example: apt install fail2ban && systemctl enable --now fail2ban , with an sshd jail enabled. On OpenSSH 9.8 and later, keep PerSourcePenalties at its default (do not set it to no). Other internet-facing logins (mail, web applications) still need their own limits.",
 		Verify:    "systemctl is-active fail2ban",
-		Refs:      []check.Ref{{Title: "fail2ban project", URL: "https://github.com/fail2ban/fail2ban"}, refNIST80053},
-		Standards: check.Standards{CWE: []string{"CWE-307"}, OWASP: []string{"A07:2021"}, NIST: []string{"SI-4", "AC-7"}},
+		Refs:      []check.Ref{{Title: "fail2ban project", URL: "https://github.com/fail2ban/fail2ban"}, refSSHDManual, refNIST80053},
+		Standards: check.Standards{CWE: []string{"CWE-307"}, OWASP: []string{"A07:2025"}, NIST: []string{"SI-4", "AC-7"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			if u, ok := collect.ServiceActive(ctx, s, "fail2ban", "sshguard", "crowdsec"); ok {
 				return []check.Result{check.PassR(u, u+" is active")}
+			}
+			if ev, ok := sshPerSourcePenalties(ctx, s); ok {
+				return []check.Result{check.PassR("sshd", "OpenSSH PerSourcePenalties blocks sources that fail authentication repeatedly", ev)}
 			}
 			return []check.Result{check.FailR("ids", "No brute-force protection service is active")}
 		},
@@ -473,4 +508,101 @@ func registerHardening() {
 			return []check.Result{check.FailR("logs", "No log rotation or journal size limit configured")}
 		},
 	})
+}
+
+var aptUnattended = regexp.MustCompile(`APT::Periodic::Unattended-Upgrade\s+"([^"]*)"`)
+
+// aptUnattendedOn reads /etc/apt/apt.conf.d in sorted order and reports
+// whether the last APT::Periodic::Unattended-Upgrade value is on. Lines
+// commented out with // or # are ignored, as apt ignores them.
+func aptUnattendedOn(ctx context.Context, s sys.System) (string, bool) {
+	files, _ := s.Glob("/etc/apt/apt.conf.d/*")
+	sort.Strings(files)
+	val, src := "", ""
+	for _, p := range files {
+		t, _, ok := readText(ctx, s, p)
+		if !ok {
+			continue
+		}
+		for _, line := range strings.Split(t, "\n") {
+			line = strings.TrimSpace(line)
+			if strings.HasPrefix(line, "#") {
+				continue
+			}
+			if i := strings.Index(line, "//"); i >= 0 {
+				line = line[:i]
+			}
+			if m := aptUnattended.FindStringSubmatch(line); m != nil {
+				val, src = strings.TrimSpace(m[1]), p
+			}
+		}
+	}
+	switch strings.ToLower(val) {
+	case "", "0", "false", "no":
+		return "", false
+	}
+	return src, true
+}
+
+// dnfApplyUpdates returns the apply_updates setting that the active
+// dnf-automatic timer uses. dnf 4 reads /etc/dnf/automatic.conf. dnf5 reads
+// its packaged defaults first, then /etc/dnf/automatic.conf and the drop-ins
+// beside it, later files winning.
+func dnfApplyUpdates(ctx context.Context, s sys.System, unit string) (value, source string, set bool) {
+	paths := []string{"/etc/dnf/automatic.conf"}
+	if strings.HasPrefix(unit, "dnf5") {
+		paths = []string{"/usr/share/dnf5/dnf5-plugins/automatic.conf", "/etc/dnf/dnf5-plugins/automatic.conf", "/etc/dnf/automatic.conf", "/etc/dnf/automatic.conf.d/*.conf"}
+	}
+	cfg := collect.ReadConfigs(ctx, s, paths...)
+	if v, src, ok := collect.Last(cfg, "commands.apply_updates"); ok {
+		return strings.TrimSpace(v), src, true
+	}
+	v, src, ok := collect.Last(cfg, "apply_updates")
+	return strings.TrimSpace(v), src, ok
+}
+
+const apparmorProfilesPath = "/sys/kernel/security/apparmor/profiles"
+
+// apparmorProfiles counts the loaded AppArmor profiles by mode. Each line
+// of the kernel's list reads "name (mode)".
+func apparmorProfiles(ctx context.Context, s sys.System) (enforce, complain int, st fileState) {
+	text, st := readState(ctx, s, apparmorProfilesPath)
+	if st != fileRead {
+		return 0, 0, st
+	}
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		switch {
+		case strings.HasSuffix(line, "(enforce)"):
+			enforce++
+		case strings.HasSuffix(line, "(complain)"), strings.HasSuffix(line, "(prompt)"):
+			complain++
+		}
+	}
+	return enforce, complain, fileRead
+}
+
+// sshPerSourcePenalties reports whether OpenSSH's built-in penalty for
+// sources that keep failing authentication is in effect. It was added in
+// OpenSSH 9.8 and is on by default.
+func sshPerSourcePenalties(ctx context.Context, s sys.System) (string, bool) {
+	cfg, ok := collect.SSHD(ctx, s)
+	if !ok {
+		return "", false
+	}
+	v, set := cfg["persourcepenalties"]
+	if set {
+		if v == "no" || v == "none" || v == "false" {
+			return "", false
+		}
+		return "persourcepenalties " + v, true
+	}
+	if cfg[collect.SSHDSourceKey] != collect.SSHDSourceFile {
+		return "", false // sshd -T does not print it: this sshd has no such feature
+	}
+	major, minor, raw, vok := collect.OpenSSHVersion(ctx, s)
+	if vok && (major > 9 || major == 9 && minor >= 8) {
+		return "openssh-server " + raw + ": PerSourcePenalties is on by default and the config files do not switch it off", true
+	}
+	return "", false
 }

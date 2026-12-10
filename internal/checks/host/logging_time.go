@@ -21,12 +21,12 @@ func init() {
 		Fix:       "Either install and enable rsyslog, or make the journal persistent: mkdir -p /var/log/journal && systemd-tmpfiles --create --prefix /var/log/journal && systemctl restart systemd-journald",
 		Verify:    "ls -d /var/log/journal  or  systemctl is-active rsyslog",
 		Refs:      []check.Ref{{Title: "NIST SP 800-92, Guide to Computer Security Log Management", URL: "https://csrc.nist.gov/pubs/sp/800/92/final"}, {Title: "journald.conf(5)", URL: "https://www.freedesktop.org/software/systemd/man/latest/journald.conf.html"}},
-		Standards: check.Standards{CWE: []string{"CWE-778"}, OWASP: []string{"A09:2021"}, NIST: []string{"AU-2", "AU-9", "AU-11"}, CISTopic: "Logging: persistent system logs"},
+		Standards: check.Standards{CWE: []string{"CWE-778"}, OWASP: []string{"A09:2025"}, NIST: []string{"AU-2", "AU-9", "AU-11"}, CISTopic: "Logging: persistent system logs"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			if u, ok := collect.ServiceActive(ctx, s, "rsyslog", "syslog-ng"); ok {
 				return []check.Result{check.PassR("logging", u+" is active")}
 			}
-			if st, err := s.Stat("/var/log/journal"); err == nil && st.IsDir {
+			if st, err := statResolved(s, "/var/log/journal"); err == nil && st.IsDir {
 				return []check.Result{check.PassR("logging", "systemd journal is persistent (/var/log/journal)")}
 			}
 			return []check.Result{check.FailR("logging", "No syslog daemon active and the journal is not persistent")}
@@ -45,7 +45,7 @@ func init() {
 		Fix:       "Install the audit package (apt install auditd, or dnf install audit), enable it (systemctl enable --now auditd) and load a rule set appropriate to your policy.",
 		Verify:    "systemctl is-active auditd  should print 'active'.",
 		Refs:      []check.Ref{{Title: "auditd(8), Linux man-pages", URL: "https://man7.org/linux/man-pages/man8/auditd.8.html"}},
-		Standards: check.Standards{CWE: []string{"CWE-778"}, OWASP: []string{"A09:2021"}, NIST: []string{"AU-2", "AU-12"}, CISTopic: "Logging and auditing: auditd"},
+		Standards: check.Standards{CWE: []string{"CWE-778"}, OWASP: []string{"A09:2025"}, NIST: []string{"AU-2", "AU-12"}, CISTopic: "Logging and auditing: auditd"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			if _, ok := collect.ServiceActive(ctx, s, "auditd"); ok {
 				return []check.Result{check.PassR("auditd", "auditd is active")}

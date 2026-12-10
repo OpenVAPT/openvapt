@@ -29,7 +29,7 @@ var (
 	refRailsConfig   = check.Ref{Title: "Ruby on Rails Guides, Configuring Rails Applications", URL: "https://guides.rubyonrails.org/configuring.html"}
 	refSpringAct     = check.Ref{Title: "Spring Boot documentation, Actuator endpoints", URL: "https://docs.spring.io/spring-boot/reference/actuator/endpoints.html"}
 	refFlaskDebug    = check.Ref{Title: "Flask documentation, Debug mode", URL: "https://flask.palletsprojects.com/en/stable/quickstart/#debug-mode"}
-	refASVSV14       = check.Ref{Title: "OWASP ASVS 4.0.3, V14 Configuration", URL: "https://github.com/OWASP/ASVS/blob/v4.0.3/4.0/en/0x22-V14-Config.md"}
+	refASVSV13       = check.Ref{Title: "OWASP ASVS 5.0.0, V13 Configuration", URL: "https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x22-V13-Configuration.md"}
 	refWSTGConf02    = check.Ref{Title: "OWASP WSTG-CONF-02, Test Application Platform Configuration", URL: "https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/02-Test_Application_Platform_Configuration/"}
 	refSecretsCS     = check.Ref{Title: "OWASP Secrets Management Cheat Sheet", URL: "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html"}
 	refOWASPDepCheck = check.Ref{Title: "OWASP Vulnerable Dependency Management Cheat Sheet", URL: "https://cheatsheetseries.owasp.org/cheatsheets/Vulnerable_Dependency_Management_Cheat_Sheet.html"}
@@ -98,13 +98,7 @@ func envFiles(ctx context.Context, s sys.System, markers ...string) []envFile {
 	return out
 }
 
-func truthy(v string) bool {
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case "true", "1", "yes", "on":
-		return true
-	}
-	return false
-}
+func truthy(v string) bool { return collect.Truthy(v) }
 
 // unreadable is the verdict a judge returns when its file could not be read;
 // perFile reports it as Incomplete rather than Fail.
@@ -138,8 +132,8 @@ func init() {
 		Detection: "Finds .env files in /srv, /opt, /var/www, home folders and web roots (three folders deep) that contain APP_KEY (the Laravel marker) and fails when APP_DEBUG is true or APP_KEY is empty. Values are never reported.",
 		Fix:       "Set APP_DEBUG=false and APP_ENV=production in .env, run php artisan key:generate if APP_KEY is empty, then php artisan config:cache. Keep .env outside the web root (Laravel's public/ folder) and readable only by the application user.",
 		Verify:    "grep -E '^APP_(DEBUG|KEY)=' .env  shows APP_DEBUG=false and a base64 key.",
-		Refs:      []check.Ref{refLaravelDeploy, refLaravelConfig, refASVSV14},
-		Standards: check.Standards{CWE: []string{"CWE-489", "CWE-209", "CWE-321"}, OWASP: []string{"A05:2021"}, ASVS: []string{"14.3.2", "2.10.4"}, WSTG: []string{"WSTG-CONF-02", "WSTG-ERRH-01"}, NIST: []string{"CM-6", "SI-11", "IA-5"}},
+		Refs:      []check.Ref{refLaravelDeploy, refLaravelConfig, refASVSV13},
+		Standards: check.Standards{CWE: []string{"CWE-489", "CWE-209", "CWE-321"}, OWASP: []string{"A02:2025"}, ASVS: []string{"13.4.2"}, WSTG: []string{"WSTG-CONF-02", "WSTG-ERRH-01"}, NIST: []string{"CM-6", "SI-11", "IA-5"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			files := envFiles(ctx, s, "APP_KEY")
 			var paths []string
@@ -171,8 +165,8 @@ func init() {
 		Detection: "Stats each .env file found in the project folders (metadata only) and fails when the 'other read' permission bit is set.",
 		Fix:       "chmod 640 .env && chown <app-user>:<web-group> .env  (or 600 when the application runs as its own user). Rotate the secrets if other people have had shell access.",
 		Verify:    "stat -c '%a %U:%G %n' .env  shows 640 or 600.",
-		Refs:      []check.Ref{refSecretsCS, refASVSV14},
-		Standards: check.Standards{CWE: []string{"CWE-732", "CWE-312"}, OWASP: []string{"A05:2021", "A02:2021"}, ASVS: []string{"14.1.3"}, WSTG: []string{"WSTG-CONF-09"}, NIST: []string{"AC-3", "SC-28"}},
+		Refs:      []check.Ref{refSecretsCS, refASVSV13},
+		Standards: check.Standards{CWE: []string{"CWE-732", "CWE-312"}, OWASP: []string{"A02:2025", "A04:2025"}, ASVS: []string{"13.3.2"}, WSTG: []string{"WSTG-CONF-09"}, NIST: []string{"AC-3", "SC-28"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			files := envFiles(ctx, s)
 			var paths []string
@@ -199,8 +193,8 @@ func init() {
 		Detection: "Finds .env files that contain APP_SECRET (the Symfony marker) and fails when APP_ENV is dev or test, or APP_DEBUG is 1 or true. A .env.local or .env.prod override is not evaluated, so confirm the final value on the server.",
 		Fix:       "Set APP_ENV=prod and APP_DEBUG=0 in .env (or .env.local), run composer dump-env prod, clear the cache (php bin/console cache:clear) and remove the web profiler bundle from production.",
 		Verify:    "php bin/console about  shows Environment prod and Debug false.",
-		Refs:      []check.Ref{refSymfonyEnv, {Title: "Symfony documentation, How to Deploy a Symfony Application", URL: "https://symfony.com/doc/current/deployment.html"}, refASVSV14},
-		Standards: check.Standards{CWE: []string{"CWE-489", "CWE-215"}, OWASP: []string{"A05:2021"}, ASVS: []string{"14.3.2"}, WSTG: []string{"WSTG-CONF-02", "WSTG-ERRH-01"}, NIST: []string{"CM-6", "SI-11"}},
+		Refs:      []check.Ref{refSymfonyEnv, {Title: "Symfony documentation, How to Deploy a Symfony Application", URL: "https://symfony.com/doc/current/deployment.html"}, refASVSV13},
+		Standards: check.Standards{CWE: []string{"CWE-489", "CWE-215"}, OWASP: []string{"A02:2025"}, ASVS: []string{"13.4.2"}, WSTG: []string{"WSTG-CONF-02", "WSTG-ERRH-01"}, NIST: []string{"CM-6", "SI-11"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			files := envFiles(ctx, s, "APP_SECRET")
 			var paths []string
@@ -233,7 +227,7 @@ func init() {
 		Fix:       "chmod 600 config/master.key config/credentials/*.key; keep them out of git (.gitignore) and out of public/; load the key from RAILS_MASTER_KEY in the environment on servers. Rotate the credentials if the key was ever exposed.",
 		Verify:    "stat -c '%a %n' config/master.key  shows 600, and git ls-files config/master.key  prints nothing.",
 		Refs:      []check.Ref{refRailsSecurity, {Title: "Ruby on Rails Guides, Custom Credentials", URL: "https://guides.rubyonrails.org/security.html#custom-credentials"}, refSecretsCS},
-		Standards: check.Standards{CWE: []string{"CWE-732", "CWE-312", "CWE-321"}, OWASP: []string{"A02:2021", "A05:2021"}, ASVS: []string{"2.10.4", "14.1.3"}, WSTG: []string{"WSTG-CONF-09"}, NIST: []string{"AC-3", "SC-28", "IA-5"}},
+		Standards: check.Standards{CWE: []string{"CWE-732", "CWE-312", "CWE-321"}, OWASP: []string{"A04:2025", "A02:2025"}, ASVS: []string{"13.3.2"}, WSTG: []string{"WSTG-CONF-09"}, NIST: []string{"AC-3", "SC-28", "IA-5"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			paths := collect.ProjectFiles(ctx, s, "config/master.key", "config/credentials/*.key", "config/secrets.yml")
 			roots := collect.DocRoots(ctx, s)
@@ -262,7 +256,7 @@ func init() {
 		Fix:       "Set config.force_ssl = true in config/environments/production.rb (and config.assume_ssl = true behind a TLS-terminating proxy), then restart the application.",
 		Verify:    "grep -n force_ssl config/environments/production.rb  shows true, and curl -I http://<site>/ returns a 301 to https.",
 		Refs:      []check.Ref{refRailsConfig, refRailsSecurity},
-		Standards: check.Standards{CWE: []string{"CWE-319", "CWE-614"}, OWASP: []string{"A02:2021", "A05:2021"}, ASVS: []string{"9.1.1", "3.4.1"}, WSTG: []string{"WSTG-CRYP-03"}, NIST: []string{"SC-8", "CM-6"}},
+		Standards: check.Standards{CWE: []string{"CWE-319", "CWE-614"}, OWASP: []string{"A04:2025", "A02:2025"}, ASVS: []string{"12.2.1", "3.3.1"}, WSTG: []string{"WSTG-CRYP-03"}, NIST: []string{"SC-8", "CM-6"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			paths := collect.ProjectFiles(ctx, s, "config/environments/production.rb")
 			forceOn := regexp.MustCompile(`(?m)^\s*config\.force_ssl\s*=\s*true\b`)
@@ -290,7 +284,7 @@ func init() {
 		Fix:       "Set management.endpoints.web.exposure.include=health,info (and exclude env,heapdump,configprops), move management.server.port to a port that is not published, and require authentication for every actuator endpoint with Spring Security.",
 		Verify:    "curl -s -o /dev/null -w '%{http_code}' https://<site>/actuator/env  prints 401, 403 or 404.",
 		Refs:      []check.Ref{refSpringAct, {Title: "Spring Boot documentation, Securing HTTP endpoints", URL: "https://docs.spring.io/spring-boot/reference/actuator/endpoints.html#actuator.endpoints.security"}, refWSTGConf02},
-		Standards: check.Standards{CWE: []string{"CWE-306", "CWE-497"}, OWASP: []string{"A05:2021", "A01:2021"}, ASVS: []string{"14.3.2", "4.3.2"}, WSTG: []string{"WSTG-CONF-02", "WSTG-CONF-05"}, NIST: []string{"CM-7", "AC-3", "SI-11"}},
+		Standards: check.Standards{CWE: []string{"CWE-306", "CWE-497"}, OWASP: []string{"A02:2025", "A01:2025"}, ASVS: []string{"13.4.5"}, WSTG: []string{"WSTG-CONF-02", "WSTG-CONF-05"}, NIST: []string{"CM-7", "AC-3", "SI-11"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			paths := collect.ProjectFiles(ctx, s, "application.properties", "application.yml", "application.yaml",
 				"application-prod.properties", "application-prod.yml", "config/application.properties", "config/application.yml")
@@ -335,7 +329,7 @@ func init() {
 		Fix:       "Remove debug=True from app.run() and read it from the environment for local work only (app.run(debug=os.environ.get('FLASK_DEBUG') == '1')); serve production with Gunicorn or uWSGI, which never call app.run().",
 		Verify:    "grep -n 'debug' app.py  shows no hard-coded True.",
 		Refs:      []check.Ref{refFlaskDebug, {Title: "Flask documentation, Deploying to Production", URL: "https://flask.palletsprojects.com/en/stable/deploying/"}},
-		Standards: check.Standards{CWE: []string{"CWE-489", "CWE-215"}, OWASP: []string{"A05:2021"}, ASVS: []string{"14.3.2"}, WSTG: []string{"WSTG-CONF-02"}, NIST: []string{"CM-6", "CM-7"}},
+		Standards: check.Standards{CWE: []string{"CWE-489", "CWE-215"}, OWASP: []string{"A02:2025"}, ASVS: []string{"13.4.2"}, WSTG: []string{"WSTG-CONF-02"}, NIST: []string{"CM-6", "CM-7"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			var paths []string
 			texts := map[string]string{}
@@ -375,8 +369,8 @@ func init() {
 		Detection: "Stats each lock file found in the project folders (metadata only) and reports those whose modification time is 365 days or older. Files whose time cannot be read are reported as incomplete.",
 		Fix:       "Run composer update / npm update / bundle update / poetry update in a test environment, run the audit command of each ecosystem (composer audit, npm audit, bundle audit, pip-audit) and deploy. Schedule dependency updates at least quarterly.",
 		Verify:    "stat -c '%y %n' composer.lock package-lock.json  shows a recent date.",
-		Refs:      []check.Ref{refOWASPDepCheck, {Title: "OWASP Top 10 2021, A06 Vulnerable and Outdated Components", URL: "https://owasp.org/Top10/A06_2021-Vulnerable_and_Outdated_Components/"}},
-		Standards: check.Standards{CWE: []string{"CWE-1104", "CWE-1395"}, OWASP: []string{"A06:2021"}, ASVS: []string{"14.2.1"}, NIST: []string{"SI-2", "SA-22"}},
+		Refs:      []check.Ref{refOWASPDepCheck, {Title: "OWASP Top 10:2025, A03 Software Supply Chain Failures", URL: "https://owasp.org/Top10/2025/A03_2025-Software_Supply_Chain_Failures/"}},
+		Standards: check.Standards{CWE: []string{"CWE-1104", "CWE-1395"}, OWASP: []string{"A03:2025"}, ASVS: []string{"15.2.1"}, NIST: []string{"SI-2", "SA-22"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			paths := collect.ProjectFiles(ctx, s, "composer.lock", "package-lock.json", "yarn.lock", "Gemfile.lock", "poetry.lock")
 			if len(paths) == 0 {
@@ -411,7 +405,7 @@ func init() {
 		Fix:       "Deploy from a build step that copies only the needed files (git archive, rsync --exclude .git, or a CI artefact), or point the document root at a public/ sub-folder as Laravel, Symfony and Rails expect. Remove the .git folder from the web root and rotate any secret ever committed.",
 		Verify:    "ls -d <docroot>/.git  prints nothing.",
 		Refs:      []check.Ref{{Title: "OWASP WSTG-CONF-04, Review Old Backup and Unreferenced Files", URL: "https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/04-Review_Old_Backup_and_Unreferenced_Files_for_Sensitive_Information/"}, refSecretsCS},
-		Standards: check.Standards{CWE: []string{"CWE-527", "CWE-538"}, OWASP: []string{"A05:2021"}, ASVS: []string{"12.5.1"}, WSTG: []string{"WSTG-CONF-04"}, NIST: []string{"CM-7", "SC-28"}},
+		Standards: check.Standards{CWE: []string{"CWE-527", "CWE-538"}, OWASP: []string{"A02:2025"}, ASVS: []string{"13.4.1"}, WSTG: []string{"WSTG-CONF-04"}, NIST: []string{"CM-7", "SC-28"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			roots := collect.DocRoots(ctx, s)
 			if len(roots) == 0 {
@@ -439,7 +433,7 @@ func init() {
 		Fix:       "chmod -R o-w storage bootstrap/cache var  and give the web server group write access instead: chgrp -R www-data storage bootstrap/cache && chmod -R g+w storage bootstrap/cache.",
 		Verify:    "find storage bootstrap/cache var -perm -0002 -type d  prints nothing.",
 		Refs:      []check.Ref{refLaravelDeploy, {Title: "Symfony documentation, Setting up or Fixing File Permissions", URL: "https://symfony.com/doc/current/setup/file_permissions.html"}, {Title: "OWASP WSTG-CONF-09, Test File Permission", URL: "https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/09-Test_File_Permission/"}},
-		Standards: check.Standards{CWE: []string{"CWE-732", "CWE-94"}, OWASP: []string{"A05:2021"}, ASVS: []string{"14.1.3"}, WSTG: []string{"WSTG-CONF-09"}, NIST: []string{"AC-3", "AC-6", "CM-5"}},
+		Standards: check.Standards{CWE: []string{"CWE-732", "CWE-94"}, OWASP: []string{"A02:2025"}, WSTG: []string{"WSTG-CONF-09"}, NIST: []string{"AC-3", "AC-6", "CM-5"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			files := envFiles(ctx, s, "APP_KEY", "APP_SECRET")
 			var paths []string

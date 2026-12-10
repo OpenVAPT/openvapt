@@ -3,7 +3,14 @@
 ```
             +-------------------- cmd/openvapt (CLI) --------------------+
             | scan | demo | checks | explain | diff | verify | terms     |
-            +----------------------------+-------------------------------+
+            | learn | teach | vulndb | cite | man | completion | version |
+            +-------+--------------------+-----------------------+-------+
+                    |                    |                       |
+          internal/academy               |                internal/vulndb
+       modules, glossary, course         |          embedded offline snapshot,
+       plans (learn, teach; no           |          version ordering and matching
+       system access)                    |          (vulndb; read by the CVE checks
+                                         |           through internal/checks/collect)
                                          |
                               internal/engine (runner)
               selects checks, runs in parallel with timeouts, recovers
@@ -31,7 +38,7 @@
 1. The user runs `openvapt scan`, accepts the terms, and the engine selects checks.
 2. Each check reads what it needs through `sys.System`. The live implementation only reads files, runs allow-listed read-only commands, and talks to 127.0.0.1.
 3. Results are redacted, sorted and summarised into a `report.Report`.
-4. The report is written to the local disk and optionally signed. Nothing leaves the machine.
+4. The report is written to the local disk and optionally signed. Only `report.json` is signed; the HTML, Markdown and SARIF copies are views of it. Nothing leaves the machine.
 
 ## Why These Choices
 

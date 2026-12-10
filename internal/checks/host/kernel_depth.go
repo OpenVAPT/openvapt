@@ -20,7 +20,7 @@ import (
 //
 // Sources: Linux kernel documentation (docs.kernel.org), the Kernel
 // Self Protection Project recommended settings, NIST SP 800-123 and SP
-// 800-53 CM-6 and CM-7, CIS Controls v8 safeguard 4.1 by id.
+// 800-53 CM-6 and CM-7, CIS Controls v8.1 safeguard 4.1 by id.
 
 var (
 	refKSPP      = check.Ref{Title: "Kernel Self Protection Project, Recommended Settings", URL: "https://kspp.github.io/Recommended_Settings"}
@@ -32,9 +32,9 @@ var (
 
 var sysctlDepthRules = []sysctlRule{
 	{"HOST-KRN-019", "Magic SysRq Key Enabled", "kernel.sysrq", "0",
-		"Checks that the magic SysRq key combination is disabled or limited to keyboard synchronisation.",
+		"Checks that the magic SysRq key combination is disabled or limited to keyboard control (4, the secure attention key) and sync (16).",
 		"With SysRq enabled, anyone at a console or with access to /proc/sysrq-trigger can reboot the machine, kill every process or dump memory without logging in.",
-		check.Low, "CVSS:3.1/AV:P/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:L", refSysRq, "CWE-749", []string{"4"}},
+		check.Low, "CVSS:3.1/AV:P/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:L", refSysRq, "CWE-749", []string{"4", "16", "20"}},
 	{"HOST-KRN-020", "FIFO Protection in Shared Directories Disabled", "fs.protected_fifos", "1",
 		"Checks that the kernel refuses to open FIFOs in world-writable sticky directories that another user owns.",
 		"A FIFO planted in /tmp can make a privileged program block or write into an attacker-controlled pipe, a classic step in local attacks.",
@@ -96,7 +96,7 @@ func init() {
 		Fix:       "Create /etc/sysctl.d/60-openvapt-hardening.conf containing  kernel.unprivileged_userns_clone = 0  (Debian family) or  user.max_user_namespaces = 0  (other kernels), then apply with: sysctl --system. Rootless Docker, Podman, Flatpak and some browsers need user namespaces, so test first.",
 		Verify:    "sysctl kernel.unprivileged_userns_clone user.max_user_namespaces",
 		Refs:      []check.Ref{refKernelUNS, refKSPP},
-		Standards: check.Standards{CWE: []string{"CWE-749"}, NIST: []string{"CM-6", "CM-7"}, CISTopic: "Kernel parameters: user namespaces (CIS Controls v8 4.1)"},
+		Standards: check.Standards{CWE: []string{"CWE-749"}, NIST: []string{"CM-6", "CM-7"}, CISTopic: "Kernel parameters: user namespaces (CIS Controls v8.1 4.1)"},
 		Run: func(_ context.Context, s sys.System) []check.Result {
 			// Ubuntu 23.10 and later: AppArmor confines unprivileged user
 			// namespaces by default, which removes the exposed code paths.

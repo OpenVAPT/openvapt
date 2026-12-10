@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/openvapt/openvapt/internal/check"
@@ -75,7 +76,7 @@ func init() {
 		Fix:       "Move each listed file outside the document root (for example to a 700 folder in the account's home), delete what is not needed, and rotate any secret or key that was exposed. Keep backups in a dedicated location outside every web root.",
 		Verify:    "Re-run this check; no files should be listed.",
 		Refs:      []check.Ref{refWSTGConf04, {Title: "OWASP Secrets Management Cheat Sheet", URL: "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html"}},
-		Standards: check.Standards{CWE: []string{"CWE-530", "CWE-538", "CWE-312"}, OWASP: []string{"A05:2021"}, ASVS: []string{"12.5.1"}, WSTG: []string{"WSTG-CONF-04"}, NIST: []string{"SC-28", "CM-6"}},
+		Standards: check.Standards{CWE: []string{"CWE-530", "CWE-538", "CWE-312"}, OWASP: []string{"A02:2025"}, ASVS: []string{"13.4.7"}, WSTG: []string{"WSTG-CONF-04"}, NIST: []string{"SC-28", "CM-6"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			roots := collect.DocRoots(ctx, s)
 			if len(roots) == 0 {
@@ -122,7 +123,7 @@ func init() {
 		Fix:       "Confirm each file is meant to be public. Move backups and anything holding a private key outside the document root, rotate any exposed key, and keep published downloads in a dedicated folder such as /downloads/.",
 		Verify:    "Re-run this check; only files you have confirmed as intended downloads should remain, in a download folder.",
 		Refs:      []check.Ref{refWSTGConf04, {Title: "OWASP Secrets Management Cheat Sheet", URL: "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html"}},
-		Standards: check.Standards{CWE: []string{"CWE-538", "CWE-552"}, OWASP: []string{"A05:2021"}, ASVS: []string{"12.5.1"}, WSTG: []string{"WSTG-CONF-04"}, NIST: []string{"SC-28", "CM-6"}},
+		Standards: check.Standards{CWE: []string{"CWE-538", "CWE-552"}, OWASP: []string{"A02:2025"}, ASVS: []string{"13.4.7"}, WSTG: []string{"WSTG-CONF-04"}, NIST: []string{"SC-28", "CM-6"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			roots := collect.DocRoots(ctx, s)
 			if len(roots) == 0 {
@@ -175,7 +176,7 @@ func init() {
 		Fix:       "chmod o-w <file> for each listed file (find <docroot> -type f -perm -0002 -exec chmod o-w {} +). Use 644 for files and 755 for folders, owned by the site account, and grant the web server write access only to upload folders.",
 		Verify:    "find <docroot> -type f -perm -0002  should print nothing.",
 		Refs:      []check.Ref{{Title: "OWASP WSTG-CONF-09, Test File Permission", URL: "https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/09-Test_File_Permission/"}},
-		Standards: check.Standards{CWE: []string{"CWE-732"}, OWASP: []string{"A05:2021"}, WSTG: []string{"WSTG-CONF-09"}, NIST: []string{"AC-3", "AC-6"}},
+		Standards: check.Standards{CWE: []string{"CWE-732"}, OWASP: []string{"A02:2025"}, WSTG: []string{"WSTG-CONF-09"}, NIST: []string{"AC-3", "AC-6"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			roots := collect.DocRoots(ctx, s)
 			if len(roots) == 0 {
@@ -216,22 +217,49 @@ func init() {
 		ID: "WEB-COR-001", Title: "Cross-Origin Resource Sharing Allows Any Origin With Credentials", Domain: check.DomainWeb,
 		Severity: check.Medium, Category: check.CatWebApp, Effort: check.EffortLow,
 		CVSS:      "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:N/A:N",
-		Summary:   "Checks the home page's CORS headers for a wildcard origin combined with credentials, or an origin of null.",
+		Summary:   "Checks the home page's CORS headers, its answer to one request from an unknown origin, and the web server configuration, for a policy that lets any origin read responses with credentials.",
 		Rationale: "A permissive CORS policy can let any website read responses on behalf of a logged-in visitor, exposing personal data and tokens.",
-		Detection: "Reads Access-Control-Allow-Origin and Access-Control-Allow-Credentials on each site's home page. '*' with credentials true, or 'null', fails. Origin reflection needs crafted requests and is outside this read-only check.",
+		Detection: "Reads Access-Control-Allow-Origin and Access-Control-Allow-Credentials on each site's home page, and looks in the nginx and Apache configuration for a block that sets Access-Control-Allow-Origin to * together with Access-Control-Allow-Credentials true. '*' with credentials true, or 'null', fails. It then requests the home page once more with one fixed request header, Origin: https://openvapt-cors-probe.invalid (a reserved name that can never be a real site), and fails when the response copies that origin into Access-Control-Allow-Origin together with Access-Control-Allow-Credentials true. Reflection without credentials is reported as a note on a Pass, because it exposes only what an anonymous visitor can already read. Only the home page is probed with that one origin; other paths, the null origin, and allow-lists matched by prefix or suffix need a manual test. A failed probe request is Incomplete.",
 		Fix:       "Return Access-Control-Allow-Origin only for an explicit allow-list of trusted origins, never '*' or 'null' together with credentials, and add Vary: Origin.",
-		Verify:    "curl -sI https://<site>/ | grep -i access-control",
-		Refs:      []check.Ref{{Title: "OWASP WSTG-CLNT-07, Testing Cross Origin Resource Sharing", URL: "https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/11-Client-side_Testing/07-Testing_Cross_Origin_Resource_Sharing/"}, refMDN("Access-Control-Allow-Origin")},
-		Standards: check.Standards{CWE: []string{"CWE-942"}, OWASP: []string{"A05:2021", "A01:2021"}, ASVS: []string{"14.5.3"}, WSTG: []string{"WSTG-CLNT-07"}, NIST: []string{"AC-4", "CM-6"}},
+		Verify:    "curl -sI -H 'Origin: https://other.example' https://<site>/ | grep -i access-control  should not echo that origin back.",
+		Refs:      []check.Ref{{Title: "OWASP WSTG-CLNT-07, Testing Cross Origin Resource Sharing", URL: "https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/11-Client-side_Testing/07-Testing_Cross_Origin_Resource_Sharing/"}, refMDN("Access-Control-Allow-Origin"), {Title: "WHATWG Fetch Standard, CORS protocol", URL: "https://fetch.spec.whatwg.org/#http-cors-protocol"}},
+		Standards: check.Standards{CWE: []string{"CWE-942"}, OWASP: []string{"A02:2025", "A01:2025"}, ASVS: []string{"3.4.2"}, WSTG: []string{"WSTG-CLNT-07"}, NIST: []string{"AC-4", "CM-6"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
-			return ForEachSite(ctx, s, func(st Site) check.Result {
+			static := staticCORSWildcard(ctx, s)
+			out := ForEachSite(ctx, s, func(st Site) check.Result {
 				o := strings.TrimSpace(st.Home.Header.Get("Access-Control-Allow-Origin"))
 				cred := strings.EqualFold(strings.TrimSpace(st.Home.Header.Get("Access-Control-Allow-Credentials")), "true")
-				if o == "null" || (o == "*" && cred) {
+				switch {
+				case o == "null" || (o == "*" && cred):
 					return check.FailR(st.Name, "Permissive CORS policy", "Access-Control-Allow-Origin: "+o, fmt.Sprintf("Access-Control-Allow-Credentials: %v", cred))
 				}
-				return check.PassR(st.Name, "No permissive CORS policy on the home page")
+				// One request with the fixed probe origin: does the site
+				// copy an origin it cannot know into its answer?
+				pr, err := st.GetWithProbeOrigin(ctx, s, "/")
+				if err != nil {
+					return check.IncompleteR(st.Name, "The home page did not answer the request that carries the probe Origin header, so origin reflection was not assessed", err.Error())
+				}
+				po := strings.TrimSpace(pr.Header.Get("Access-Control-Allow-Origin"))
+				pcred := strings.EqualFold(strings.TrimSpace(pr.Header.Get("Access-Control-Allow-Credentials")), "true")
+				sent := "request header Origin: " + sys.ProbeOrigin
+				switch {
+				case strings.EqualFold(po, sys.ProbeOrigin) && pcred:
+					return check.FailR(st.Name, "Home page reflects an unknown origin and allows credentials", sent, "Access-Control-Allow-Origin: "+po, "Access-Control-Allow-Credentials: true")
+				case po == "null" || (po == "*" && pcred):
+					return check.FailR(st.Name, "Permissive CORS policy in answer to an unknown origin", sent, "Access-Control-Allow-Origin: "+po, fmt.Sprintf("Access-Control-Allow-Credentials: %v", pcred))
+				case strings.EqualFold(po, sys.ProbeOrigin):
+					return check.PassR(st.Name, "Home page reflects an unknown origin without credentials, which exposes only what an anonymous visitor can already read", sent, "Access-Control-Allow-Origin: "+po)
+				case po == "*" || o == "*":
+					return check.PassR(st.Name, "Home page allows any origin without credentials, which exposes only what an anonymous visitor can already read", sent, "Access-Control-Allow-Origin: *")
+				case po != "":
+					return check.PassR(st.Name, "Home page names a fixed allowed origin and did not reflect the probe origin", sent, "Access-Control-Allow-Origin: "+po)
+				}
+				return check.PassR(st.Name, "Home page grants no cross-origin access to the probe origin", sent)
 			})
+			if len(static) > 0 {
+				out = append(out, check.FailR("web server configuration", "Configuration sets Access-Control-Allow-Origin * together with Access-Control-Allow-Credentials true", static...))
+			}
+			return out
 		},
 	})
 
@@ -241,7 +269,7 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:N",
 		Summary:   "Checks whether each site publishes /.well-known/security.txt (RFC 9116).",
 		Rationale: "security.txt tells researchers how to report a vulnerability. Without it, reports may go unheard or be disclosed publicly instead.",
-		Detection: "Requests /.well-known/security.txt and looks for a Contact: field. This is informational and does not affect the risk summary.",
+		Detection: "Requests /.well-known/security.txt and looks for a line that starts with Contact: in a response that is not an HTML page and differs from the site's answer for a path that cannot exist. This is informational and does not affect the risk summary.",
 		Fix:       "Publish /.well-known/security.txt with at least Contact: and Expires: fields (see securitytxt.org).",
 		Verify:    "curl -s https://<site>/.well-known/security.txt",
 		Refs:      []check.Ref{{Title: "RFC 9116, A File Format to Aid in Security Vulnerability Disclosure", URL: "https://www.rfc-editor.org/rfc/rfc9116.html"}},
@@ -249,11 +277,70 @@ func init() {
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			return ForEachSite(ctx, s, func(st Site) check.Result {
 				r, err := st.Get(ctx, s, "/.well-known/security.txt")
-				if err == nil && r.Status == 200 && strings.Contains(strings.ToLower(r.Body), "contact:") {
-					return check.PassR(st.Name, "security.txt is published")
+				p := probe{"/.well-known/security.txt", securityTxt}
+				if err == nil && securityTxt(r) {
+					if base, ok := softBaseline(ctx, s, st); !softHit(base, ok, p, r) {
+						return check.PassR(st.Name, "security.txt is published")
+					}
 				}
 				return check.FailR(st.Name, "No /.well-known/security.txt with a Contact field")
 			})
 		},
 	})
+}
+
+// securityTxt marks a real RFC 9116 file: plain text with a Contact field.
+var securityTxt = fileHas(`(?i)^contact:[ \t]*\S`)
+
+// staticCORSWildcard returns evidence of a configuration block (the same
+// file and the same nginx block, or the same Apache file) that sets
+// Access-Control-Allow-Origin to * and Access-Control-Allow-Credentials to
+// true as fixed response headers.
+func staticCORSWildcard(ctx context.Context, s sys.System) []string {
+	var ev []string
+	ngx := readServerConf(ctx, s, nginxKind)
+	if ngx.tree != nil {
+		ngx.tree.walk(func(n *ngxNode) {
+			if !n.Block {
+				return
+			}
+			var star, cred *ngxNode
+			for _, h := range n.own("add_header") {
+				switch strings.ToLower(h.arg(0)) {
+				case "access-control-allow-origin":
+					if h.arg(1) == "*" {
+						star = h
+					}
+				case "access-control-allow-credentials":
+					if strings.EqualFold(h.arg(1), "true") {
+						cred = h
+					}
+				}
+			}
+			if star != nil && cred != nil {
+				ev = append(ev, star.File+": "+star.raw(), cred.File+": "+cred.raw())
+			}
+		})
+	}
+	apa := readServerConf(ctx, s, apacheKind)
+	star, cred := map[string]string{}, map[string]string{}
+	for _, l := range apa.directive("header") {
+		v := strings.ToLower(strings.NewReplacer(`"`, "", "'", "").Replace(l.Value))
+		f := strings.Fields(v)
+		for i, w := range f {
+			if w == "access-control-allow-origin" && i+1 < len(f) && f[i+1] == "*" {
+				star[l.File] = l.File + ": " + l.Raw
+			}
+			if w == "access-control-allow-credentials" && i+1 < len(f) && f[i+1] == "true" {
+				cred[l.File] = l.File + ": " + l.Raw
+			}
+		}
+	}
+	for file, a := range star {
+		if b, ok := cred[file]; ok {
+			ev = append(ev, a, b)
+		}
+	}
+	sort.Strings(ev)
+	return ev
 }

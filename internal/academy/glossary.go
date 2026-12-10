@@ -1,6 +1,10 @@
 package academy
 
-import "sort"
+import (
+	"fmt"
+	"sort"
+	"strings"
+)
 
 // Glossary defines every key term used in the course, in plain words.
 // A test ensures every module's KeyTerms has an entry here.
@@ -83,6 +87,44 @@ var Glossary = map[string]string{
 	"Verification":                  "Confirming that a fix actually removed the weakness.",
 	"Vulnerability":                 "A weakness that a threat could use to cause harm.",
 	"Vulnerability Assessment":      "Finding and rating known weaknesses without exploiting them.",
+}
+
+// addGlossary merges terms that a module file defines into Glossary. It is
+// called from init. A term that is already defined, compared without regard
+// to letter case, or a term with an empty definition, is a programming error
+// and panics, so one file can never silently overwrite another file's
+// definition ("umask" and "Umask" are the same term).
+func addGlossary(terms map[string]string) {
+	if err := mergeGlossary(Glossary, terms); err != nil {
+		panic(err)
+	}
+}
+
+// mergeGlossary adds terms to dst, or returns an error and adds nothing when
+// any term is empty, has an empty definition or duplicates another term.
+func mergeGlossary(dst, terms map[string]string) error {
+	seen := make(map[string]string, len(dst)+len(terms))
+	for k := range dst {
+		seen[strings.ToLower(k)] = k
+	}
+	keys := make([]string, 0, len(terms))
+	for k := range terms {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if strings.TrimSpace(k) == "" || strings.TrimSpace(terms[k]) == "" {
+			return fmt.Errorf("glossary term %q has an empty name or definition", k)
+		}
+		if prev, dup := seen[strings.ToLower(k)]; dup {
+			return fmt.Errorf("duplicate glossary term %q (already defined as %q)", k, prev)
+		}
+		seen[strings.ToLower(k)] = k
+	}
+	for _, k := range keys {
+		dst[k] = terms[k]
+	}
+	return nil
 }
 
 // Terms returns glossary terms sorted alphabetically.

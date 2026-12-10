@@ -139,7 +139,7 @@ type catalogueEntry struct {
 	Effort     string          `json:"effort"`
 	Summary    string          `json:"summary"`
 	Standards  check.Standards `json:"standards"`
-	CIS        []string        `json:"cis_controls_v8"` // safeguard ids this check maps, or "none"
+	CIS        []string        `json:"cis_controls_v8"` // CIS Controls v8.1 safeguard ids this check maps, or "none"; the key keeps its v8 name
 	NISTCSF    []string        `json:"nist_csf_2"`      // CSF 2.0 subcategory ids
 	Modules    []string        `json:"academy_modules"`
 	Page       string          `json:"page"`

@@ -29,7 +29,7 @@ var sysctlRules = []sysctlRule{
 	{"HOST-KRN-001", "Address Space Layout Randomisation Not Fully Enabled", "kernel.randomize_va_space", "2",
 		"Checks that the kernel randomises memory layout for stack, libraries, heap and VDSO.",
 		"ASLR makes memory-corruption exploits much harder because attackers cannot predict where code lives.",
-		check.Medium, "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:H/I:N/A:N", refKernelDocs, "CWE-344", nil},
+		check.Medium, "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:H/I:N/A:N", refKernelDocs, "CWE-1188", nil},
 	{"HOST-KRN-002", "Kernel Pointers Exposed to Unprivileged Users", "kernel.kptr_restrict", "1",
 		"Checks that kernel memory addresses are hidden from normal users.",
 		"Leaked kernel addresses defeat kernel ASLR and are the first step of most local kernel exploits.",
@@ -207,7 +207,7 @@ func sysctlDetectionBase(r sysctlRule) string {
 	}
 	if perInterfaceSysctl[r.id] {
 		g := strings.Replace(slash(r.key), "/all/", "/*/", 1)
-		return "Reads /proc/sys/" + g + " directly (all, default and every interface; no command is run) and fails if any of them differs from the hardened value " + r.want + "."
+		return "Reads /proc/sys/" + g + " directly (all, default and every interface except loopback; no command is run) and fails if any of them differs from the hardened value " + r.want + "."
 	}
 	return "Reads /proc/sys/" + slash(r.key) + " directly (no command is run) and compares it with the hardened value " + r.want + "."
 }
@@ -229,15 +229,25 @@ func sysctlNIST(id, key string) []string {
 }
 
 // runPerInterfaceSysctl evaluates a ".conf.all." parameter together with its
-// "default" and per-interface siblings.
+// "default" and per-interface siblings, leaving out the loopback interface.
 func runPerInterfaceSysctl(s sys.System, key, want string, ok []string) []check.Result {
 	base := "/proc/sys/" + slash(key)
 	pat := strings.Replace(base, "/all/", "/*/", 1)
 	paths, _ := s.Glob(pat)
 	seen := map[string]bool{}
+	kept := paths[:0]
 	for _, p := range paths {
+		// Loopback is skipped, as in runCombinedSysctl: these settings
+		// concern packets arriving from a network, and lo exists before
+		// sysctl.d is applied, so it keeps the kernel's built-in value on a
+		// host whose all and default values are hardened.
+		if strings.Contains(p, "/conf/lo/") {
+			continue
+		}
 		seen[p] = true
+		kept = append(kept, p)
 	}
+	paths = kept
 	for _, p := range []string{base, strings.Replace(base, "/all/", "/default/", 1)} {
 		if !seen[p] {
 			paths = append(paths, p)
@@ -280,7 +290,7 @@ func runPerInterfaceSysctl(s sys.System, key, want string, ok []string) []check.
 	if unreadable > 0 {
 		return []check.Result{check.IncompleteR(key, fmt.Sprintf("%d setting(s) could not be read; the readable ones hold the hardened value", unreadable))}
 	}
-	return []check.Result{check.PassR(key, fmt.Sprintf("%s = %s for all, default and every interface (%d settings)", key, want, read))}
+	return []check.Result{check.PassR(key, fmt.Sprintf("%s = %s for all, default and every interface except loopback (%d settings)", key, want, read))}
 }
 
 // runCombinedSysctl evaluates an IPv4 ".conf.all." parameter the way the

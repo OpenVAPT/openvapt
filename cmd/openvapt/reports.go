@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/openvapt/openvapt/internal/report"
 )
 
 // reportsFolder is the folder, under the home folder of the user running
@@ -73,6 +75,7 @@ type reportsDir struct {
 	Path        string
 	name        string
 	base        *os.Root
+	dir         *os.Root // the dated folder itself, opened right after it was made
 	owner       *reportOwner
 	createdBase bool
 }
@@ -136,31 +139,66 @@ func scanReportsDir(home string, now time.Time, owner *reportOwner) (*reportsDir
 		if err == nil {
 			err = root.Chmod(name, 0o700)
 		}
+		var dir *os.Root
+		if err == nil {
+			dir, err = openNewFolder(root, name)
+		}
 		if err != nil {
 			_ = root.Close()
 			return nil, err
 		}
-		return &reportsDir{Path: filepath.Join(base, name), name: name, base: root, owner: owner, createdBase: created}, nil
+		return &reportsDir{Path: filepath.Join(base, name), name: name, base: root, dir: dir, owner: owner, createdBase: created}, nil
 	}
 	_ = root.Close()
 	return nil, fmt.Errorf("too many report folders named %s in %s; choose one with --out DIR", stamp, base)
 }
 
+// openNewFolder opens the folder base/name that was just created and makes
+// sure the handle is that folder: a real folder (never a link someone put in
+// its place) and the same one Lstat sees. The report is then written through
+// this handle, so a later swap of the name changes nothing.
+func openNewFolder(base *os.Root, name string) (*os.Root, error) {
+	lst, err := base.Lstat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !lst.IsDir() {
+		return nil, fmt.Errorf("the new report folder %s was replaced while it was being created; try again or choose --out DIR", name)
+	}
+	dir, err := base.OpenRoot(name)
+	if err != nil {
+		return nil, err
+	}
+	if st, err := dir.Stat("."); err != nil || !os.SameFile(st, lst) {
+		_ = dir.Close()
+		return nil, fmt.Errorf("the new report folder %s was replaced while it was being created; try again or choose --out DIR", name)
+	}
+	return dir, nil
+}
+
+// write writes the report into the dated folder through its open handle.
+func (d *reportsDir) write(r *report.Report, formats []string) ([]string, error) {
+	return r.WriteAllIn(d.dir, d.Path, formats)
+}
+
 // finish hands the folder and the files written into it to the sudo user,
-// when there is one, and closes the base folder. Every change goes through
-// the open base folder and never follows a link.
+// when there is one, and closes the base folder. The dated folder and its
+// files are changed through the handle they were written through, never by
+// name: the base folder may belong to the sudo user, who could swap the name
+// for another folder between the write and this call. No link is followed.
 func (d *reportsDir) finish(files []string) error {
 	defer d.base.Close()
+	defer d.dir.Close()
 	if d.owner == nil {
 		return nil
 	}
 	uid, gid := d.owner.uid, d.owner.gid
 	for _, f := range files {
-		if err := d.base.Lchown(filepath.Join(d.name, filepath.Base(f)), uid, gid); err != nil {
+		if err := d.dir.Lchown(filepath.Base(f), uid, gid); err != nil {
 			return err
 		}
 	}
-	if err := d.base.Lchown(d.name, uid, gid); err != nil {
+	if err := d.dir.Chown(".", uid, gid); err != nil {
 		return err
 	}
 	if d.createdBase {

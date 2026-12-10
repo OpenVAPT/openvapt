@@ -50,15 +50,28 @@ func readSome(ctx context.Context, s sys.System, path string) (string, bool, boo
 // has carried kernel bugs reachable by mounting a crafted image.
 var fsModules = []string{"cramfs", "freevxfs", "jffs2", "hfs", "hfsplus", "udf", "squashfs"}
 
-// modprobeState reports, for each module, whether /etc/modprobe.d disables
-// it (install <mod> /bin/false or /bin/true, or blacklist <mod>). Both
-// forms count; the strictest hardening uses both. unreadable is true when
-// a modprobe.d file exists but could not be read.
-func modprobeState(ctx context.Context, s sys.System, mods []string) (map[string][]string, bool) {
-	state := map[string][]string{}
-	files, _ := s.Glob("/etc/modprobe.d/*.conf")
-	more, _ := s.Glob("/usr/lib/modprobe.d/*.conf")
-	files = append(files, more...)
+// modState is what modprobe.d says about one module.
+type modState struct {
+	install   []string // install <mod> /bin/false (or /bin/true): loading is refused
+	blacklist []string // blacklist <mod>: only automatic loading by alias is stopped
+}
+
+// modprobeState reports, for each module, the modprobe.d lines that concern
+// it. unreadable is true when a modprobe.d file exists but could not be
+// read.
+//
+// modprobe.d(5): blacklist only makes modprobe ignore the module's internal
+// aliases, so the module still loads when asked for by name or as a
+// dependency. Only an install line that runs /bin/false or /bin/true in
+// place of the insert stops it, which is why the benchmark wording asks for
+// both lines and why a blacklist line alone does not pass here.
+func modprobeState(ctx context.Context, s sys.System, mods []string) (map[string]modState, bool) {
+	state := map[string]modState{}
+	var files []string
+	for _, dir := range []string{"/etc/modprobe.d", "/run/modprobe.d", "/usr/local/lib/modprobe.d", "/usr/lib/modprobe.d", "/lib/modprobe.d"} {
+		more, _ := s.Glob(dir + "/*.conf")
+		files = append(files, more...)
+	}
 	sort.Strings(files)
 	unreadable := false
 	for _, f := range files {
@@ -77,16 +90,77 @@ func modprobeState(ctx context.Context, s sys.System, mods []string) (map[string
 				if name != strings.ReplaceAll(m, "-", "_") {
 					continue
 				}
+				st := state[m]
 				switch {
 				case fields[0] == "install" && len(fields) >= 3 && (fields[2] == "/bin/false" || fields[2] == "/bin/true" || fields[2] == "/usr/bin/false" || fields[2] == "/usr/bin/true"):
-					state[m] = append(state[m], "install "+fields[1]+" "+fields[2]+" ("+f+")")
+					st.install = append(st.install, "install "+fields[1]+" "+fields[2]+" ("+f+")")
 				case fields[0] == "blacklist":
-					state[m] = append(state[m], "blacklist "+fields[1]+" ("+f+")")
+					st.blacklist = append(st.blacklist, "blacklist "+fields[1]+" ("+f+")")
 				}
+				state[m] = st
 			}
 		}
 	}
 	return state, unreadable
+}
+
+// loadedModules returns the names in /proc/modules (underscore form), and
+// whether the file could be read.
+func loadedModules(ctx context.Context, s sys.System) (map[string]bool, bool) {
+	text, exists, ok := readSome(ctx, s, "/proc/modules")
+	if !exists || !ok {
+		return nil, false
+	}
+	out := map[string]bool{}
+	for _, line := range strings.Split(text, "\n") {
+		if f := strings.Fields(line); len(f) > 0 {
+			out[strings.ReplaceAll(f[0], "-", "_")] = true
+		}
+	}
+	return out, true
+}
+
+// modulesDisabled judges a set of kernel modules that should not be
+// loadable: each needs an install line that refuses the load, and none may
+// be loaded now. what names the group in messages ("Filesystem modules").
+func modulesDisabled(ctx context.Context, s sys.System, mods []string, what string) check.Result {
+	const target = "/etc/modprobe.d"
+	state, unreadable := modprobeState(ctx, s, mods)
+	loaded, _ := loadedModules(ctx, s)
+	var missing, weak, running, ev []string
+	for _, m := range mods {
+		st := state[m]
+		ev = append(ev, st.install...)
+		switch {
+		case len(st.install) > 0:
+		case len(st.blacklist) > 0:
+			weak = append(weak, m)
+			ev = append(ev, st.blacklist...)
+		default:
+			missing = append(missing, m)
+		}
+		if loaded[strings.ReplaceAll(m, "-", "_")] {
+			running = append(running, m)
+		}
+	}
+	var problems []string
+	if len(running) > 0 {
+		problems = append(problems, "loaded now (/proc/modules): "+strings.Join(running, ", "))
+	}
+	if len(missing) > 0 {
+		problems = append(problems, "no install or blacklist line: "+strings.Join(missing, ", "))
+	}
+	if len(weak) > 0 {
+		problems = append(problems, "blacklist only, which still allows loading by name or as a dependency (add  install <module> /bin/false): "+strings.Join(weak, ", "))
+	}
+	switch {
+	case len(problems) == 0:
+		return check.PassR(target, fmt.Sprintf("%s: all %d are refused by an install line and none is loaded", what, len(mods)), ev...)
+	case unreadable && len(running) == 0:
+		return check.IncompleteR(target, "Some modprobe.d files could not be read; in the readable ones: "+strings.Join(problems, "; "))
+	default:
+		return check.FailR(target, what+" not disabled: "+strings.Join(problems, "; "), ev...)
+	}
 }
 
 func init() {
@@ -96,49 +170,13 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:P/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
 		Summary:   "Checks that GRUB is configured with a superuser and a hashed password so the boot entries cannot be edited at the console.",
 		Rationale: "Without a boot loader password anyone at the console or virtual console can edit the kernel command line (for example add init=/bin/bash) and get a root shell without any credentials, bypassing every control on the running system.",
-		Detection: "Reads /boot/grub/grub.cfg, /boot/grub2/grub.cfg, /boot/grub2/user.cfg, /boot/efi/EFI/*/grub.cfg, /boot/efi/EFI/*/user.cfg and /etc/grub.d/* and looks for  set superusers=  together with  password_pbkdf2  (or password). Only the presence of these directives is reported; hashes are never shown. Skipped when no GRUB configuration exists; incomplete when a file exists but cannot be read.",
+		Detection: "Reads the generated configuration (/boot/grub/grub.cfg, /boot/grub2/grub.cfg, /boot/efi/EFI/*/grub.cfg), the RHEL family password file (user.cfg beside it) and the templates in /etc/grub.d/*, and looks for  set superusers=  together with  password_pbkdf2  (or password) in the generated configuration. A password written as a variable, as in the stock RHEL family template  password_pbkdf2 root ${GRUB2_PASSWORD}, counts only when user.cfg holds  GRUB2_PASSWORD=grub.pbkdf2.  because GRUB skips that block otherwise. Directives found only in the /etc/grub.d templates are reported as incomplete or failing, as GRUB reads the generated file, not the templates. Only the presence of these directives is reported; hashes are never shown. Skipped when no GRUB configuration exists; incomplete when a file exists but cannot be read.",
 		Fix:       "Run  grub-mkpasswd-pbkdf2  (grub2-setpassword on RHEL family), add  set superusers=\"admin\"  and  password_pbkdf2 admin <hash>  to /etc/grub.d/40_custom (RHEL family writes /boot/grub2/user.cfg), then regenerate with  update-grub  or  grub2-mkconfig -o /boot/grub2/grub.cfg. Add  --unrestricted  to the normal menu entry so unattended reboots still work.",
 		Verify:    "grep -E 'set superusers|password_pbkdf2' /boot/grub/grub.cfg /boot/grub2/grub.cfg /boot/grub2/user.cfg /etc/grub.d/* 2>/dev/null | sed 's/grub.pbkdf2.*/<hash>/'",
 		Refs:      []check.Ref{refGrubSec, refNIST800123},
-		Standards: check.Standards{CWE: []string{"CWE-306"}, NIST: []string{"AC-3", "AC-6", "CM-6"}, CISTopic: "Boot loader password (CIS Controls v8 4.1)"},
+		Standards: check.Standards{CWE: []string{"CWE-306"}, NIST: []string{"AC-3", "AC-6", "CM-6"}, CISTopic: "Boot loader password (CIS Controls v8.1 4.1)"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
-			paths := []string{"/boot/grub/grub.cfg", "/boot/grub2/grub.cfg", "/boot/grub2/user.cfg", "/boot/grub/user.cfg"}
-			for _, pat := range []string{"/boot/efi/EFI/*/grub.cfg", "/boot/efi/EFI/*/user.cfg", "/etc/grub.d/*"} {
-				more, _ := s.Glob(pat)
-				sort.Strings(more)
-				paths = append(paths, more...)
-			}
-			var super, pass []string
-			seen, unreadable := 0, 0
-			for _, p := range paths {
-				text, exists, ok := readSome(ctx, s, p)
-				if !exists {
-					continue
-				}
-				seen++
-				if !ok {
-					unreadable++
-					continue
-				}
-				if grubSuperusers.MatchString(text) {
-					super = append(super, p)
-				}
-				if grubPassword.MatchString(text) {
-					pass = append(pass, p)
-				}
-			}
-			switch {
-			case seen == 0:
-				return []check.Result{check.SkipR("/boot/grub", "No GRUB configuration found")}
-			case len(super) > 0 && len(pass) > 0:
-				return []check.Result{check.PassR("/boot/grub", "GRUB has a superuser and a hashed password", "superusers in "+strings.Join(super, ", "), "password directive in "+strings.Join(pass, ", "))}
-			case unreadable > 0:
-				return []check.Result{check.IncompleteR("/boot/grub", fmt.Sprintf("%d GRUB file(s) could not be read; no password directive found in the readable ones", unreadable))}
-			case len(super) > 0:
-				return []check.Result{check.FailR("/boot/grub", "GRUB names a superuser but sets no password", "superusers in "+strings.Join(super, ", "))}
-			default:
-				return []check.Result{check.FailR("/boot/grub", fmt.Sprintf("No superuser or password directive in %d GRUB file(s)", seen))}
-			}
+			return grubPasswordResults(ctx, s)
 		},
 	})
 
@@ -152,7 +190,7 @@ func init() {
 		Fix:       "Enable Secure Boot in the firmware set-up and boot a signed shim and kernel (every mainstream distribution ships them). Custom kernels and out-of-tree modules then need signing with a Machine Owner Key. Where the platform cannot do Secure Boot, record the exception. Caution: unsigned kernels and modules (for example DKMS drivers such as NVIDIA or ZFS) stop loading once it is on, so sign or replace them first and keep console access for the first boot.",
 		Verify:    "mokutil --sb-state  or  od -An -t u1 /sys/firmware/efi/efivars/SecureBoot-*  (the fifth byte is 1 when enabled).",
 		Refs:      []check.Ref{refUEFI, refNIST800123},
-		Standards: check.Standards{CWE: []string{"CWE-1326"}, NIST: []string{"SI-7", "CM-6"}, CISTopic: "Boot integrity (CIS Controls v8 4.1)"},
+		Standards: check.Standards{CWE: []string{"CWE-1326"}, NIST: []string{"SI-7", "CM-6"}, CISTopic: "Boot integrity (CIS Controls v8.1 4.1)"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			vars, _ := s.Glob("/sys/firmware/efi/efivars/SecureBoot-*")
 			if len(vars) == 0 {
@@ -179,32 +217,17 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:L/I:L/A:L",
 		Summary:   "Checks that the cramfs, freevxfs, jffs2, hfs, hfsplus, udf and squashfs kernel modules are disabled in modprobe.d.",
 		Rationale: "Each filesystem driver is kernel code that parses untrusted data. A local user who can mount removable media or a loop device gets the kernel to parse a crafted image with one of these rarely maintained drivers, and several have had memory-corruption bugs. Removing drivers nobody uses removes that attack surface.",
-		Detection: "Reads /etc/modprobe.d/*.conf and /usr/lib/modprobe.d/*.conf and, for each module, accepts  install <module> /bin/false  (or /bin/true) or  blacklist <module>. squashfs is left out when /snap exists because snaps need it. Modules with neither line fail; an unreadable modprobe.d file makes the check incomplete.",
+		Detection: "Reads the modprobe.d folders (/etc, /run, /usr/local/lib, /usr/lib and /lib) and, for each module, requires  install <module> /bin/false  (or /bin/true). A  blacklist <module>  line alone does not pass: modprobe.d(5) says it only ignores the module's aliases, so the module still loads by name or as a dependency. Also reads /proc/modules and fails when a listed module is loaded now. squashfs is left out when /snap exists because snaps need it. An unreadable modprobe.d file makes the check incomplete.",
 		Fix:       "Create /etc/modprobe.d/openvapt-filesystems.conf with, for each module:  install <module> /bin/false  and  blacklist <module>  then unload any loaded one with  modprobe -r <module>. Caution: first confirm that no listed module is in use (lsmod, findmnt); blocking a filesystem a mount or package format needs (for example squashfs for snap packages, or vfat for the EFI system partition) breaks those mounts at the next boot.",
 		Verify:    "for m in cramfs freevxfs jffs2 hfs hfsplus udf squashfs; do modprobe -n -v $m; lsmod | grep -w $m; done",
 		Refs:      []check.Ref{refModprobeD, refKSPP},
-		Standards: check.Standards{CWE: []string{"CWE-1188"}, NIST: []string{"CM-7", "CM-6"}, CISTopic: "Disable unused filesystem kernel modules (CIS Controls v8 4.8)"},
+		Standards: check.Standards{CWE: []string{"CWE-1188"}, NIST: []string{"CM-7", "CM-6"}, CISTopic: "Disable unused filesystem kernel modules (CIS Controls v8.1 4.8)"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			mods := fsModules
 			if _, err := s.Stat("/snap"); err == nil {
 				mods = mods[:len(mods)-1]
 			}
-			state, unreadable := modprobeState(ctx, s, mods)
-			var missing, ev []string
-			for _, m := range mods {
-				if len(state[m]) == 0 {
-					missing = append(missing, m)
-				} else {
-					ev = append(ev, state[m]...)
-				}
-			}
-			if len(missing) > 0 {
-				if unreadable {
-					return []check.Result{check.IncompleteR("/etc/modprobe.d", "Some modprobe.d files could not be read; not disabled in the readable ones: "+strings.Join(missing, ", "))}
-				}
-				return []check.Result{check.FailR("/etc/modprobe.d", "Filesystem modules not disabled: "+strings.Join(missing, ", "), ev...)}
-			}
-			return []check.Result{check.PassR("/etc/modprobe.d", fmt.Sprintf("All %d uncommon filesystem modules are disabled", len(mods)), ev...)}
+			return []check.Result{modulesDisabled(ctx, s, mods, "Uncommon filesystem modules")}
 		},
 	})
 
@@ -214,20 +237,13 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:P/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N",
 		Summary:   "Checks that the usb-storage kernel module is disabled in modprobe.d on servers that do not need removable media.",
 		Rationale: "A USB stick plugged into a server is the simplest way to copy data out or bring malware in without touching the network. Disabling the driver makes the device invisible to the kernel.",
-		Detection: "Reads /etc/modprobe.d/*.conf and /usr/lib/modprobe.d/*.conf for  install usb-storage /bin/false  (or /bin/true) or  blacklist usb-storage. Neither present fails; an unreadable file makes the check incomplete.",
+		Detection: "Reads the modprobe.d folders (/etc, /run, /usr/local/lib, /usr/lib and /lib) for  install usb-storage /bin/false  (or /bin/true). A  blacklist usb-storage  line alone does not pass, because it does not stop the module loading by name. Also reads /proc/modules and fails when usb_storage is loaded now. An unreadable file makes the check incomplete.",
 		Fix:       "Create /etc/modprobe.d/openvapt-usb.conf containing  install usb-storage /bin/false  and  blacklist usb-storage  then  modprobe -r usb-storage. Servers that need USB backups should record the exception instead.",
 		Verify:    "modprobe -n -v usb-storage  should print install /bin/false; lsmod | grep usb_storage  should print nothing.",
 		Refs:      []check.Ref{refModprobeD, {Title: "MITRE ATT&CK T1091, Replication Through Removable Media", URL: "https://attack.mitre.org/techniques/T1091/"}},
-		Standards: check.Standards{CWE: []string{"CWE-1188"}, NIST: []string{"MP-7", "CM-7"}, CISTopic: "Disable USB storage (CIS Controls v8 4.8)"},
+		Standards: check.Standards{CWE: []string{"CWE-1188"}, NIST: []string{"MP-7", "CM-7"}, CISTopic: "Disable USB storage (CIS Controls v8.1 4.8)"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
-			state, unreadable := modprobeState(ctx, s, []string{"usb-storage"})
-			if len(state["usb-storage"]) > 0 {
-				return []check.Result{check.PassR("/etc/modprobe.d", "usb-storage is disabled", state["usb-storage"]...)}
-			}
-			if unreadable {
-				return []check.Result{check.IncompleteR("/etc/modprobe.d", "Some modprobe.d files could not be read; usb-storage is not disabled in the readable ones")}
-			}
-			return []check.Result{check.FailR("/etc/modprobe.d", "usb-storage is not disabled in modprobe.d")}
+			return []check.Result{modulesDisabled(ctx, s, []string{"usb-storage"}, "The usb-storage module")}
 		},
 	})
 
@@ -241,7 +257,7 @@ func init() {
 		Fix:       "Boot with  module.sig_enforce=1  (or  lockdown=integrity) on the kernel command line and sign any out-of-tree modules, or set  kernel.modules_disabled = 1  from a late boot service once every needed module is loaded (it cannot be turned back on without a reboot).",
 		Verify:    "sysctl kernel.modules_disabled; cat /sys/module/module/parameters/sig_enforce /sys/kernel/security/lockdown",
 		Refs:      []check.Ref{refModSign, refKSPP},
-		Standards: check.Standards{CWE: []string{"CWE-1188"}, NIST: []string{"SI-7", "CM-7"}, CISTopic: "Restrict kernel module loading (CIS Controls v8 4.8)"},
+		Standards: check.Standards{CWE: []string{"CWE-1188"}, NIST: []string{"SI-7", "CM-7"}, CISTopic: "Restrict kernel module loading (CIS Controls v8.1 4.8)"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			v, err := collect.Sysctl(s, "kernel.modules_disabled")
 			if err != nil {
@@ -278,11 +294,11 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:L/AC:H/PR:H/UI:N/S:U/C:N/I:H/A:N",
 		Summary:   "Checks that a file integrity tool (AIDE, Tripwire, Samhain or equivalent) is installed and scheduled to run.",
 		Rationale: "After a compromise the first question is which files changed. Without a baseline and a scheduled comparison, a replaced binary, an added SUID file or an edited PAM stack stays invisible for months.",
-		Detection: "Looks for the tools' programs and configuration (/usr/bin/aide, /usr/sbin/aide, /etc/aide/aide.conf, /etc/aide.conf, /usr/sbin/tripwire, /etc/tripwire, /usr/sbin/samhain, /etc/samhainrc, /usr/sbin/osqueryd and /opt/ossec/bin/ossec-syscheckd) and then for a schedule: a file in /etc/cron.d, /etc/cron.daily or /etc/cron.weekly, a systemd timer under /etc/systemd/system or /usr/lib/systemd/system, or a line in /etc/crontab that names the tool. Tool present with no schedule still fails. Stat and glob only; configuration contents are not read except /etc/crontab.",
+		Detection: "Looks for the tools' programs and configuration (/usr/bin/aide, /usr/sbin/aide, /etc/aide/aide.conf, /etc/aide.conf, /usr/sbin/tripwire, /etc/tripwire, /usr/sbin/samhain, /etc/samhainrc, /usr/sbin/osqueryd and /opt/ossec/bin/ossec-syscheckd) and then for a schedule: a file in /etc/cron.d, /etc/cron.daily or /etc/cron.weekly, a systemd timer under /etc/systemd/system or /usr/lib/systemd/system that is enabled (linked in timers.target.wants, or reported enabled or active by systemctl is-enabled or is-active), or a line in /etc/crontab that names the tool. A timer file that is only present on disk does not count. Tool present with no schedule still fails. Stat and glob only; configuration contents are not read except /etc/crontab.",
 		Fix:       "Install AIDE (apt install aide / dnf install aide), initialise the database with  aideinit  or  aide --init, move the new database into place, and enable the daily check (dailyaidecheck.timer on Debian family, or a cron.daily entry) that mails or logs the differences.",
 		Verify:    "aide --check  (or your tool's check command) runs and reports; systemctl list-timers | grep -i aide  or  ls /etc/cron.daily | grep -i aide",
 		Refs:      []check.Ref{refAIDE, refNIST80053, refNIST800123},
-		Standards: check.Standards{CWE: []string{"CWE-778"}, NIST: []string{"SI-7", "CM-3"}, CISTopic: "File integrity checking (CIS Controls v8 4.1)"},
+		Standards: check.Standards{CWE: []string{"CWE-778"}, NIST: []string{"SI-7", "CM-3"}, CISTopic: "File integrity checking (CIS Controls v8.1 4.1)"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			tools := []struct {
 				name  string
@@ -306,7 +322,7 @@ func init() {
 			if len(installed) == 0 {
 				return []check.Result{check.FailR("integrity", "No file integrity tool found (AIDE, Tripwire, Samhain, osquery or OSSEC)")}
 			}
-			var sched []string
+			var sched, idle []string
 			for _, name := range installed {
 				if name == "osquery" || name == "ossec" {
 					sched = append(sched, name+" runs as a daemon")
@@ -316,9 +332,20 @@ func init() {
 					paths, _ := s.Glob(pat)
 					sort.Strings(paths)
 					for _, p := range paths {
-						if strings.Contains(strings.ToLower(p), name) {
-							sched = append(sched, p)
+						if !strings.Contains(strings.ToLower(p), name) {
+							continue
 						}
+						// A timer unit file on disk schedules nothing until it
+						// is enabled: count it only from timers.target.wants,
+						// or when systemd reports it enabled or active.
+						if strings.HasSuffix(p, ".timer") && !strings.Contains(p, "/timers.target.wants/") {
+							unit := p[strings.LastIndex(p, "/")+1:]
+							if !timerEnabled(ctx, s, unit) {
+								idle = append(idle, p+" exists but is not enabled")
+								continue
+							}
+						}
+						sched = append(sched, p)
 					}
 				}
 				if text, _, ok := readSome(ctx, s, "/etc/crontab"); ok && strings.Contains(text, name) {
@@ -326,7 +353,7 @@ func init() {
 				}
 			}
 			if len(sched) == 0 {
-				return []check.Result{check.FailR("integrity", strings.Join(installed, ", ")+" installed but no scheduled check was found")}
+				return []check.Result{check.FailR("integrity", strings.Join(installed, ", ")+" installed but no scheduled check was found", idle...)}
 			}
 			return []check.Result{check.PassR("integrity", strings.Join(installed, ", ")+" installed and scheduled", sched...)}
 		},
@@ -342,7 +369,7 @@ func init() {
 		Fix:       "Undo and remove it:  prelink -ua && apt purge prelink  (or  dnf remove prelink). Then re-initialise the integrity database (aide --init).",
 		Verify:    "command -v prelink  should print nothing.",
 		Refs:      []check.Ref{{Title: "prelink(8), Linux man-pages", URL: "https://man7.org/linux/man-pages/man8/prelink.8.html"}, refNIST80053},
-		Standards: check.Standards{CWE: []string{"CWE-344"}, NIST: []string{"SI-7", "CM-7"}, CISTopic: "Prelink not installed (CIS Controls v8 4.8)"},
+		Standards: check.Standards{CWE: []string{"CWE-1104"}, NIST: []string{"SI-7", "CM-7"}, CISTopic: "Prelink not installed (CIS Controls v8.1 4.8)"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			var found []string
 			for _, p := range []string{"/usr/sbin/prelink", "/usr/bin/prelink", "/etc/prelink.conf"} {
@@ -380,7 +407,7 @@ func init() {
 		Fix:       "Add  * hard core 0  to /etc/security/limits.conf (or a file in limits.d), set  Storage=none  and  ProcessSizeMax=0  in the [Coredump] section of /etc/systemd/coredump.conf, and keep  fs.suid_dumpable = 0.",
 		Verify:    "grep -E '^\\*\\s+hard\\s+core\\s+0' /etc/security/limits.conf /etc/security/limits.d/*; grep -E '^(Storage|ProcessSizeMax)' /etc/systemd/coredump.conf; cat /proc/sys/kernel/core_pattern",
 		Refs:      []check.Ref{refLimits, refCoredump, refKernelDocs},
-		Standards: check.Standards{CWE: []string{"CWE-528"}, NIST: []string{"SI-11", "CM-6", "AC-6"}, CISTopic: "Restrict core dumps (CIS Controls v8 4.1)"},
+		Standards: check.Standards{CWE: []string{"CWE-528"}, NIST: []string{"SI-11", "CM-6", "AC-6"}, CISTopic: "Restrict core dumps (CIS Controls v8.1 4.1)"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			var ev []string
 			partial := false
@@ -441,9 +468,126 @@ func init() {
 	})
 }
 
+// timerEnabled reports whether systemd will run a timer unit: it is linked
+// into timers.target.wants, or systemctl reports it enabled or active.
+func timerEnabled(ctx context.Context, s sys.System, unit string) bool {
+	if exists(s, "/etc/systemd/system/timers.target.wants/"+unit) {
+		return true
+	}
+	if out, err := s.Run(ctx, "systemctl", "is-enabled", unit); err == nil {
+		switch strings.TrimSpace(out) {
+		case "enabled", "enabled-runtime", "alias":
+			return true
+		}
+	}
+	_, active := collect.ServiceActive(ctx, s, unit)
+	return active
+}
+
+// grubPasswordResults judges HOST-BOOT-001. GRUB reads the generated
+// grub.cfg, so that is where a superuser and a password must appear. The
+// RHEL family template (/etc/grub.d/01_users) always emits
+//
+//	password_pbkdf2 root ${GRUB2_PASSWORD}
+//
+// inside a block GRUB runs only when user.cfg defines GRUB2_PASSWORD, so a
+// variable password counts only together with that file.
+func grubPasswordResults(ctx context.Context, s sys.System) []check.Result {
+	cfgs := []string{"/boot/grub/grub.cfg", "/boot/grub2/grub.cfg"}
+	users := []string{"/boot/grub2/user.cfg", "/boot/grub/user.cfg"}
+	more, _ := s.Glob("/boot/efi/EFI/*/grub.cfg")
+	sort.Strings(more)
+	cfgs = append(cfgs, more...)
+	more, _ = s.Glob("/boot/efi/EFI/*/user.cfg")
+	sort.Strings(more)
+	users = append(users, more...)
+	templates, _ := s.Glob("/etc/grub.d/*")
+	sort.Strings(templates)
+
+	seen, unreadable := 0, 0
+	read := func(p string) (string, bool) {
+		text, exists, ok := readSome(ctx, s, p)
+		if !exists {
+			return "", false
+		}
+		seen++
+		if !ok {
+			unreadable++
+			return "", false
+		}
+		return text, true
+	}
+	var userCfg []string
+	for _, p := range users {
+		if text, ok := read(p); ok && grubUserCfgSet.MatchString(text) {
+			userCfg = append(userCfg, p)
+		}
+	}
+	// classify reports whether text names a superuser, sets a literal
+	// password, or sets a password through a variable.
+	classify := func(text string) (super, literal, variable bool) {
+		super = grubSuperusers.MatchString(text)
+		for _, m := range grubPassword.FindAllStringSubmatch(text, -1) {
+			if strings.Contains(m[1], "$") {
+				variable = true
+			} else {
+				literal = true
+			}
+		}
+		return
+	}
+	var super, pass, varOnly, tmpl []string
+	cfgSeen := 0
+	for _, p := range cfgs {
+		text, ok := read(p)
+		if !ok {
+			continue
+		}
+		cfgSeen++
+		sup, lit, vr := classify(text)
+		if sup {
+			super = append(super, p)
+		}
+		switch {
+		case lit:
+			pass = append(pass, p)
+		case vr && len(userCfg) > 0:
+			pass = append(pass, p+" (hash in "+strings.Join(userCfg, ", ")+")")
+		case vr:
+			varOnly = append(varOnly, p)
+		}
+	}
+	for _, p := range templates {
+		if text, ok := read(p); ok {
+			if sup, lit, _ := classify(text); sup && lit {
+				tmpl = append(tmpl, p)
+			}
+		}
+	}
+	switch {
+	case seen == 0:
+		return []check.Result{check.SkipR("/boot/grub", "No GRUB configuration found")}
+	case len(super) > 0 && len(pass) > 0:
+		return []check.Result{check.PassR("/boot/grub", "GRUB has a superuser and a hashed password", "superusers in "+strings.Join(super, ", "), "password directive in "+strings.Join(pass, ", "))}
+	case unreadable > 0:
+		return []check.Result{check.IncompleteR("/boot/grub", fmt.Sprintf("%d GRUB file(s) could not be read; no password in effect was found in the readable ones", unreadable))}
+	case len(tmpl) > 0 && cfgSeen == 0:
+		return []check.Result{check.IncompleteR("/boot/grub", "A password is written in the GRUB templates, but no generated grub.cfg was found to confirm it is in effect", "template: "+strings.Join(tmpl, ", "))}
+	case len(tmpl) > 0:
+		return []check.Result{check.FailR("/boot/grub", "A password is written in the GRUB templates but is missing from the generated grub.cfg; regenerate it", "template: "+strings.Join(tmpl, ", "))}
+	case len(varOnly) > 0:
+		return []check.Result{check.FailR("/boot/grub", "GRUB only carries the stock password template; no password is set in user.cfg", "template block without GRUB2_PASSWORD in "+strings.Join(varOnly, ", "))}
+	case len(super) > 0:
+		return []check.Result{check.FailR("/boot/grub", "GRUB names a superuser but sets no password", "superusers in "+strings.Join(super, ", "))}
+	default:
+		return []check.Result{check.FailR("/boot/grub", fmt.Sprintf("No superuser or password directive in %d GRUB file(s)", seen))}
+	}
+}
+
 var (
 	grubSuperusers = regexp.MustCompile(`(?m)^\s*set\s+superusers\s*=`)
-	grubPassword   = regexp.MustCompile(`(?m)^\s*password(_pbkdf2)?\s+\S+\s+\S+`)
+	grubPassword   = regexp.MustCompile(`(?m)^\s*password(?:_pbkdf2)?\s+\S+\s+(\S+)`)
+	grubUserCfgSet = regexp.MustCompile(`(?m)^\s*GRUB2_PASSWORD\s*=\s*grub\.pbkdf2\.`)
 	prelinkOff     = regexp.MustCompile(`(?mi)^\s*PRELINKING\s*=\s*"?no"?\s*$`)
 	hardCore0      = regexp.MustCompile(`(?m)^\s*\*\s+(hard|-)\s+core\s+0\s*$`)
 	storageNone    = regexp.MustCompile(`(?mi)^\s*(Storage\s*=\s*none|ProcessSizeMax\s*=\s*0)\s*$`)

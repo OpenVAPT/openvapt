@@ -67,7 +67,7 @@ Adaptation, stated plainly: the IIA model assumes a governing body and human int
 
 ### G4. Review Lenses (Invoked by Risk Tier and File Area)
 
-Security; VAPT Standards (NIST SP 800-115, CVSS v3.1, CWE, OWASP Top 10, ASVS and WSTG, NIST SP 800-53, CIS Controls v8, NIST CSF 2.0); QA; UX and Accessibility (WCAG 2.2 AA and the owner's design rules, light theme only); Education; Facts and Sources; Privacy; Claims; Supply Chain; Terminology (I5, I7, no em dashes, en dashes or double hyphens).
+Security; VAPT Standards (NIST SP 800-115, CVSS v3.1, CWE, OWASP Top 10, ASVS and WSTG, NIST SP 800-53, CIS Controls v8.1, NIST CSF 2.0); QA; UX and Accessibility (WCAG 2.2 AA and the owner's design rules, light theme only); Education; Facts and Sources; Privacy; Claims; Supply Chain; Terminology (I5, I7, no em dashes, en dashes or double hyphens).
 
 ### G5. Risk Tiers
 

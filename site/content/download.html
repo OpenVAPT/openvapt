@@ -67,8 +67,10 @@
           <li>Checks the machine is Linux on amd64 or arm64.</li>
           <li>Reads the public channel list and picks the most stable channel with a release. While there is no Stable release, it says which pre-release channel it uses and warns you.</li>
           <li>Downloads the binary and <code>SHA256SUMS</code> from GitHub Releases over HTTPS only.</li>
-          <li>Refuses to install unless the SHA-256 checksum matches; also verifies the Sigstore signature when <code>cosign</code> is installed.</li>
+          <li>Refuses to install unless the SHA-256 checksum matches; also verifies the Sigstore signature when <code>cosign</code> is installed. Without <code>cosign</code> it warns that the signature was not checked and continues on the checksum alone.</li>
+          <li>Refuses to replace a newer installed release with an older one, unless you name the release with <code>--version</code>.</li>
           <li>Installs <code>openvapt</code> to <code>~/.local/bin</code> without root, and prints the next steps.</li>
+          <li>Does not execute the downloaded binary on the checksum alone. It prints the installed version only when the signature was verified; otherwise it tells you where the file is and how to verify it first.</li>
         </ol>
       </div>
       <div>
@@ -77,6 +79,7 @@
   release <span class="ph">vX.Y.Z</span>, linux/amd64
   checksum verified (sha256 <span class="ph">64 hex digits</span>)
   installed /home/you/.local/bin/openvapt
+  The installer has not run it, because its signature was not checked.
 
 Installed (Download Only). Nothing has been scanned.</pre>
         <p class="path-h">Where Reports Go</p>
@@ -119,6 +122,7 @@ Installed (Download Only). Nothing has been scanned.</pre>
         <p class="path-h">What It Does</p>
         <ol class="path-steps">
           <li>Everything Download Only does: picks the release, verifies the checksum (and the signature with <code>cosign</code>) and installs without root.</li>
+          <li>Because <code>--run</code> executes the downloaded binary (as root with <code>--sudo</code>), it needs a verified signature: <code>cosign</code>, or <code>gh attestation verify</code> when the GitHub CLI is signed in. Without one the installer stops and installs nothing. Setting <code>OPENVAPT_ALLOW_UNSIGNED_RUN=1</code> lets it continue on the checksum alone, with a warning, at your own risk.</li>
           <li>Starts a read-only scan of this machine only. Every connection stays on 127.0.0.1.</li>
           <li>The scan shows the acknowledgements and waits for you to type <code>I ACCEPT</code> on the terminal, even when the installer is piped. The installer never answers for you; with no terminal it refuses to scan.</li>
           <li>Writes all four reports, signed with your local key: <code>report.html</code>, <code>report.json</code>, <code>report.sarif</code> and <code>report.md</code>.</li>
@@ -142,7 +146,7 @@ Reports (only on this machine, readable only by you):
     </div>
     <p class="path-h">Full Coverage</p>
     {{template "copybox" $i.ScanSudo}}
-    <p class="m-0 text-[15px] text-ink-2">More options: <code>--open</code> opens the HTML report with <code>xdg-open</code>, only in a desktop session; <code>--dry-run</code> installs and then previews every file, command and request a scan would use, without scanning. Exit codes: 0 completed with nothing at or above High, 3 findings at or above High, 4 incomplete coverage, 5 error or cancelled, 6 the report could not be written.</p>
+    <p class="m-0 text-[15px] text-ink-2">More options: <code>--open</code> opens the HTML report with <code>xdg-open</code>, only in a desktop session; <code>--dry-run</code> installs and then previews a scan without scanning: every fixed file, command and request is listed, and the ones that depend on the machine are described by pattern. Exit codes: 0 completed with nothing at or above High, 3 findings at or above High, 4 incomplete coverage, 5 error or cancelled, 6 the report could not be written.</p>
   </div>
   <p class="sr-only" role="status" aria-live="polite" data-copy-status></p>
   </div>
@@ -159,7 +163,7 @@ Reports (only on this machine, readable only by you):
   </table>
   </div>
 <pre class="term">curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/install.sh | sh -s -- --channel beta</pre>
-  <p>The installer downloads only over HTTPS with TLS 1.2 or newer, including redirects. When <code>cosign</code> is missing it continues with the checksum alone; to refuse installation unless the Sigstore signature is verified, set <code>OPENVAPT_REQUIRE_SIGNATURE=1</code>. Piping a script into a shell trusts whoever serves it; if you prefer, download it, read it, then run it:</p>
+  <p>The installer downloads only over HTTPS with TLS 1.2 or newer, including redirects. When <code>cosign</code> is missing, Download Only continues with the checksum alone and says so; to refuse installation unless the Sigstore signature is verified, set <code>OPENVAPT_REQUIRE_SIGNATURE=1</code>. On the checksum alone the installer does not execute the downloaded binary, not even to print its version. Download and Scan (<code>--run</code>) and the installer's <code>--dry-run</code> execute it, so they always need a verified signature unless you set <code>OPENVAPT_ALLOW_UNSIGNED_RUN=1</code>. Piping a script into a shell trusts whoever serves it; if you prefer, download it, read it, then run it:</p>
 <pre class="term">curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/install.sh | OPENVAPT_REQUIRE_SIGNATURE=1 sh
 
 curl -fsSLo install.sh https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/install.sh
@@ -168,7 +172,7 @@ sh install.sh          # Download Only
 sh install.sh --run    # Download and Scan</pre>
 
   <h3 id="build">Build From Source (Most Transparent)</h3>
-  <p>You run exactly the code you can read, it needs nothing but Go, and building it is part of learning how it works. You need Go 1.26 or newer; <code>go.mod</code> pins the Go 1.26.9 toolchain and Go downloads it automatically if needed.</p>
+  <p>You run exactly the code you can read, it needs nothing but Go, and building it is part of learning how it works. You need Go 1.26 or newer; <code>go.mod</code> pins the Go 1.26.12 toolchain and Go downloads it automatically if needed.</p>
 <pre class="term"># 1. Get the source
 git clone https://github.com/OpenVAPT/openvapt.git
 cd openvapt
@@ -191,7 +195,7 @@ sha256sum dist/release/openvapt_linux_amd64   # compare with the published SHA25
 
   <h3>Try It Safely First</h3>
 <pre class="term">openvapt demo                    # scans a simulated vulnerable server, in memory
-openvapt scan --dry-run          # lists every file, command and request a real scan would use
+openvapt scan --dry-run          # preview: fixed operations one by one, the rest by pattern
 openvapt learn                   # the OpenVAPT Academy, offline
 openvapt explain HOST-SSH-001    # documentation for one check</pre>
 

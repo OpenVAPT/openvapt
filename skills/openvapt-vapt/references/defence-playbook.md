@@ -21,7 +21,7 @@ Never lock the user out: before SSH or firewall changes, keep the current sessio
 - Lock unused accounts: `sudo usermod -L -s /usr/sbin/nologin <user>`.
 - Remove extra UID 0 accounts (after checking what uses them).
 - Narrow sudo: replace `ALL=(ALL) NOPASSWD: ALL` with the specific commands needed; edit only with `visudo -f /etc/sudoers.d/<file>`.
-- Lockout and password quality: never hand-edit `/etc/pam.d` (a mistake can lock everyone out, and on RHEL authselect overwrites hand edits). RHEL family: `sudo authselect enable-feature with-faillock`, then set `deny = 5` and `unlock_time = 900` in `/etc/security/faillock.conf`. Debian and Ubuntu: set the same in `/etc/security/faillock.conf`; these systems ship no faillock profile for `pam-auth-update`, so faillock needs a local profile in `/usr/share/pam-configs/` (check that `pam-auth-update` then lists it) before it takes effect. If unsure, leave lockout to fail2ban and say so. Password quality: `minlen = 14` in `/etc/security/pwquality.conf`. Keep a root session open and test a fresh login before closing it.
+- Lockout and password quality: never hand-edit `/etc/pam.d` (a mistake can lock everyone out, and on RHEL authselect overwrites hand edits). RHEL family: `sudo authselect enable-feature with-faillock`, then set `deny = 5` and `unlock_time = 900` in `/etc/security/faillock.conf`. Debian and Ubuntu: set the same in `/etc/security/faillock.conf`; these systems ship no faillock profile for `pam-auth-update`, so faillock needs a local profile in `/usr/share/pam-configs/` (check that `pam-auth-update` then lists it) before it takes effect. If unsure, leave lockout to fail2ban and say so. Password quality: `minlen = 15` (NIST SP 800-63B-4 asks for at least 15 characters when a password is the only factor; HOST-PWD-003 passes at 15) in `/etc/security/pwquality.conf`. Keep a root session open and test a fresh login before closing it.
 - Remove users from the `docker` group unless they need root-equivalent access.
 
 ## 3. SSH
@@ -47,7 +47,7 @@ LogLevel VERBOSE
 
 ## 4. Network Exposure and Firewall
 
-- Bind internal services to loopback in their own config (Redis `bind 127.0.0.1 ::1` and `protected-mode yes`; MySQL/MariaDB `bind-address = 127.0.0.1`; PostgreSQL `listen_addresses = 'localhost'`; MongoDB `bindIp: 127.0.0.1`; Elasticsearch `network.host: 127.0.0.1`; Ollama `OLLAMA_HOST=127.0.0.1`), and turn authentication on.
+- Bind internal services to loopback in their own config (Redis `bind 127.0.0.1 -::1` (the dash lets Redis start where IPv6 is off) and `protected-mode yes`; MySQL/MariaDB `bind-address = 127.0.0.1`; PostgreSQL `listen_addresses = 'localhost'`; MongoDB `bindIp: 127.0.0.1`; Elasticsearch `network.host: 127.0.0.1`; Ollama `OLLAMA_HOST=127.0.0.1`), and turn authentication on.
 - Default-deny inbound, allow only what is needed. With ufw: read the real SSH port first (`sudo sshd -T | grep ^port`), then `sudo ufw default deny incoming; sudo ufw allow <ssh-port>/tcp; sudo ufw allow 443/tcp; sudo ufw enable` (it asks for confirmation). Make sure `IPV6=yes` in `/etc/default/ufw` so IPv6 is filtered too.
 - RHEL, Alma, Rocky and Fedora use firewalld; do not install ufw beside it. `sudo firewall-cmd --permanent --add-service=ssh` (or `--add-port=<ssh-port>/tcp`), `sudo firewall-cmd --permanent --add-service=https`, `sudo firewall-cmd --reload`, then check with `sudo firewall-cmd --list-all`. The default zone already rejects anything not listed.
 - Docker publishes ports through its own iptables chains, which bypass ufw and firewalld INPUT rules. Publish such ports on `127.0.0.1:` or filter them in the `DOCKER-USER` chain. With nftables, keep the ruleset in `/etc/nftables.conf` and check it with `nft -c -f` first.
@@ -115,7 +115,7 @@ Run containers as a non-root user, never `--privileged`, publish ports on `127.0
 - Persistent journal with a size cap (`Storage=persistent`, `SystemMaxUse=1G`); time sync on.
 - File integrity: `aide --init`, move the new database into place, schedule `aide --check`.
 - Failed logins: review `journalctl -u ssh -u sshd --since today | grep -i failed`; fail2ban for SSH on internet-facing hosts.
-- Scheduled re-assessment: a weekly systemd user timer that runs `openvapt scan --baseline <last report.json>` as the user who accepted the terms, writing to the default `~/openvapt-reports/` (mode 700) on the machine. A user timer stops when the user logs out unless `sudo loginctl enable-linger <user>` is set, and without root some checks report coverage gaps; say both.
+- Scheduled re-assessment: a weekly systemd user timer that runs `openvapt scan --baseline <last report.json>` as the user who accepted the terms, writing to the default `~/openvapt-reports/` (mode 700) on the machine. A timer has no terminal to type `I ACCEPT` into, so the scan line needs `--accept-terms`; the user reads the terms and adds that flag to the unit themselves, you never add it for them. A user timer stops when the user logs out unless `sudo loginctl enable-linger <user>` is set, and without root some checks report coverage gaps; say both.
 - Central logging: sending logs to another machine helps detect tampering, but it sends data off this machine, so it is the user's decision; describe the trade-off and let them choose.
 - Backups: confirm that backups of data and configuration exist, are kept off the machine by the user's own choice, and that a test restore works. Hardening does not help if a disk or ransomware event loses everything.
 
@@ -123,9 +123,9 @@ Run containers as a non-root user, never `--privileged`, publish ports on `127.0
 
 If the assessment finds signs of compromise (unknown UID 0 user, unknown SSH key, unexpected SUID binary, an unknown process listening, web shell names in the web root, cron entries nobody recognises):
 
-1. **Stop changing things.** Do not "clean up"; that destroys evidence. Do not reboot: memory and live connections are lost.
-2. **Tell the user plainly** what was seen and why it matters.
-3. **Preserve**: first capture volatile state (`date -u`, `ss -tupan`, `ps auxww`, `who`, `last -w | head`) to a file; then copy (do not move) relevant logs and the suspicious files' metadata (`stat`, `sha256sum`) to a folder outside the web root. Keep a chain-of-custody note: who collected what, when (UTC), from where, and the hash of each copy.
-4. **Contain with approval**: isolate the machine from the network at the provider or firewall level, rotate credentials from a clean machine.
-5. **Escalate**: the user's incident response team, hosting provider or a qualified responder; national CERT/CSIRT if required by law. Follow NIST SP 800-61 Rev. 3 (incident response aligned with CSF 2.0).
+1. **Stop.** Stop the assessment. Do not "clean up", fix, delete or open anything; that destroys evidence. Do not reboot: memory and live connections are lost.
+2. **Tell the user plainly** what was seen and why it matters. Say that the finding is consistent with compromise and does not prove one.
+3. **Preserve**: run nothing further on the machine and write nothing to its disk. Note the time in UTC, what was seen and every command already run. Record the report file name and its SHA-256. Collection of volatile state and logs is the responder's work, with their own tools.
+4. **Escalate**: the user calls their agreed contact, incident response team, hosting provider or a qualified responder, by a channel the suspected machine does not carry. Who tells a national CERT/CSIRT or a regulator is the owner's decision under the law where they operate. Follow NIST SP 800-61 Rev. 3 (incident response aligned with CSF 2.0) and RFC 3227 section 2.2 for evidence handling.
+5. **Containment belongs to the responders and the owner.** Do not isolate the machine or rotate credentials yourself. If the owner decides to rotate credentials, that is done from a clean machine.
 6. Rebuild from known-good media is usually safer than repairing a compromised host.

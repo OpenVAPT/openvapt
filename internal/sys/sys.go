@@ -24,6 +24,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -41,6 +42,24 @@ type FileInfo struct {
 	// ModTime is the last modification time, or the zero time when the
 	// system cannot provide one (in-memory fakes without a time).
 	ModTime time.Time
+	// Target is set only when Path is a symbolic link: the metadata of the
+	// file the link resolves to (Target.Path is the resolved path), or nil
+	// when the link is broken. A link's own mode is always 0777, so
+	// permission checks must judge Target, never the link itself.
+	Target *FileInfo
+}
+
+// Effective returns the metadata permission checks should judge: the
+// resolved target of a symbolic link, or the file itself. ok is false for a
+// broken link, where there is nothing to judge.
+func (fi FileInfo) Effective() (FileInfo, bool) {
+	if fi.Mode&fs.ModeSymlink == 0 {
+		return fi, true
+	}
+	if fi.Target == nil {
+		return FileInfo{}, false
+	}
+	return *fi.Target, true
 }
 
 // HTTPResponse is a trimmed HTTP response. Bodies are capped at 64 KiB.
@@ -53,9 +72,18 @@ type HTTPResponse struct {
 
 // TLSInfo describes the result of one TLS handshake.
 type TLSInfo struct {
-	Version            uint16
-	Cipher             uint16
-	NotAfter           time.Time
+	Version uint16
+	Cipher  uint16
+	// Group is the key exchange group the handshake used (TLS 1.3 and
+	// ECDHE suites), or 0 when the system cannot report one.
+	Group tls.CurveID
+	// NotBefore and NotAfter bound the leaf certificate's validity.
+	NotBefore time.Time
+	NotAfter  time.Time
+	// OCSPServers lists the OCSP responder URLs named in the leaf
+	// certificate (Authority Information Access). They are only read from
+	// the certificate; nothing ever connects to them.
+	OCSPServers        []string
 	Subject            string
 	DNSNames           []string
 	SelfSigned         bool
@@ -64,6 +92,74 @@ type TLSInfo struct {
 	PublicKeyAlgorithm string
 	PublicKeyBits      int
 	SignatureAlgorithm string
+}
+
+// ProbeOrigin is the one fixed Origin request header value a scan may send
+// (HTTPRequest.Origin). The .invalid top-level domain is reserved by RFC 2606
+// and can never name a real site.
+const ProbeOrigin = "https://openvapt-cors-probe.invalid"
+
+// HTTPRequest describes one loopback request. Every field is either a
+// compile-time constant chosen by a check or a value parsed and validated
+// from the local web server configuration (Vhost, Port).
+type HTTPRequest struct {
+	Scheme string // "http" or "https"
+	Vhost  string // Host header, and SNI for https
+	// Port is the loopback TCP port, "1" to "65535". Empty means the
+	// scheme default: 80 for http, 443 for https.
+	Port string
+	Path string
+	// Origin adds the fixed request header "Origin: " + ProbeOrigin, for
+	// the one CORS reflection probe. No other request header can be set.
+	Origin bool
+	// HeadersOnly sends HEAD instead of GET, so only the status line and
+	// the response headers come back and no body is ever transferred.
+	HeadersOnly bool
+}
+
+// DefaultPort returns the port a scheme uses when none is given.
+func DefaultPort(scheme string) string {
+	if scheme == "https" {
+		return "443"
+	}
+	return "80"
+}
+
+// EffectivePort returns the port the request connects to.
+func (r HTTPRequest) EffectivePort() string {
+	if r.Port == "" {
+		return DefaultPort(r.Scheme)
+	}
+	return r.Port
+}
+
+// HostHeader returns the Host header value: the vhost, with the port
+// appended when it is not the scheme default.
+func (r HTTPRequest) HostHeader() string {
+	if p := r.EffectivePort(); p != DefaultPort(r.Scheme) {
+		return r.Vhost + ":" + p
+	}
+	return r.Vhost
+}
+
+// ErrBadRequest is returned for a request with an unknown scheme, a port
+// outside 1 to 65535 or a path that does not start with a slash.
+var ErrBadRequest = errors.New("refused: invalid scheme, port or path")
+
+// ValidPort reports whether p is a decimal TCP port from 1 to 65535 with no
+// sign, space or leading zero.
+func ValidPort(p string) bool {
+	n, err := strconv.Atoi(p)
+	return err == nil && n >= 1 && n <= 65535 && strconv.Itoa(n) == p
+}
+
+// Validate checks the request shape. Every System implementation calls it,
+// so the fake and the dry run refuse exactly what the live system refuses.
+func (r HTTPRequest) Validate() error {
+	if r.Scheme != "http" && r.Scheme != "https" || !ValidPort(r.EffectivePort()) || !strings.HasPrefix(r.Path, "/") || r.Vhost == "" || strings.ContainsAny(r.Vhost, "/:@ \t\r\n") {
+		return ErrBadRequest
+	}
+	return nil
 }
 
 type ReadResult struct {
@@ -83,15 +179,26 @@ type System interface {
 	// Walk lists regular files under root, at most maxFiles entries,
 	// without following symlinks.
 	Walk(ctx context.Context, root string, maxFiles int) (WalkResult, error)
+	// WalkPrune is Walk that does not descend into any folder whose full
+	// path matches one of the prune patterns (path.Match syntax, absolute).
+	// Pruned folders do not make the result incomplete: the caller chose
+	// not to look there and must say so.
+	WalkPrune(ctx context.Context, root string, maxFiles int, prune []string) (WalkResult, error)
 	// Run executes one allow-listed, read-only command.
 	Run(ctx context.Context, name string, args ...string) (string, error)
-	// HTTP fetches path from a vhost served by this machine, connecting to
-	// 127.0.0.1 and sending vhost as the Host header (SNI for https).
-	HTTP(ctx context.Context, scheme, vhost, path string) (HTTPResponse, error)
+	// HTTPDo fetches a path from a vhost served by this machine, connecting
+	// to 127.0.0.1 on the request's port (the scheme default when empty) and
+	// sending the vhost as the Host header (SNI for https), optionally with
+	// the one fixed Origin header or as a headers-only (HEAD) request. It
+	// never connects anywhere but 127.0.0.1.
+	HTTPDo(ctx context.Context, req HTTPRequest) (HTTPResponse, error)
 	// TLS performs a handshake with 127.0.0.1:port using serverName as SNI,
 	// limited to the given protocol version range.
 	TLS(ctx context.Context, port, serverName string, minV, maxV uint16) (TLSInfo, error)
 	TLSWithCiphers(ctx context.Context, port, serverName string, cipherSuites []uint16) (TLSInfo, error)
+	// TLSWithGroups performs a TLS 1.3 handshake with 127.0.0.1:port that
+	// offers only the given key exchange groups.
+	TLSWithGroups(ctx context.Context, port, serverName string, groups []tls.CurveID) (TLSInfo, error)
 }
 
 // ErrNotAllowed is returned for a command that is not on the allow-list.
@@ -100,18 +207,22 @@ var ErrNotAllowed = errors.New("command not on the read-only allow-list")
 // allowed lists every external command OpenVAPT may run, with the exact
 // argument prefix. All of them only read state.
 var allowed = [][]string{
-	{"sshd", "-T"},               // print effective sshd config
-	{"apt-get", "-s", "upgrade"}, // simulate upgrade, changes nothing
-	{"apt-get", "-s", "dist-upgrade"},
-	{"dnf", "-q", "updateinfo", "list", "--security"},
-	{"yum", "-q", "updateinfo", "list", "security"},
+	{"sshd", "-T"}, // print effective sshd config
+	// Package managers: every entry must carry an offline flag (see
+	// packageManagerOffline). apt-get -s simulates and never downloads; the
+	// -o options stop it taking the dpkg lock and rewriting its binary cache
+	// under /var/cache/apt. dnf and yum -C use only the metadata cache already
+	// on disk, so they never contact a mirror or refresh /var/cache. They may
+	// still append to their own log under /var/log and take their metadata
+	// lock: cache-only mode does not turn either off.
+	append([]string{"apt-get"}, AptSimulate...),
+	{"dnf", "-q", "-C", "updateinfo", "list", "--security"},
+	{"yum", "-q", "-C", "updateinfo", "list", "security"},
 	{"nft", "list", "ruleset"},
 	{"iptables", "-S"},
 	{"ip6tables", "-S"},
-	{"ufw", "status"},
 	{"ufw", "status", "verbose"},
 	{"firewall-cmd", "--state"},
-	{"firewall-cmd", "--get-active-zones"},
 	{"systemctl", "is-active"},
 	{"systemctl", "is-enabled"},
 	{"php", "-r"}, // only used with ini_get() expressions
@@ -122,6 +233,36 @@ var allowed = [][]string{
 	{"rpm", "-qa", "--qf", "%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\n"},
 	{"rpm", "-qa", "--qf", "%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\t%{SOURCERPM}\t%{MODULARITYLABEL}\n"},
 }
+
+// AllowList returns a copy of the command allow-list, for the test that
+// holds the dry run output to it.
+func AllowList() [][]string {
+	out := make([][]string, len(allowed))
+	for i, a := range allowed {
+		out[i] = append([]string(nil), a...)
+	}
+	return out
+}
+
+// AptSimulate is the one apt-get command line on the allow-list: a simulated
+// dist-upgrade (so updates that need new packages, such as a new kernel ABI,
+// are listed) that takes no lock, writes no cache and downloads nothing.
+var AptSimulate = []string{"-s", "-o", "Debug::NoLocking=1", "-o", "Dir::Cache::pkgcache=", "-o", "Dir::Cache::srcpkgcache=", "dist-upgrade"}
+
+// packageManagerOffline names, for every package manager, the argument that
+// keeps it off the network and out of its caches. A test fails when an
+// allow-listed package-manager command line lacks its flag, or when a
+// package manager is allow-listed without an entry here.
+var packageManagerOffline = map[string]string{
+	"apt-get": "-s",  // simulate
+	"dnf":     "-C",  // cache only
+	"yum":     "-C",  // cache only
+	"rpm":     "-qa", // query the local database
+}
+
+// packageManagers are command names the test treats as package managers even
+// when nobody remembered to add them to packageManagerOffline.
+var packageManagers = []string{"apt", "apt-get", "apt-cache", "aptitude", "dpkg", "dnf", "dnf5", "microdnf", "yum", "rpm", "zypper", "apk", "pacman", "snap", "flatpak", "pip", "pip3", "npm", "gem"}
 
 // IsAllowed reports whether a command line matches the allow-list.
 func IsAllowed(name string, args []string) bool {
@@ -230,6 +371,20 @@ var ErrNotRegular = errors.New("refused: not a regular file")
 
 const maxRead = 4 << 20
 
+// maxPackageDB is the read limit for package databases. A server with a few
+// thousand packages has a dpkg status file larger than maxRead, and a
+// truncated database would hide installed packages from the CVE checks.
+const maxPackageDB = 64 << 20
+
+// readLimit returns the size limit for one path: maxPackageDB for the dpkg
+// and apk package databases (also inside container layers), else maxRead.
+func readLimit(path string) int {
+	if strings.HasSuffix(path, "/var/lib/dpkg/status") || strings.HasSuffix(path, "/lib/apk/db/installed") {
+		return maxPackageDB
+	}
+	return maxRead
+}
+
 // ReadFile reads a system path. Symlinks are followed, because legitimate
 // configuration often lives behind them (for example
 // /etc/nginx/sites-enabled), but only a regular file is ever read and the
@@ -238,9 +393,11 @@ func (l *Live) ReadFile(ctx context.Context, path string) (ReadResult, error) {
 	return readRegular(ctx, path, false)
 }
 
-// ReadFileNoFollow reads path only if it is a regular file and the final
-// component is not a symlink. Use it for files found under web document
-// roots, which a web user could replace with a link to /etc/shadow.
+// ReadFileNoFollow reads path only if it is a regular file, the final
+// component is not a symlink, and no component beneath the first folder a
+// non-root user can write is a symlink (see openNoSymlinks). Use it for
+// files found under web document roots, which a web user could replace with
+// a link to /etc/shadow, or reach through a linked parent folder.
 func (l *Live) ReadFileNoFollow(ctx context.Context, path string) (ReadResult, error) {
 	return readRegular(ctx, path, true)
 }
@@ -263,7 +420,13 @@ func readRegular(ctx context.Context, path string, noFollow bool) (ReadResult, e
 	if err := ctx.Err(); err != nil {
 		return ReadResult{}, err
 	}
-	f, err := openRead(path, noFollow)
+	var f *os.File
+	var err error
+	if noFollow {
+		f, err = openNoSymlinks(path)
+	} else {
+		f, err = openRead(path, false)
+	}
 	if err != nil {
 		return ReadResult{}, err
 	}
@@ -275,16 +438,17 @@ func readRegular(ctx context.Context, path string, noFollow bool) (ReadResult, e
 	if !st.Mode().IsRegular() {
 		return ReadResult{}, ErrNotRegular
 	}
-	b, err := io.ReadAll(io.LimitReader(f, maxRead+1))
+	limit := readLimit(path)
+	b, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
 	if err != nil {
 		return ReadResult{}, err
 	}
 	if err := ctx.Err(); err != nil {
 		return ReadResult{}, err
 	}
-	complete := len(b) <= maxRead
+	complete := len(b) <= limit
 	if !complete {
-		b = b[:maxRead]
+		b = b[:limit]
 	}
 	return ReadResult{Data: b, Complete: complete}, nil
 }
@@ -294,12 +458,35 @@ func (l *Live) Stat(path string) (FileInfo, error) {
 	if err != nil {
 		return FileInfo{}, err
 	}
-	return toInfo(path, st), nil
+	fi := toInfo(path, st)
+	if st.Mode()&fs.ModeSymlink != 0 {
+		if real, err := filepath.EvalSymlinks(path); err == nil {
+			if ts, err := os.Lstat(real); err == nil {
+				t := toInfo(real, ts)
+				fi.Target = &t
+			}
+		}
+	}
+	return fi, nil
 }
 
 func (l *Live) Glob(pattern string) ([]string, error) { return filepath.Glob(pattern) }
 
 func (l *Live) Walk(ctx context.Context, root string, maxFiles int) (WalkResult, error) {
+	return l.WalkPrune(ctx, root, maxFiles, nil)
+}
+
+// Pruned reports whether a folder path matches one of the prune patterns.
+func Pruned(p string, prune []string) bool {
+	for _, pat := range prune {
+		if ok, _ := filepath.Match(pat, p); ok {
+			return true
+		}
+	}
+	return false
+}
+
+func (l *Live) WalkPrune(ctx context.Context, root string, maxFiles int, prune []string) (WalkResult, error) {
 	var out []FileInfo
 	complete := true
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
@@ -310,7 +497,7 @@ func (l *Live) Walk(ctx context.Context, root string, maxFiles int) (WalkResult,
 			complete = false
 			return nil
 		}
-		if d.IsDir() && isPseudoFS(p) {
+		if d.IsDir() && (isPseudoFS(p) || p != root && Pruned(p, prune)) {
 			return filepath.SkipDir
 		}
 		if d.Type()&fs.ModeSymlink != 0 || d.IsDir() {
@@ -444,19 +631,27 @@ func ReadLocalFile(path string, max int64) ([]byte, error) {
 	return b, nil
 }
 
-func (l *Live) HTTP(ctx context.Context, scheme, vhost, path string) (HTTPResponse, error) {
-	port := "80"
-	if scheme == "https" {
-		port = "443"
+func (l *Live) HTTPDo(ctx context.Context, r HTTPRequest) (HTTPResponse, error) {
+	if err := r.Validate(); err != nil {
+		return HTTPResponse{}, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, scheme+"://127.0.0.1:"+port+path, nil)
+	method := http.MethodGet
+	if r.HeadersOnly {
+		method = http.MethodHead
+	}
+	// The connection always goes to the loopback literal; the vhost is only
+	// the Host header and the SNI name, and is never resolved.
+	req, err := http.NewRequestWithContext(ctx, method, r.Scheme+"://127.0.0.1:"+r.EffectivePort()+r.Path, nil)
 	if err != nil {
 		return HTTPResponse{}, err
 	}
-	req.Host = vhost
+	req.Host = r.HostHeader()
 	req.Header.Set("User-Agent", "OpenVAPT local self-assessment")
+	if r.Origin {
+		req.Header.Set("Origin", ProbeOrigin)
+	}
 	tr := l.client.Transport.(*http.Transport).Clone()
-	tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true, ServerName: vhost} // #nosec G402 -- inspecting the local site, including broken certificates, is the purpose
+	tr.TLSClientConfig = &tls.Config{InsecureSkipVerify: true, ServerName: r.Vhost} // #nosec G402 -- inspecting the local site, including broken certificates, is the purpose
 	c := *l.client
 	c.Transport = tr
 	resp, err := c.Do(req)
@@ -464,19 +659,60 @@ func (l *Live) HTTP(ctx context.Context, scheme, vhost, path string) (HTTPRespon
 		return HTTPResponse{}, err
 	}
 	defer resp.Body.Close()
-	b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-	return HTTPResponse{Status: resp.StatusCode, Header: resp.Header, Body: string(b), Cookies: resp.Cookies()}, nil
+	out := HTTPResponse{Status: resp.StatusCode, Header: resp.Header, Cookies: resp.Cookies()}
+	if !r.HeadersOnly {
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		out.Body = string(b)
+	}
+	return out, nil
+}
+
+// LegacyProbeSuites returns every TLS 1.0 to 1.2 cipher suite crypto/tls
+// implements, including the ones it no longer offers by default (RSA key
+// exchange, 3DES, RC4, CBC with SHA-1). Old-protocol probes offer all of
+// them, so a server that only speaks those suites is not mistaken for one
+// that refuses the protocol. Export, NULL and anonymous suites are not
+// implemented by crypto/tls and can never be offered.
+func LegacyProbeSuites() []uint16 {
+	var out []uint16
+	for _, list := range [][]*tls.CipherSuite{tls.CipherSuites(), tls.InsecureCipherSuites()} {
+		for _, c := range list {
+			for _, v := range c.SupportedVersions {
+				if v < tls.VersionTLS13 {
+					out = append(out, c.ID)
+					break
+				}
+			}
+		}
+	}
+	return out
 }
 
 func (l *Live) TLS(ctx context.Context, port, serverName string, minV, maxV uint16) (TLSInfo, error) {
-	return l.tls(ctx, port, serverName, minV, maxV, nil)
+	var suites []uint16
+	if maxV < tls.VersionTLS12 {
+		// Go's default list omits RSA key exchange and 3DES, the only
+		// suites some TLS 1.0 and 1.1 servers have.
+		suites = LegacyProbeSuites()
+	}
+	return l.tls(ctx, port, serverName, minV, maxV, suites, nil)
 }
 
 func (l *Live) TLSWithCiphers(ctx context.Context, port, serverName string, cipherSuites []uint16) (TLSInfo, error) {
-	return l.tls(ctx, port, serverName, tls.VersionTLS12, tls.VersionTLS12, cipherSuites)
+	return l.tls(ctx, port, serverName, tls.VersionTLS12, tls.VersionTLS12, cipherSuites, nil)
 }
 
-func (l *Live) tls(ctx context.Context, port, serverName string, minV, maxV uint16, cipherSuites []uint16) (TLSInfo, error) {
+func (l *Live) TLSWithGroups(ctx context.Context, port, serverName string, groups []tls.CurveID) (TLSInfo, error) {
+	if len(groups) == 0 {
+		return TLSInfo{}, ErrBadRequest
+	}
+	return l.tls(ctx, port, serverName, tls.VersionTLS13, tls.VersionTLS13, nil, groups)
+}
+
+func (l *Live) tls(ctx context.Context, port, serverName string, minV, maxV uint16, cipherSuites []uint16, groups []tls.CurveID) (TLSInfo, error) {
+	if !ValidPort(port) {
+		return TLSInfo{}, ErrBadRequest
+	}
 	d := scope.Dialer{Timeout: 5 * time.Second}
 	raw, err := d.DialContext(ctx, "tcp", "127.0.0.1:"+port)
 	if err != nil {
@@ -484,16 +720,18 @@ func (l *Live) tls(ctx context.Context, port, serverName string, minV, maxV uint
 	}
 	defer raw.Close()
 	_ = raw.SetDeadline(time.Now().Add(8 * time.Second))
-	cfg := &tls.Config{ServerName: serverName, InsecureSkipVerify: true, MinVersion: minV, MaxVersion: maxV, CipherSuites: cipherSuites} // #nosec G402 -- deliberately probes weak or invalid TLS on 127.0.0.1
+	cfg := &tls.Config{ServerName: serverName, InsecureSkipVerify: true, MinVersion: minV, MaxVersion: maxV, CipherSuites: cipherSuites, CurvePreferences: groups} // #nosec G402 -- deliberately probes weak or invalid TLS on 127.0.0.1
 	conn := tls.Client(raw, cfg)
 	if err := conn.HandshakeContext(ctx); err != nil {
 		return TLSInfo{}, err
 	}
 	st := conn.ConnectionState()
-	info := TLSInfo{Version: st.Version, Cipher: st.CipherSuite}
+	info := TLSInfo{Version: st.Version, Cipher: st.CipherSuite, Group: st.CurveID}
 	if len(st.PeerCertificates) > 0 {
 		c := st.PeerCertificates[0]
+		info.NotBefore = c.NotBefore
 		info.NotAfter = c.NotAfter
+		info.OCSPServers = c.OCSPServer
 		info.Subject = c.Subject.CommonName
 		info.PublicKeyAlgorithm = c.PublicKeyAlgorithm.String()
 		info.SignatureAlgorithm = c.SignatureAlgorithm.String()

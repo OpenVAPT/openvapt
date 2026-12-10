@@ -26,7 +26,7 @@ import (
 var nodeEOL = map[int]string{
 	12: "2022-04-30", 14: "2023-04-30", 16: "2023-09-11", 17: "2022-06-01", 18: "2025-04-30", 19: "2023-06-01",
 	20: "2026-04-30", 21: "2024-06-01", 22: "2027-04-30", 23: "2025-06-01", 24: "2028-04-30", 25: "2026-06-01",
-	26: "2029-04-30",
+	26: "2029-04-30", 27: "2030-04-30",
 }
 
 var nodeVersion = regexp.MustCompile(`v?(\d+)\.(\d+)\.(\d+)`)
@@ -55,11 +55,16 @@ func unitResults(ctx context.Context, s sys.System, applies func(collect.Unit) b
 			bad = append(bad, u.Name+": "+why)
 		}
 	}
-	if n == 0 {
-		return []check.Result{check.SkipR("systemd units", "No matching application services were found")}
-	}
 	if len(bad) > 0 {
 		return []check.Result{check.FailR("systemd units", failMsg, bad...)}
+	}
+	// A unit file that was truncated or unreadable, or units beyond the
+	// read limit, may hold the very setting this check looks for.
+	if gap := collect.UnitsGap(ctx, s, false); len(gap) > 0 {
+		return []check.Result{check.IncompleteR("systemd units", "Not every service unit could be read, so application services could not all be judged", gap...)}
+	}
+	if n == 0 {
+		return []check.Result{check.SkipR("systemd units", "No matching application services were found")}
 	}
 	return []check.Result{check.PassR("systemd units", okMsg)}
 }
@@ -143,7 +148,7 @@ func init() {
 		Fix:       "Move to an Active or Maintenance LTS release (even-numbered majors), for example with the NodeSource or distribution packages, test the application, then restart its service.",
 		Verify:    "node --version  shows a supported LTS major.",
 		Refs:      []check.Ref{{Title: "Node.js Release Working Group, release schedule", URL: "https://github.com/nodejs/Release"}, {Title: "endoflife.date, Node.js (community-maintained lifecycle data)", URL: "https://endoflife.date/nodejs"}},
-		Standards: check.Standards{CWE: []string{"CWE-1104"}, OWASP: []string{"A06:2021"}, NIST: []string{"SI-2", "SA-22"}, CISTopic: "Use supported software"},
+		Standards: check.Standards{CWE: []string{"CWE-1104"}, OWASP: []string{"A03:2025"}, NIST: []string{"SI-2", "SA-22"}, CISTopic: "Use supported software"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			out, err := s.Run(ctx, "node", "--version")
 			if err != nil {
@@ -181,7 +186,7 @@ func init() {
 		Fix:       "Remove --inspect from the service and from NODE_OPTIONS, run systemctl daemon-reload and restart. Debug on a development machine, or temporarily over an SSH tunnel to 127.0.0.1:9229.",
 		Verify:    "systemctl show -p ExecStart,Environment <unit> | grep -c inspect  prints 0, and nothing listens on 9229.",
 		Refs:      []check.Ref{{Title: "Node.js documentation, Debugging guide (security implications)", URL: "https://nodejs.org/learn/getting-started/debugging"}, refNodeSec},
-		Standards: check.Standards{CWE: []string{"CWE-489", "CWE-306"}, OWASP: []string{"A05:2021"}, NIST: []string{"CM-7", "CM-6"}},
+		Standards: check.Standards{CWE: []string{"CWE-489", "CWE-306"}, OWASP: []string{"A02:2025"}, NIST: []string{"CM-7", "CM-6"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			return unitResults(ctx, s, runsNode, func(u collect.Unit) string {
 				m := inspectFlag.FindStringSubmatch(unitCommand(u))
@@ -206,7 +211,7 @@ func init() {
 		Fix:       "Add Environment=NODE_ENV=production to the [Service] section (systemctl edit <unit>), run systemctl daemon-reload and restart the service.",
 		Verify:    "systemctl show -p Environment <unit>  includes NODE_ENV=production.",
 		Refs:      []check.Ref{{Title: "Express documentation, Production best practices: performance and reliability", URL: "https://expressjs.com/en/advanced/best-practice-performance/"}, refNodeSec},
-		Standards: check.Standards{CWE: []string{"CWE-489", "CWE-209"}, OWASP: []string{"A05:2021"}, NIST: []string{"CM-6"}},
+		Standards: check.Standards{CWE: []string{"CWE-489", "CWE-209"}, OWASP: []string{"A02:2025"}, NIST: []string{"CM-6"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			return unitResults(ctx, s, runsNode, func(u collect.Unit) string {
 				env := u.Env()
@@ -235,7 +240,7 @@ func init() {
 		Fix:       "Set DEBUG = False in production, preferably from the environment (DEBUG = os.environ.get('DJANGO_DEBUG') == '1'), set ALLOWED_HOSTS, and restart the application. Run python manage.py check --deploy.",
 		Verify:    "python manage.py check --deploy  reports no DEBUG warning.",
 		Refs:      []check.Ref{refDjangoDeploy, {Title: "Django settings reference, DEBUG", URL: "https://docs.djangoproject.com/en/6.1/ref/settings/#debug"}},
-		Standards: check.Standards{CWE: []string{"CWE-489", "CWE-215"}, OWASP: []string{"A05:2021"}, ASVS: []string{"14.3.2"}, WSTG: []string{"WSTG-ERRH-01"}, NIST: []string{"CM-6"}},
+		Standards: check.Standards{CWE: []string{"CWE-489", "CWE-215"}, OWASP: []string{"A02:2025"}, ASVS: []string{"13.4.2"}, WSTG: []string{"WSTG-ERRH-01"}, NIST: []string{"CM-6"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			return djangoCheck(ctx, s, func(fs []djangoFile) []string {
 				// Python keeps the last assignment in a file. A folder is safe
@@ -270,7 +275,7 @@ func init() {
 		Fix:       "List the real domain names: ALLOWED_HOSTS = ['example.com', 'www.example.com'], and restart the application.",
 		Verify:    "python manage.py check --deploy",
 		Refs:      []check.Ref{refDjangoDeploy, {Title: "Django settings reference, ALLOWED_HOSTS", URL: "https://docs.djangoproject.com/en/6.1/ref/settings/#allowed-hosts"}},
-		Standards: check.Standards{CWE: []string{"CWE-346"}, OWASP: []string{"A05:2021"}, WSTG: []string{"WSTG-INPV-17"}, NIST: []string{"CM-6", "SI-10"}},
+		Standards: check.Standards{CWE: []string{"CWE-346"}, OWASP: []string{"A02:2025"}, WSTG: []string{"WSTG-INPV-17"}, NIST: []string{"CM-6", "SI-10"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			return djangoCheck(ctx, s, func(fs []djangoFile) []string { return matching(fs, djHostsAny, "ALLOWED_HOSTS allows any host") }, "Django accepts any Host header")
 		},
@@ -286,7 +291,7 @@ func init() {
 		Fix:       "Generate a new key (python -c 'from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())'), load it from the environment or a root-readable file (SECRET_KEY = os.environ['DJANGO_SECRET_KEY']), and restart. Changing the key logs all users out.",
 		Verify:    "python manage.py check --deploy  reports no SECRET_KEY warning.",
 		Refs:      []check.Ref{refDjangoDeploy, {Title: "Django settings reference, SECRET_KEY", URL: "https://docs.djangoproject.com/en/6.1/ref/settings/#secret-key"}},
-		Standards: check.Standards{CWE: []string{"CWE-798", "CWE-321"}, OWASP: []string{"A02:2021", "A05:2021"}, ASVS: []string{"2.10.4"}, NIST: []string{"IA-5", "SC-12"}},
+		Standards: check.Standards{CWE: []string{"CWE-798", "CWE-321"}, OWASP: []string{"A04:2025", "A02:2025"}, ASVS: []string{"13.3.1"}, NIST: []string{"IA-5", "SC-12"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			return djangoCheck(ctx, s, func(fs []djangoFile) []string {
 				return matching(fs, djInsecure, "uses the generated django-insecure SECRET_KEY")
@@ -304,7 +309,7 @@ func init() {
 		Fix:       "Remove the debug switches, run the application under a production WSGI server (Gunicorn, uWSGI or mod_wsgi) behind nginx or Apache, run systemctl daemon-reload and restart the service.",
 		Verify:    "systemctl show -p ExecStart,Environment <unit>  shows no debug switches.",
 		Refs:      []check.Ref{{Title: "Werkzeug documentation, Debugging Applications", URL: "https://werkzeug.palletsprojects.com/en/stable/debug/"}, {Title: "Flask documentation, Debug mode", URL: "https://flask.palletsprojects.com/en/stable/quickstart/#debug-mode"}},
-		Standards: check.Standards{CWE: []string{"CWE-489", "CWE-94"}, OWASP: []string{"A05:2021"}, NIST: []string{"CM-7", "CM-6"}},
+		Standards: check.Standards{CWE: []string{"CWE-489", "CWE-94"}, OWASP: []string{"A02:2025"}, NIST: []string{"CM-7", "CM-6"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			return unitResults(ctx, s, func(collect.Unit) bool { return true }, func(u collect.Unit) string {
 				if m := flaskDebug.FindString(unitCommand(u)); m != "" {
@@ -325,7 +330,7 @@ func init() {
 		Fix:       "Serve the application with a production server (Gunicorn or uWSGI for WSGI, Uvicorn without --reload or Hypercorn for ASGI) bound to 127.0.0.1, behind nginx or Apache. Serve static files from the web server.",
 		Verify:    "systemctl show -p ExecStart <unit>  shows a production server.",
 		Refs:      []check.Ref{{Title: "Django documentation, django-admin runserver (not for production)", URL: "https://docs.djangoproject.com/en/6.1/ref/django-admin/#runserver"}, {Title: "Flask documentation, Deploying to Production", URL: "https://flask.palletsprojects.com/en/stable/deploying/"}},
-		Standards: check.Standards{CWE: []string{"CWE-489", "CWE-1188"}, OWASP: []string{"A05:2021"}, NIST: []string{"CM-7"}},
+		Standards: check.Standards{CWE: []string{"CWE-489", "CWE-1188"}, OWASP: []string{"A02:2025"}, NIST: []string{"CM-7"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			return unitResults(ctx, s, func(collect.Unit) bool { return true }, func(u collect.Unit) string {
 				if m := pyDevServer.FindString(u.Get("service.execstart")); m != "" {

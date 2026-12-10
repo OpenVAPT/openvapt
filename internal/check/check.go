@@ -76,12 +76,12 @@ type Ref struct {
 // against. Empty fields mean "no direct mapping".
 type Standards struct {
 	CWE      []string `json:"cwe,omitempty"`       // e.g. "CWE-16"
-	OWASP    []string `json:"owasp,omitempty"`     // OWASP Top 10 2021, e.g. "A05:2021"
-	ASVS     []string `json:"asvs,omitempty"`      // OWASP ASVS 4.0.3 requirement ids
+	OWASP    []string `json:"owasp,omitempty"`     // OWASP Top 10:2025, e.g. "A02:2025"
+	ASVS     []string `json:"asvs,omitempty"`      // OWASP ASVS 5.0.0 requirement ids, e.g. "13.4.2"
 	WSTG     []string `json:"wstg,omitempty"`      // OWASP WSTG v4.2 test ids, e.g. "WSTG-CONF-04"
 	NIST     []string `json:"nist,omitempty"`      // NIST SP 800-53 Rev. 5 controls
 	CISTopic string   `json:"cis_topic,omitempty"` // CIS Benchmark topic, paraphrased, never copied
-	CIS      []string `json:"cis_v8,omitempty"`    // CIS Controls v8 safeguard ids, e.g. "4.1", or "none"
+	CIS      []string `json:"cis_v8,omitempty"`    // CIS Controls v8.1 safeguard ids, e.g. "4.1", or "none"; the JSON key keeps its v8 name
 	CSF      []string `json:"csf_2,omitempty"`     // NIST CSF 2.0 subcategory ids, e.g. "PR.PS-01"
 }
 
@@ -91,7 +91,7 @@ type Check struct {
 	Title     string    `json:"title"`     // short name
 	Domain    Domain    `json:"domain"`    // host, network or web
 	Severity  Severity  `json:"severity"`  // severity when the check fails
-	Category  Category  `json:"category"`  // control area, mapped to CIS Controls v8 and NIST CSF 2.0
+	Category  Category  `json:"category"`  // control area, mapped to CIS Controls v8.1 and NIST CSF 2.0
 	Effort    Effort    `json:"effort"`    // rough remediation effort, orders the remediation plan
 	CVSS      string    `json:"cvss"`      // representative CVSS v3.1 base vector
 	Summary   string    `json:"summary"`   // what the check looks for, one sentence

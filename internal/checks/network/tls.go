@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,17 +20,32 @@ var refTLS = []check.Ref{
 }
 
 // tlsTargets returns (port, SNI name) pairs: port 443 for every local vhost,
-// plus other common TLS ports that are listening, using the first vhost name.
+// every other port a site's own configuration serves over https, plus other
+// common TLS ports that are listening, using the first vhost name.
 func tlsTargets(s sys.System) [][2]string {
 	ls, _ := collect.Listeners(s)
 	vh := collect.VHosts(s)
 	var out [][2]string
+	seen := map[[2]string]bool{}
+	add := func(port, name string) {
+		if k := [2]string{port, name}; !seen[k] {
+			seen[k] = true
+			out = append(out, k)
+		}
+	}
 	if collect.ListensOn(ls, 443) {
 		for _, v := range vh {
-			out = append(out, [2]string{"443", v})
+			add("443", v)
 		}
 		if len(vh) == 0 {
-			out = append(out, [2]string{"443", "localhost"})
+			add("443", "localhost")
+		}
+	}
+	covered := map[string]bool{}
+	for _, t := range webTLSTargets(s) {
+		if p, _ := strconv.Atoi(t[0]); t[0] != "443" && collect.ListensOn(ls, p) {
+			add(t[0], t[1])
+			covered[t[0]] = true
 		}
 	}
 	name := "localhost"
@@ -37,11 +53,66 @@ func tlsTargets(s sys.System) [][2]string {
 		name = vh[0]
 	}
 	for _, p := range []int{465, 993, 995, 8443, 10000} {
-		if collect.ListensOn(ls, p) {
-			out = append(out, [2]string{fmt.Sprint(p), name})
+		if collect.ListensOn(ls, p) && !covered[fmt.Sprint(p)] {
+			add(fmt.Sprint(p), name)
 		}
 	}
 	return out
+}
+
+// webTLSTargets returns the (port, name) pairs the local web server
+// configuration serves over https.
+func webTLSTargets(s sys.System) [][2]string {
+	var out [][2]string
+	for _, t := range collect.WebTargets(s) {
+		if t.Scheme == "https" {
+			out = append(out, [2]string{t.Port, t.Name})
+		}
+	}
+	return out
+}
+
+// isWebTLSTarget reports whether a (port, name) pair is an https site from
+// the web server configuration (port 443 for every site name, or the port
+// the site's own configuration names).
+func isWebTLSTarget(s sys.System, t [2]string) bool {
+	if t[1] == "localhost" {
+		return false
+	}
+	if t[0] == "443" {
+		return true
+	}
+	for _, w := range webTLSTargets(s) {
+		if w == t {
+			return true
+		}
+	}
+	return false
+}
+
+// certExpiryWindow is the remaining lifetime below which a certificate is
+// reported as expiring soon: one third of its total lifetime, and never more
+// than 21 days. A 90 day or longer certificate keeps the 21 day warning; a
+// 47 day certificate warns under about 15 days and a 6 day certificate under
+// 2 days, so short-lived certificates that renew on schedule do not fail for
+// their whole life. A certificate whose start date is unknown uses 21 days.
+func certExpiryWindow(notBefore, notAfter time.Time) time.Duration {
+	const max = 21 * 24 * time.Hour
+	if notBefore.IsZero() || !notAfter.After(notBefore) {
+		return max
+	}
+	if third := notAfter.Sub(notBefore) / 3; third < max {
+		return third
+	}
+	return max
+}
+
+// lifetime prints a duration in days, or in hours under two days.
+func lifetime(d time.Duration) string {
+	if d < 48*time.Hour {
+		return fmt.Sprintf("%d hours", int(d.Hours()))
+	}
+	return fmt.Sprintf("%d days", int(d.Hours()/24))
 }
 
 func init() {
@@ -53,11 +124,11 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N",
 		Summary:   "Checks whether local TLS services still accept TLS 1.0 or TLS 1.1.",
 		Rationale: "TLS 1.0 and 1.1 were formally deprecated by RFC 8996 in 2021. They rely on outdated constructions (e.g. SHA-1 in the handshake) and fail PCI DSS and most compliance baselines.",
-		Detection: "For each local TLS port and site name, attempts a handshake with 127.0.0.1 limited to TLS 1.0 only, then TLS 1.1 only. A completed handshake fails the check.",
+		Detection: "For each local TLS port and site name, attempts a handshake with 127.0.0.1 limited to TLS 1.0 only, then TLS 1.1 only. A completed handshake fails the check. Each of those two probes offers every older cipher suite the Go TLS library still implements, including RSA key exchange, 3DES, RC4 and CBC with SHA-1, which the library leaves out by default, so a server that speaks an old protocol only with those suites is not read as refusing it. Export-grade, NULL and anonymous suites are not implemented by the library and cannot be offered: a server that accepts TLS 1.0 or 1.1 only with such a suite is reported as refusing them, and needs a dedicated TLS scanner to find.",
 		Fix:       "Apache: SSLProtocol -all +TLSv1.2 +TLSv1.3 . nginx: ssl_protocols TLSv1.2 TLSv1.3; . Postfix/Dovecot: set the minimum protocol to TLSv1.2. Reload the service afterwards.",
 		Verify:    "openssl s_client -connect 127.0.0.1:443 -tls1_1 </dev/null  should fail to connect.",
 		Refs:      refTLS,
-		Standards: check.Standards{CWE: []string{"CWE-326", "CWE-327"}, OWASP: []string{"A02:2021"}, WSTG: []string{"WSTG-CRYP-01"}, ASVS: []string{"9.1.3"}, NIST: []string{"SC-8", "SC-13"}, CISTopic: "TLS protocol versions"},
+		Standards: check.Standards{CWE: []string{"CWE-326", "CWE-327"}, OWASP: []string{"A04:2025"}, WSTG: []string{"WSTG-CRYP-01"}, ASVS: []string{"12.1.1"}, NIST: []string{"SC-8", "SC-13"}, CISTopic: "TLS protocol versions"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			targets := tlsTargets(s)
 			if len(targets) == 0 {
@@ -102,11 +173,11 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:L/A:L",
 		Summary:   "Checks the expiry date of the certificate each local TLS service presents.",
 		Rationale: "An expired certificate breaks the site for visitors and trains users to click through warnings, which is exactly what an attacker needs for interception.",
-		Detection: "Performs a normal handshake with 127.0.0.1 using each site name as SNI and reads the leaf certificate's NotAfter date. Expired fails; fewer than 21 days left also fails.",
+		Detection: "Performs a normal handshake with 127.0.0.1 using each site name as SNI and reads the leaf certificate's NotBefore and NotAfter dates. Expired fails. A certificate also fails when its remaining lifetime is under one third of its total lifetime or under 21 days, whichever is smaller: 21 days for a certificate of 63 days or longer, about 15 days for a 47 day certificate and 2 days for a 6 day certificate. A certificate whose start date cannot be read is judged with the 21 day rule.",
 		Fix:       "Renew the certificate (certbot renew, or your provider's process) and make sure renewal is automated (systemctl list-timers | grep certbot).",
 		Verify:    "echo | openssl s_client -connect 127.0.0.1:443 -servername <site> 2>/dev/null | openssl x509 -noout -enddate",
 		Refs:      append([]check.Ref{{Title: "Let's Encrypt, certificate lifetimes and renewal", URL: "https://letsencrypt.org/docs/faq/"}}, refTLS[1]),
-		Standards: check.Standards{CWE: []string{"CWE-298"}, OWASP: []string{"A02:2021"}, WSTG: []string{"WSTG-CRYP-01"}, ASVS: []string{"9.2.1"}, NIST: []string{"SC-12", "SC-17"}, CISTopic: "Certificate validity"},
+		Standards: check.Standards{CWE: []string{"CWE-298"}, OWASP: []string{"A04:2025"}, WSTG: []string{"WSTG-CRYP-01"}, NIST: []string{"SC-12", "SC-17"}, CISTopic: "Certificate validity"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			targets := tlsTargets(s)
 			if len(targets) == 0 {
@@ -119,15 +190,20 @@ func init() {
 				if err != nil || info.NotAfter.IsZero() {
 					continue
 				}
-				days := int(time.Until(info.NotAfter).Hours() / 24)
-				ev := "notAfter " + info.NotAfter.UTC().Format("2006-01-02")
+				left := time.Until(info.NotAfter)
+				window := certExpiryWindow(info.NotBefore, info.NotAfter)
+				ev := []string{"notAfter " + info.NotAfter.UTC().Format("2006-01-02 15:04 UTC")}
+				if !info.NotBefore.IsZero() {
+					ev = append(ev, "notBefore "+info.NotBefore.UTC().Format("2006-01-02 15:04 UTC"), "total lifetime "+lifetime(info.NotAfter.Sub(info.NotBefore)))
+				}
+				ev = append(ev, "warning window "+lifetime(window)+" (one third of the lifetime, at most 21 days)")
 				switch {
-				case days < 0:
-					out = append(out, check.FailR(target, "Certificate has expired", ev))
-				case days < 21:
-					out = append(out, check.FailR(target, fmt.Sprintf("Certificate expires in %d days", days), ev))
+				case left < 0:
+					out = append(out, check.FailR(target, "Certificate has expired", ev...))
+				case left < window:
+					out = append(out, check.FailR(target, "Certificate expires in "+lifetime(left), ev...))
 				default:
-					out = append(out, check.PassR(target, fmt.Sprintf("Certificate valid for %d more days", days), ev))
+					out = append(out, check.PassR(target, "Certificate valid for "+lifetime(left)+" more", ev...))
 				}
 			}
 			if len(out) == 0 {
@@ -148,13 +224,17 @@ func init() {
 		Detection: "Reads the leaf certificate from a loopback handshake per site name. Issuer equal to subject means self-signed; the site name must appear in the certificate's DNS names (wildcards honoured).",
 		Fix:       "Issue a certificate from a public CA covering every site name, for example with certbot --apache or certbot --nginx -d example.com -d www.example.com.",
 		Verify:    "openssl s_client -connect 127.0.0.1:443 -servername <site> </dev/null | openssl x509 -noout -subject -issuer -ext subjectAltName",
-		Refs:      append([]check.Ref{{Title: "RFC 6125, Representation and Verification of Domain-Based Application Service Identity", URL: "https://www.rfc-editor.org/rfc/rfc6125.html"}}, refTLS[1]),
-		Standards: check.Standards{CWE: []string{"CWE-295", "CWE-297"}, OWASP: []string{"A02:2021", "A07:2021"}, WSTG: []string{"WSTG-CRYP-01"}, ASVS: []string{"9.2.1"}, NIST: []string{"SC-17"}, CISTopic: "Certificate trust"},
+		Refs:      append([]check.Ref{{Title: "RFC 9525, Service Identity in TLS", URL: "https://www.rfc-editor.org/rfc/rfc9525.html"}}, refTLS[1]),
+		Standards: check.Standards{CWE: []string{"CWE-295", "CWE-297"}, OWASP: []string{"A04:2025", "A07:2025"}, WSTG: []string{"WSTG-CRYP-01"}, ASVS: []string{"12.2.2"}, NIST: []string{"SC-17"}, CISTopic: "Certificate trust"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			var out []check.Result
 			for _, t := range tlsTargets(s) {
-				if t[0] != "443" || t[1] == "localhost" {
+				if !isWebTLSTarget(s, t) {
 					continue
+				}
+				name := t[1]
+				if t[0] != "443" {
+					name += " on port " + t[0]
 				}
 				info, err := s.TLS(ctx, t[0], t[1], tls.VersionTLS12, tls.VersionTLS13)
 				if err != nil || info.NotAfter.IsZero() {
@@ -162,13 +242,13 @@ func init() {
 				}
 				switch {
 				case info.SelfSigned:
-					out = append(out, check.FailR(t[1], "Certificate is self-signed", "subject "+info.Subject))
+					out = append(out, check.FailR(name, "Certificate is self-signed", "subject "+info.Subject))
 				case !covers(info.DNSNames, t[1]):
-					out = append(out, check.FailR(t[1], "Certificate does not cover this site name", fmt.Sprintf("names %v", info.DNSNames)))
+					out = append(out, check.FailR(name, "Certificate does not cover this site name", fmt.Sprintf("names %v", info.DNSNames)))
 				case !info.Trusted:
-					out = append(out, check.FailR(t[1], "Certificate chain is not trusted", info.TrustError))
+					out = append(out, check.FailR(name, "Certificate chain is not trusted", info.TrustError))
 				default:
-					out = append(out, check.PassR(t[1], "Certificate is CA-issued and covers the site name"))
+					out = append(out, check.PassR(name, "Certificate is CA-issued and covers the site name"))
 				}
 			}
 			if len(out) == 0 {

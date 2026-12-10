@@ -103,7 +103,7 @@ func containersAppsHardened(f *sys.Fake) {
 	f.Infos["/var/run/docker.sock"] = sys.FileInfo{Path: "/var/run/docker.sock", Mode: fs.ModeSocket | 0o660, UID: 0, GID: 999}
 	f.Files["/etc/containerd/config.toml"] = "version = 2\n[grpc]\n  address = \"/run/containerd/containerd.sock\"\n"
 	f.Files["/etc/containers/containers.conf"] = "[containers]\nlabel = true\nseccomp_profile = \"/usr/share/containers/seccomp.json\"\n"
-	file(f, "/etc/environment", "DOCKER_CONTENT_TRUST=1\n", 0o644)
+	file(f, "/etc/environment", "LANG=C.UTF-8\n", 0o644)
 	f.Files["/home/deploy/.config/docker/daemon.json"] = `{}`
 
 	f.Files["/etc/group"] = "root:x:0:\nadm:x:4:\ndocker:x:999:\ndeploy:x:1000:\n"

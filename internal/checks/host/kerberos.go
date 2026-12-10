@@ -78,7 +78,7 @@ func init() {
 		Fix:       "Remove allow_weak_crypto and list only AES types, for example aes256-cts-hmac-sha1-96, after confirming your Kerberos servers support them.",
 		Verify:    "grep -E 'allow_weak_crypto|enctypes' /etc/krb5.conf should show no DES, 3DES or RC4 type.",
 		Refs:      []check.Ref{krbRef},
-		Standards: check.Standards{CWE: []string{"CWE-327"}, OWASP: []string{"A02:2021"}, NIST: []string{"SC-13", "IA-5"}},
+		Standards: check.Standards{CWE: []string{"CWE-327"}, OWASP: []string{"A04:2025"}, NIST: []string{"SC-13", "IA-5"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			files, complete, ok := krbConfig(ctx, s)
 			if !ok {
@@ -119,7 +119,7 @@ func init() {
 		Refs:      []check.Ref{krbRef},
 		Standards: check.Standards{CWE: []string{"CWE-732"}, NIST: []string{"AC-6", "IA-5"}},
 		Run: func(_ context.Context, s sys.System) []check.Result {
-			fi, e := s.Stat("/etc/krb5.keytab")
+			fi, e := statResolved(s, "/etc/krb5.keytab")
 			if e != nil {
 				return []check.Result{check.SkipR("/etc/krb5.keytab", "No system keytab found")}
 			}

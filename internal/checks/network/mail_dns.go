@@ -73,7 +73,7 @@ func init() {
 		verify:    "postconf smtpd_tls_security_level smtpd_tls_chain_files  and an authorised  openssl s_client -starttls smtp -connect 127.0.0.1:25  showing a certificate.",
 		patterns:  postfixFiles, markers: postfixMarkers,
 		refs: []check.Ref{refPostfixTLS, refPostfixConf, {Title: "NIST SP 800-177 Rev. 1, Trustworthy Email", URL: "https://csrc.nist.gov/pubs/sp/800/177/r1/final"}},
-		std:  check.Standards{CWE: []string{"CWE-319"}, OWASP: []string{"A02:2021"}, ASVS: []string{"9.2.2"}, NIST: []string{"SC-8", "SC-13"}, CISTopic: "Mail transport encryption"},
+		std:  check.Standards{CWE: []string{"CWE-319"}, OWASP: []string{"A04:2025"}, ASVS: []string{"12.3.1"}, NIST: []string{"SC-8", "SC-13"}, CISTopic: "Mail transport encryption"},
 		evaluate: func(fs []collect.ConfigFile) (bool, []string) {
 			level := postfixTLSLevel(fs)
 			ev := evidence(fs, "smtpd_tls_security_level", "smtpd_tls_cert_file", "smtpd_tls_chain_files")
@@ -98,7 +98,7 @@ func init() {
 		verify:    "postconf smtpd_tls_protocols smtpd_tls_mandatory_protocols",
 		patterns:  postfixFiles, markers: postfixMarkers,
 		refs: []check.Ref{refPostfixTLS, refRFC8996, refNISTTLSMail},
-		std:  check.Standards{CWE: []string{"CWE-326", "CWE-327"}, OWASP: []string{"A02:2021"}, ASVS: []string{"9.1.3"}, NIST: []string{"SC-8", "SC-13"}, CISTopic: "TLS protocol versions"},
+		std:  check.Standards{CWE: []string{"CWE-326", "CWE-327"}, OWASP: []string{"A04:2025"}, ASVS: []string{"12.1.1"}, NIST: []string{"SC-8", "SC-13"}, CISTopic: "TLS protocol versions"},
 		evaluateSys: func(ctx context.Context, s sys.System, fs []collect.ConfigFile) (bool, []string, string) {
 			if postfixTLSLevel(fs) == "none" {
 				return false, []string{"smtpd_tls_security_level is none; see NET-MAIL-001"}, ""
@@ -143,7 +143,7 @@ func init() {
 		verify:    "postconf disable_vrfy_command  should print yes; an authorised  VRFY postmaster  over a local SMTP session should return 502.",
 		patterns:  postfixFiles, markers: postfixMarkers,
 		refs: []check.Ref{{Title: "Postfix, disable_vrfy_command", URL: "https://www.postfix.org/postconf.5.html#disable_vrfy_command"}, {Title: "RFC 5321, Simple Mail Transfer Protocol, section 7.3", URL: "https://www.rfc-editor.org/rfc/rfc5321.html#section-7.3"}},
-		std:  check.Standards{CWE: []string{"CWE-204"}, OWASP: []string{"A05:2021"}, NIST: []string{"CM-7", "SI-11"}, CISTopic: "Mail server user enumeration"},
+		std:  check.Standards{CWE: []string{"CWE-204"}, OWASP: []string{"A02:2025"}, NIST: []string{"CM-7", "SI-11"}, CISTopic: "Mail server user enumeration"},
 		evaluateSys: func(_ context.Context, _ sys.System, fs []collect.ConfigFile) (bool, []string, string) {
 			ev := evidence(fs, "disable_vrfy_command")
 			if hasValue(fs, func(v string) bool { return v == "yes" }, "disable_vrfy_command") {
@@ -170,7 +170,7 @@ func init() {
 		verify:    "doveconf ssl ssl_min_protocol  should print required and TLSv1.2.",
 		patterns:  dovecotFiles, markers: dovecotMarkers,
 		refs: []check.Ref{refDovecotSSL, refRFC8996},
-		std:  check.Standards{CWE: []string{"CWE-319"}, OWASP: []string{"A02:2021"}, ASVS: []string{"9.2.2"}, NIST: []string{"SC-8", "SC-13"}, CISTopic: "Mail access encryption"},
+		std:  check.Standards{CWE: []string{"CWE-319"}, OWASP: []string{"A04:2025"}, ASVS: []string{"12.3.1"}, NIST: []string{"SC-8", "SC-13"}, CISTopic: "Mail access encryption"},
 		evaluate: func(fs []collect.ConfigFile) (bool, []string) {
 			v := values(fs, "ssl")
 			ev := evidence(fs, "ssl", "ssl_min_protocol")
@@ -193,13 +193,12 @@ func init() {
 		verify:    "dig @127.0.0.1 version.bind txt chaos +short  should print the chosen string.",
 		patterns:  bindFiles, markers: bindMarkers,
 		refs: []check.Ref{{Title: "BIND 9 Administrator Reference Manual, version statement", URL: "https://bind9.readthedocs.io/en/latest/reference.html#namedconf-statement-version"}, refBINDOptions},
-		std:  check.Standards{CWE: []string{"CWE-497"}, OWASP: []string{"A05:2021"}, NIST: []string{"CM-6", "SI-11"}, CISTopic: "DNS server version disclosure"},
-		evaluate: func(fs []collect.ConfigFile) (bool, []string) {
-			raw := strings.ToLower(joinRaw(fs))
-			if len(values(fs, "version")) > 0 || strings.Contains(raw, "version \"") || strings.Contains(raw, "version none") {
-				return false, []string{"a version statement is present"}
+		std:  check.Standards{CWE: []string{"CWE-497"}, OWASP: []string{"A02:2025"}, NIST: []string{"CM-6", "SI-11"}, CISTopic: "DNS server version disclosure"},
+		evaluateSys: func(ctx context.Context, s sys.System, fs []collect.ConfigFile) (bool, []string, string) {
+			if _, ok := bindValue(bindOptions(bindRaw(ctx, s, fs)), "version"); ok {
+				return false, []string{"a version statement is present"}, ""
 			}
-			return true, []string{"no version statement in options"}
+			return true, []string{"no version statement in options"}, ""
 		},
 		passMsg: "The BIND version string is replaced",
 	})
@@ -209,23 +208,18 @@ func init() {
 		cvss:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:N",
 		summary:   "named.conf sets dnssec-validation no, so the resolver accepts forged answers for signed zones.",
 		rationale: "DNSSEC validation lets a recursive resolver reject spoofed records for zones that are signed, which blocks cache poisoning of those names. BIND 9.16 and newer default to  auto  with the built-in root trust anchor, so an explicit  no  is a deliberate weakening.",
-		detection: "Reads named.conf and named.conf.options for dnssec-validation. Fails on  no . Absent passes with a note (the default is auto on supported releases); auto or yes passes.",
+		detection: "Reads named.conf and named.conf.options without comments for dnssec-validation. Fails on  no . Absent passes with a note (the default is auto on supported releases); auto or yes passes.",
 		fix:       "Set  dnssec-validation auto;  in options (remove any  no ), run named-checkconf and rndc reconfig. Authoritative-only servers with recursion off may leave it unset.",
 		verify:    "dig @127.0.0.1 dnssec-failed.org a  should return SERVFAIL, and a signed name should show the ad flag.",
 		patterns:  bindFiles, markers: bindMarkers,
 		refs: []check.Ref{{Title: "BIND 9 Administrator Reference Manual, dnssec-validation", URL: "https://bind9.readthedocs.io/en/latest/reference.html#namedconf-statement-dnssec-validation"}, {Title: "NIST SP 800-81 Rev. 2, Secure Domain Name System Deployment Guide", URL: "https://csrc.nist.gov/pubs/sp/800/81/r2/final"}},
-		std:  check.Standards{CWE: []string{"CWE-347", "CWE-350"}, OWASP: []string{"A08:2021"}, NIST: []string{"SC-20", "SC-21"}, CISTopic: "DNS resolver validation"},
-		evaluate: func(fs []collect.ConfigFile) (bool, []string) {
-			raw := strings.ToLower(joinRaw(fs))
-			i := strings.Index(raw, "dnssec-validation")
-			if i < 0 {
-				return false, []string{"dnssec-validation is not set; BIND 9.16 and newer default to auto"}
+		std:  check.Standards{CWE: []string{"CWE-347", "CWE-350"}, OWASP: []string{"A08:2025"}, NIST: []string{"SC-20", "SC-21"}, CISTopic: "DNS resolver validation"},
+		evaluateSys: func(ctx context.Context, s sys.System, fs []collect.ConfigFile) (bool, []string, string) {
+			v, ok := bindValue(bindRaw(ctx, s, fs), "dnssec-validation")
+			if !ok {
+				return false, []string{"dnssec-validation is not set; BIND 9.16 and newer default to auto"}, ""
 			}
-			rest := strings.TrimSpace(raw[i+len("dnssec-validation"):])
-			if j := strings.IndexAny(rest, ";}"); j >= 0 {
-				rest = strings.TrimSpace(rest[:j])
-			}
-			return rest == "no", []string{"dnssec-validation " + rest}
+			return v == "no", []string{"dnssec-validation " + v}, ""
 		},
 		passMsg: "DNSSEC validation is enabled",
 	})
@@ -233,16 +227,16 @@ func init() {
 
 var refNISTTLSMail = check.Ref{Title: "NIST SP 800-52 Rev. 2, Guidelines for TLS Implementations", URL: "https://csrc.nist.gov/pubs/sp/800/52/r2/final"}
 
-// joinRaw rebuilds a flat text view of parsed files for formats that do not
-// fit the key/value model (BIND's brace syntax). Comments were removed by the
-// parser; statements keep their original words.
-func joinRaw(fs []collect.ConfigFile) string {
+// bindRaw reads the files again as text and removes named.conf comments
+// (//, # and /* */), because BIND's brace syntax does not fit the key/value
+// parser. Files are joined in the order they were found, so the result is
+// the same on every run.
+func bindRaw(ctx context.Context, s sys.System, fs []collect.ConfigFile) string {
 	var b strings.Builder
 	for _, f := range fs {
-		for k, vs := range f.Values {
-			for _, v := range vs {
-				b.WriteString(k + " " + v + "\n")
-			}
+		if r, err := s.ReadFile(ctx, f.Path); err == nil {
+			b.WriteString(bindStrip(string(r.Data)))
+			b.WriteByte('\n')
 		}
 	}
 	return b.String()

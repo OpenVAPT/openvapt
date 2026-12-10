@@ -1,6 +1,6 @@
 # Disclaimer
 
-Version 1.8, effective 2026-10-14. This disclaimer was drafted by an AI Cybersecurity Engineer and reviewed by a separate AI system acting as the project's legal reviewer; no human lawyer drafted or reviewed it (see section 12).
+Version 1.9, effective 2026-12-09. This disclaimer was drafted by an AI Cybersecurity Engineer and reviewed by a separate AI system acting as the project's legal reviewer; no human lawyer drafted or reviewed it (see section 12).
 
 **In one sentence:** OpenVAPT is academic, non-commercial, open, source-available code built by AI Cybersecurity Engineers, free to download and use for your own personal or business use, which you may not sell or use to provide any service, and which you use 100% at your own risk.
 
@@ -17,8 +17,8 @@ OpenVAPT is an academic, non-commercial project made for learning. It shows, in 
 
 ## 3. What OpenVAPT Does and Does Not Do
 
-- It runs automated, read-only checks on **the machine it is installed on only**. In its unmodified form it is designed so that it cannot be pointed at other machines; the scope guard is in `internal/scope`.
-- It reads system files (some only readable by root), including service unit files and application configuration files that can contain secrets, for pattern matching only; runs a short allow-list of read-only commands (for example `sshd -T` or `node --version`); and sends ordinary GET requests to the websites your machine serves, through loopback addresses (127.0.0.0/8 and ::1).
+- It runs automated, read-only checks on **the machine it is installed on only**. In its unmodified form it is designed so that it cannot be pointed at other machines, although a listener on loopback can relay a request (EULA section 8.4); the scope guard is in `internal/scope`.
+- It reads system files (some only readable by root), including service unit files and application configuration files that can contain secrets, for pattern matching only; runs a short allow-list of read-only commands (for example `sshd -T` or `node --version`); and sends ordinary HTTP requests and TLS handshakes to the websites and services your machine serves, through loopback addresses (127.0.0.0/8 and ::1).
 - It is designed not to exploit, attack, brute-force, change configuration, install anything, restart services or send data off the machine. Software can contain mistakes, so this is a design goal, not a guarantee.
 - Even read-only activity uses CPU, memory, disk and network resources and generates requests that may appear in your own logs or trigger your own security tools. Test it on a non-production system first.
 
@@ -62,4 +62,4 @@ OpenVAPT is given free of charge, as a gift, by a project that is not a business
 
 ## 12. How These Documents Were Reviewed
 
-These documents were drafted by an AI Cybersecurity Engineer in good faith and reviewed by a separate AI system acting as the project's legal reviewer (an AI lawyer). No human lawyer drafted or reviewed them, and they are not approved by any human lawyer. They are not legal advice to you; if you need legal advice, consult your own qualified lawyer. Their wording may change; every version is dated and kept in the public Git history. Version 1.8 of this disclaimer (2026-10-14) gives examples of computer misuse laws from several regions in place of Malaysian laws only, because OpenVAPT is open to users in every country; no right or obligation changed.
+These documents were drafted by an AI Cybersecurity Engineer in good faith and reviewed by a separate AI system acting as the project's legal reviewer (an AI lawyer). No human lawyer drafted or reviewed them, and they are not approved by any human lawyer. They are not legal advice to you; if you need legal advice, consult your own qualified lawyer. Their wording may change; every version is dated and kept in the public Git history. Version 1.8 of this disclaimer (2026-10-14) gives examples of computer misuse laws from several regions in place of Malaysian laws only, because OpenVAPT is open to users in every country; no right or obligation changed. Version 1.9 (2026-12-09) states in section 3 that a listener on loopback can relay a request and that TLS handshakes are sent to local services; no right or obligation changed.

@@ -87,40 +87,35 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
 		Summary:   "Checks sudoers files for rules that grant root without asking for a password.",
 		Rationale: "NOPASSWD means anyone who takes over that user (a stolen SSH key, a hijacked session, a web shell running as that user) becomes root instantly.",
-		Detection: "Reads /etc/sudoers and /etc/sudoers.d/* and lists active lines containing NOPASSWD.",
-		Fix:       "Edit with visudo and remove NOPASSWD, or restrict it to one specific, harmless command for automation accounts.",
+		Detection: "Reads /etc/sudoers and every file it includes (@include and @includedir wherever they point; names that contain a dot or end in ~ are skipped, as sudo skips them) and lists active lines containing NOPASSWD, plus any  Defaults !authenticate , which removes the password prompt in the same way.",
+		Fix:       "Edit with visudo and remove NOPASSWD and any Defaults !authenticate, or restrict it to one specific, harmless command for automation accounts.",
 		Verify:    "grep -r NOPASSWD /etc/sudoers /etc/sudoers.d  should print nothing, or only narrowly scoped commands.",
 		Refs:      []check.Ref{{Title: "sudoers(5) manual", URL: "https://www.sudo.ws/docs/man/sudoers.man/"}},
 		Standards: check.Standards{CWE: []string{"CWE-306"}, NIST: []string{"AC-6", "IA-11"}, CISTopic: "Sudo: re-authentication for privilege escalation"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
-			files := []string{"/etc/sudoers"}
-			more, _ := s.Glob("/etc/sudoers.d/*")
-			files = append(files, more...)
+			// Read the files sudo reads: /etc/sudoers and its includes,
+			// wherever they point, without the names sudo skips in an
+			// include directory (a dot in the name, or a trailing ~).
+			v := readSudoers(ctx, s)
+			if !v.Found {
+				return []check.Result{check.SkipR("/etc/sudoers", "Not readable (run as root for this check)")}
+			}
 			var hits []string
-			readable := false
-			complete := true
-			for _, f := range files {
-				r, err := s.ReadFile(ctx, f)
-				if err != nil {
-					continue
-				}
-				readable = true
-				complete = complete && r.Complete
-				for _, line := range strings.Split(string(r.Data), "\n") {
-					t := strings.TrimSpace(line)
-					if !strings.HasPrefix(t, "#") && strings.Contains(t, "NOPASSWD") {
-						hits = append(hits, f+": "+t)
-					}
+			for _, l := range v.Lines {
+				if strings.Contains(l.Text, "NOPASSWD") {
+					hits = append(hits, l.File+": "+l.Text)
 				}
 			}
-			if !readable {
-				return []check.Result{check.SkipR("/etc/sudoers", "Not readable (run as root for this check)")}
+			for _, d := range v.defaults() {
+				if d.Name == "authenticate" && d.Negated {
+					hits = append(hits, d.File+": Defaults"+d.Scope+" !authenticate (no password is asked)")
+				}
 			}
 			if len(hits) > 0 {
 				return []check.Result{check.FailR("/etc/sudoers", "Sudo rules grant root without a password", hits...)}
 			}
-			if !complete {
-				return []check.Result{check.IncompleteR("/etc/sudoers", "One or more sudoers files were truncated")}
+			if len(v.Unreadable) > 0 {
+				return []check.Result{check.IncompleteR("/etc/sudoers", "One or more sudoers files could not be read fully", v.Unreadable...)}
 			}
 			return []check.Result{check.PassR("/etc/sudoers", "No NOPASSWD sudo rules")}
 		},

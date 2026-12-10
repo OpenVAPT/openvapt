@@ -46,7 +46,7 @@ func init() {
 		fix:       "Set  ServerTokens Prod  and  ServerSignature Off  in apache2.conf or conf-enabled/security.conf (Debian) or httpd.conf (RHEL), then apachectl configtest and reload.",
 		verify:    "curl -sI https://<site>/ | grep -i '^server:'  should print Server: Apache with nothing after it.",
 		refs:      []check.Ref{{Title: "Apache HTTP Server, ServerTokens directive", URL: "https://httpd.apache.org/docs/2.4/mod/core.html#servertokens"}, refWSTGFinger},
-		std:       check.Standards{CWE: []string{"CWE-497"}, OWASP: []string{"A05:2021"}, ASVS: []string{"14.3.3"}, WSTG: []string{"WSTG-INFO-02"}, NIST: []string{"CM-6", "SI-11"}, CISTopic: "Web server banner and version disclosure"},
+		std:       check.Standards{CWE: []string{"CWE-497"}, OWASP: []string{"A02:2025"}, ASVS: []string{"13.4.6"}, WSTG: []string{"WSTG-INFO-02"}, NIST: []string{"CM-6", "SI-11"}, CISTopic: "Web server banner and version disclosure"},
 		kind:      apacheKind,
 		evaluate: func(c serverConf) (bool, []string) {
 			prod := c.has("servertokens", func(v string) bool { return v == "prod" || v == "productonly" })
@@ -68,7 +68,7 @@ func init() {
 		fix:       "Add  TraceEnable Off  to the server configuration and reload.",
 		verify:    "curl -s -o /dev/null -w '%{http_code}' -X TRACE https://<site>/  should print 405.",
 		refs:      []check.Ref{{Title: "Apache HTTP Server, TraceEnable directive", URL: "https://httpd.apache.org/docs/2.4/mod/core.html#traceenable"}, {Title: "OWASP WSTG-CONF-06, Test HTTP Methods", URL: "https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/06-Test_HTTP_Methods/"}},
-		std:       check.Standards{CWE: []string{"CWE-1188", "CWE-749"}, OWASP: []string{"A05:2021"}, ASVS: []string{"14.5.1"}, WSTG: []string{"WSTG-CONF-06"}, NIST: []string{"CM-7"}, CISTopic: "HTTP methods allowed by the web server"},
+		std:       check.Standards{CWE: []string{"CWE-1188", "CWE-749"}, OWASP: []string{"A02:2025"}, ASVS: []string{"13.4.4"}, WSTG: []string{"WSTG-CONF-06"}, NIST: []string{"CM-7"}, CISTopic: "HTTP methods allowed by the web server"},
 		kind:      apacheKind,
 		evaluate: func(c serverConf) (bool, []string) {
 			off := c.has("traceenable", func(v string) bool { return v == "off" })
@@ -89,7 +89,7 @@ func init() {
 		fix:       "Change the block to  Options -Indexes +FollowSymLinks  (or remove Indexes). Where a listing is wanted, protect that Directory with Require.",
 		verify:    "apachectl -t -D DUMP_CONFIG 2>/dev/null | grep -n Options  should show no Indexes except with a leading minus.",
 		refs:      []check.Ref{{Title: "Apache HTTP Server, Options directive", URL: "https://httpd.apache.org/docs/2.4/mod/core.html#options"}},
-		std:       check.Standards{CWE: []string{"CWE-548"}, OWASP: []string{"A01:2021", "A05:2021"}, ASVS: []string{"4.3.2"}, WSTG: []string{"WSTG-CONF-04"}, NIST: []string{"CM-7", "AC-3"}, CISTopic: "Web server directory listing"},
+		std:       check.Standards{CWE: []string{"CWE-548"}, OWASP: []string{"A01:2025", "A02:2025"}, ASVS: []string{"13.4.3"}, WSTG: []string{"WSTG-CONF-04"}, NIST: []string{"CM-7", "AC-3"}, CISTopic: "Web server directory listing"},
 		kind:      apacheKind,
 		evaluate: func(c serverConf) (bool, []string) {
 			var ev []string
@@ -112,7 +112,7 @@ func init() {
 		fix:       "Set  AllowOverride None  and move needed rules into the vhost, or allow only what the application needs, for example  AllowOverride FileInfo Indexes Limit  for WordPress permalinks.",
 		verify:    "grep -rn AllowOverride /etc/apache2 /etc/httpd 2>/dev/null  should show no All.",
 		refs:      []check.Ref{{Title: "Apache HTTP Server, AllowOverride directive", URL: "https://httpd.apache.org/docs/2.4/mod/core.html#allowoverride"}, refApacheSecTips},
-		std:       check.Standards{CWE: []string{"CWE-15", "CWE-1188"}, OWASP: []string{"A05:2021"}, ASVS: []string{"14.1.1"}, WSTG: []string{"WSTG-CONF-05"}, NIST: []string{"CM-6", "CM-7"}, CISTopic: "Web server per-directory override scope"},
+		std:       check.Standards{CWE: []string{"CWE-15", "CWE-1188"}, OWASP: []string{"A02:2025"}, WSTG: []string{"WSTG-CONF-05"}, NIST: []string{"CM-6", "CM-7"}, CISTopic: "Web server per-directory override scope"},
 		kind:      apacheKind,
 		evaluate: func(c serverConf) (bool, []string) {
 			var ev []string
@@ -135,7 +135,7 @@ func init() {
 		fix:       "Set  SSLProtocol -all +TLSv1.2 +TLSv1.3  (Mozilla intermediate) in mods-enabled/ssl.conf or ssl.conf, then apachectl configtest and reload.",
 		verify:    "openssl s_client -connect 127.0.0.1:443 -servername <site> -tls1_1  should fail to connect.",
 		refs:      []check.Ref{{Title: "Apache HTTP Server, SSLProtocol directive", URL: "https://httpd.apache.org/docs/2.4/mod/mod_ssl.html#sslprotocol"}, refMozillaTLS, refNISTTLS, refOpenSSLConfig},
-		std:       check.Standards{CWE: []string{"CWE-326", "CWE-327"}, OWASP: []string{"A02:2021"}, ASVS: []string{"9.1.3"}, WSTG: []string{"WSTG-CRYP-01"}, NIST: []string{"SC-8", "SC-13"}, CISTopic: "TLS protocol versions"},
+		std:       check.Standards{CWE: []string{"CWE-326", "CWE-327"}, OWASP: []string{"A04:2025"}, ASVS: []string{"12.1.1"}, WSTG: []string{"WSTG-CRYP-01"}, NIST: []string{"SC-8", "SC-13"}, CISTopic: "TLS protocol versions"},
 		kind:      apacheKind,
 		wantFloor: true,
 		evaluate: func(c serverConf) (bool, []string) {
@@ -167,13 +167,13 @@ func init() {
 	registerServerRule(serverRule{
 		id: "WEB-APA-006", title: "Apache Cipher Suite Includes Weak Suites", sev: check.High, cat: check.CatCrypto,
 		cvss:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N",
-		summary:   "SSLCipherSuite includes NULL, export, DES or 3DES, RC4, MD5, anonymous or other legacy suites, or SSLHonorCipherOrder forces a legacy order.",
+		summary:   "SSLCipherSuite includes NULL, export, DES or 3DES, RC4, MD5, anonymous, RSA key exchange or other legacy suites, or lowers the OpenSSL security level.",
 		rationale: "Weak suites allow recorded traffic to be decrypted or sessions to be hijacked. The Mozilla guidelines give a short explicit list that modern clients all support.",
-		detection: "Reads every SSLCipherSuite directive and flags OpenSSL tokens naming NULL, EXPORT, DES, RC4, MD5, aNULL, ADH, AECDH, PSK, SRP, IDEA, SEED or CAMELLIA, and bare ALL or DEFAULT. Tokens excluded with ! or - are ignored. SSLHonorCipherOrder on is reported as evidence.",
+		detection: "Reads every SSLCipherSuite directive as an OpenSSL cipher string. Flags the groups LOW, EXP or EXPORT, NULL, eNULL, aNULL, ADH, AECDH, RC4, 3DES, DES, MD5, kRSA, SHA1, MEDIUM, PSK, SRP, IDEA, SEED and CAMELLIA, bare ALL, HIGH without !aNULL, @SECLEVEL=0 or 1, and explicit suite names that use RSA key exchange, a weak cipher or a CBC suite with a SHA-1 MAC. A class removed with ! is not flagged, and + tokens only reorder. DEFAULT is not flagged, because current OpenSSL already leaves the worst suites out of it. SSLHonorCipherOrder on is reported as evidence.",
 		fix:       "Use the Mozilla intermediate list for SSLCipherSuite and set  SSLHonorCipherOrder off , as the Mozilla SSL Configuration Generator produces for Apache.",
 		verify:    "Run the nmap ssl-enum-ciphers script against 127.0.0.1 port 443 under your own test plan; it should list only grade A suites.",
-		refs:      []check.Ref{refMozillaGen, {Title: "Apache HTTP Server, SSLCipherSuite directive", URL: "https://httpd.apache.org/docs/2.4/mod/mod_ssl.html#sslciphersuite"}, {Title: "RFC 7525, Recommendations for Secure Use of TLS and DTLS", URL: "https://www.rfc-editor.org/rfc/rfc7525.html"}},
-		std:       check.Standards{CWE: []string{"CWE-327"}, OWASP: []string{"A02:2021"}, ASVS: []string{"9.1.2"}, WSTG: []string{"WSTG-CRYP-01"}, NIST: []string{"SC-8", "SC-13"}, CISTopic: "TLS cipher suites"},
+		refs:      []check.Ref{refMozillaGen, {Title: "Apache HTTP Server, SSLCipherSuite directive", URL: "https://httpd.apache.org/docs/2.4/mod/mod_ssl.html#sslciphersuite"}, refRFC9325},
+		std:       check.Standards{CWE: []string{"CWE-327"}, OWASP: []string{"A04:2025"}, ASVS: []string{"12.1.2"}, WSTG: []string{"WSTG-CRYP-01"}, NIST: []string{"SC-8", "SC-13"}, CISTopic: "TLS cipher suites"},
 		kind:      apacheKind,
 		evaluate: func(c serverConf) (bool, []string) {
 			var ev []string
@@ -193,17 +193,18 @@ func init() {
 	})
 
 	registerServerRule(serverRule{
-		id: "WEB-APA-007", title: "Apache OCSP Stapling Not Enabled", sev: check.Low, cat: check.CatCrypto,
-		cvss:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N",
-		summary:   "A TLS-enabled Apache does not set SSLUseStapling on.",
-		rationale: "Without stapling, every browser asks the certificate authority whether the certificate is revoked, which slows the handshake and reveals the visited site to the CA. Stapling lets the server attach a fresh signed status itself.",
-		detection: "When SSLEngine on or SSLCertificateFile is present, reads SSLUseStapling and SSLStaplingCache. Fails unless SSLUseStapling is on.",
-		fix:       "Add  SSLUseStapling On  inside the vhost and  SSLStaplingCache \"shmcb:logs/ssl_stapling(32768)\"  outside it, as the Mozilla generator produces.",
-		verify:    "openssl s_client -connect 127.0.0.1:443 -servername <site> -status  should print OCSP Response Status: successful.",
-		refs:      []check.Ref{{Title: "Apache HTTP Server, SSLUseStapling directive", URL: "https://httpd.apache.org/docs/2.4/mod/mod_ssl.html#sslusestapling"}, refMozillaGen},
-		std:       check.Standards{CWE: []string{"CWE-299"}, OWASP: []string{"A02:2021"}, ASVS: []string{"9.2.4"}, WSTG: []string{"WSTG-CRYP-01"}, NIST: []string{"SC-8", "SC-17"}, CISTopic: "Certificate status checking"},
+		id: "WEB-APA-007", title: "Apache OCSP Stapling Not Enabled", sev: check.Info, cat: check.CatCrypto,
+		cvss:      "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:N",
+		summary:   "A TLS-enabled Apache does not set SSLUseStapling on. This matters only when the certificate names an OCSP responder.",
+		rationale: "With stapling, the server attaches a signed revocation status to the handshake, so the browser does not have to ask the certificate authority and reveal which site it visits. " + ocspNote + " The result is informational: OCSP is being wound down, and a missing staple is not a weakness an attacker can use by itself.",
+		detection: "When SSLEngine on or SSLCertificateFile is present, reads SSLUseStapling and SSLStaplingCache and reports when SSLUseStapling is not on. Stapling is judged only when a certificate this machine serves names an OCSP responder: one ordinary handshake with 127.0.0.1 per https site (at most 20) reads the responder URLs from the leaf certificate, and nothing connects to the responder. When every certificate read names none, the result is Skip. When no certificate could be read, the configuration is judged alone and the evidence says so. The finding is informational and does not affect the risk summary.",
+		fix:       "Run  openssl x509 -noout -ocsp_uri -in <certificate> . If it prints a URL, add  SSLUseStapling On  inside the vhost and  SSLStaplingCache \"shmcb:logs/ssl_stapling(32768)\"  outside it, then reload. If it prints nothing, no change is needed.",
+		verify:    "openssl s_client -connect 127.0.0.1:443 -servername <site> -status  prints OCSP Response Status: successful when the certificate has a responder and stapling is on.",
+		refs:      []check.Ref{{Title: "Apache HTTP Server, SSLUseStapling directive", URL: "https://httpd.apache.org/docs/2.4/mod/mod_ssl.html#sslusestapling"}, refLEOCSP, refCABOCSP, refMozillaGen},
+		std:       check.Standards{CWE: []string{"CWE-299"}, OWASP: []string{"A04:2025"}, ASVS: []string{"12.1.4"}, WSTG: []string{"WSTG-CRYP-01"}, NIST: []string{"SC-8", "SC-17"}, CISTopic: "Certificate status checking"},
 		kind:      apacheKind,
-		evaluate: func(c serverConf) (bool, []string) {
+		skipSys:   ocspSkip(apacheTLSConfigured, "sslusestapling"),
+		evaluateSys: func(ctx context.Context, s sys.System, c serverConf) (bool, []string) {
 			if !apacheTLSConfigured(c) {
 				return false, []string{"TLS is not configured in Apache; nothing to staple"}
 			}
@@ -211,6 +212,9 @@ func init() {
 			ev := c.evidenceFor("sslusestapling", "sslstaplingcache")
 			if !c.anyValue("sslusestapling") {
 				ev = append(ev, "SSLUseStapling is not set; the default is off")
+			}
+			if bad {
+				ev = append(ev, ocspEvidence(ctx, s)...)
 			}
 			return bad, ev
 		},
@@ -225,7 +229,7 @@ func init() {
 		fix:       "Consider ModSecurity with the OWASP Core Rule Set in detection-only mode first, or mod_evasive for simple rate limiting, and tune before blocking.",
 		verify:    "apachectl -M 2>/dev/null | grep -E 'security2|evasive'",
 		refs:      []check.Ref{{Title: "OWASP ModSecurity Core Rule Set", URL: "https://coreruleset.org/docs/"}, refApacheSecTips},
-		std:       check.Standards{CWE: []string{"CWE-1188"}, OWASP: []string{"A05:2021"}, ASVS: []string{"11.1.4"}, NIST: []string{"SC-5", "SI-10"}, CISTopic: "Web application filtering"},
+		std:       check.Standards{CWE: []string{"CWE-1188"}, OWASP: []string{"A02:2025"}, NIST: []string{"SC-5", "SI-10"}, CISTopic: "Web application filtering"},
 		kind:      apacheKind,
 		evaluate: func(c serverConf) (bool, []string) {
 			var ev []string
@@ -258,7 +262,7 @@ func init() {
 		fix:       "Set  FileETag MTime Size  or  FileETag None  and reload.",
 		verify:    "curl -sI https://<site>/robots.txt | grep -i etag  should show a two-part value, not three.",
 		refs:      []check.Ref{{Title: "Apache HTTP Server, FileETag directive", URL: "https://httpd.apache.org/docs/2.4/mod/core.html#fileetag"}, {Title: "CVE-2003-1418, Apache inode disclosure in ETag", URL: "https://www.cve.org/CVERecord?id=CVE-2003-1418"}},
-		std:       check.Standards{CWE: []string{"CWE-497"}, OWASP: []string{"A05:2021"}, ASVS: []string{"14.3.3"}, WSTG: []string{"WSTG-INFO-02"}, NIST: []string{"SI-11", "CM-6"}, CISTopic: "Web server information disclosure in headers"},
+		std:       check.Standards{CWE: []string{"CWE-497"}, OWASP: []string{"A02:2025"}, WSTG: []string{"WSTG-INFO-02"}, NIST: []string{"SI-11", "CM-6"}, CISTopic: "Web server information disclosure in headers"},
 		kind:      apacheKind,
 		evaluate: func(c serverConf) (bool, []string) {
 			var ev []string
@@ -282,7 +286,7 @@ func init() {
 		fix:       "Add to the server configuration:  <DirectoryMatch \"/\\.(git|svn|hg)\"> Require all denied </DirectoryMatch>  and  <FilesMatch \"^\\.(env|git|svn)\"> Require all denied </FilesMatch> , then reload.",
 		verify:    "curl -s -o /dev/null -w '%{http_code}' https://<site>/.git/HEAD  should print 403 or 404.",
 		refs:      []check.Ref{{Title: "Apache HTTP Server, DirectoryMatch directive", URL: "https://httpd.apache.org/docs/2.4/mod/core.html#directorymatch"}, {Title: "OWASP WSTG-CONF-04, Review Old Backup and Unreferenced Files", URL: "https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/04-Review_Old_Backup_and_Unreferenced_Files_for_Sensitive_Information/"}},
-		std:       check.Standards{CWE: []string{"CWE-538", "CWE-527"}, OWASP: []string{"A05:2021"}, ASVS: []string{"12.5.1", "14.3.3"}, WSTG: []string{"WSTG-CONF-04"}, NIST: []string{"CM-7", "SC-28"}, CISTopic: "Web server access to hidden files"},
+		std:       check.Standards{CWE: []string{"CWE-538", "CWE-527"}, OWASP: []string{"A02:2025"}, ASVS: []string{"13.4.1", "13.4.7"}, WSTG: []string{"WSTG-CONF-04"}, NIST: []string{"CM-7", "SC-28"}, CISTopic: "Web server access to hidden files"},
 		kind:      apacheKind,
 		evaluateSys: func(ctx context.Context, s sys.System, c serverConf) (bool, []string) {
 			for _, l := range c.Lines {

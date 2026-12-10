@@ -12,7 +12,7 @@ import (
 type checkResult = check.Result
 
 func standardsFixture() check.Standards {
-	return check.Standards{CWE: []string{"CWE-319"}, OWASP: []string{"A02:2021"}, ASVS: []string{"9.1.1"}, WSTG: []string{"WSTG-CRYP-01"}, NIST: []string{"SC-8"}}
+	return check.Standards{CWE: []string{"CWE-319"}, OWASP: []string{"A04:2025"}, ASVS: []string{"12.2.1"}, WSTG: []string{"WSTG-CRYP-01"}, NIST: []string{"SC-8"}}
 }
 
 // S-02: Load refuses non-regular and oversized files instead of blocking or
@@ -50,7 +50,7 @@ func TestMarkdownStandardsIncludeWSTGAndASVS(t *testing.T) {
 		Results: []checkResult{{Status: "fail", Target: "site", Message: "m"}}}}}
 	r.Summarise()
 	md := r.Markdown()
-	for _, want := range []string{"CWE-319", "OWASP Top 10 A02:2021", "ASVS 9.1.1", "WSTG-CRYP-01", "NIST SP 800-53 SC-8"} {
+	for _, want := range []string{"CWE-319", "OWASP Top 10 A04:2025", "ASVS 5.0.0 12.2.1", "WSTG-CRYP-01", "NIST SP 800-53 SC-8"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("markdown standards line missing %q", want)
 		}

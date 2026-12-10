@@ -19,7 +19,7 @@ func init() {
 		fix:       "Enable the module (Debian and Ubuntu: a2enmod reqtimeout; other systems: LoadModule reqtimeout_module modules/mod_reqtimeout.so) and keep or set  RequestReadTimeout header=20-40,MinRate=500 body=20,MinRate=500 , then reload.",
 		verify:    "apachectl -M 2>/dev/null | grep reqtimeout",
 		refs:      []check.Ref{{Title: "Apache HTTP Server, mod_reqtimeout", URL: "https://httpd.apache.org/docs/2.4/mod/mod_reqtimeout.html"}, refApacheSecTips},
-		std:       check.Standards{CWE: []string{"CWE-770"}, OWASP: []string{"A05:2021"}, NIST: []string{"SC-5", "CM-6"}, CISTopic: "Web server request time limits"},
+		std:       check.Standards{CWE: []string{"CWE-770"}, OWASP: []string{"A02:2025"}, NIST: []string{"SC-5", "CM-6"}, CISTopic: "Web server request time limits"},
 		kind:      apacheKind,
 		evaluate: func(c serverConf) (bool, []string) {
 			var ev []string

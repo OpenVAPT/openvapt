@@ -8,14 +8,16 @@ import (
 )
 
 func TestAllowList(t *testing.T) {
-	ok := [][]string{{"sshd", "-T"}, {"apt-get", "-s", "upgrade"}, {"php", "-r", "echo ini_get('expose_php');"}}
+	ok := [][]string{{"sshd", "-T"}, {"ufw", "status", "verbose"}, {"firewall-cmd", "--state"}, append([]string{"apt-get"}, AptSimulate...), {"php", "-r", "echo ini_get('expose_php');"}}
 	bad := [][]string{
 		{"rm", "-rf", "/"}, {"apt-get", "upgrade"}, {"apt-get", "install", "x"},
 		{"systemctl", "restart", "sshd"}, {"php", "-r", "system('id');"},
 		{"php", "-r", "echo ini_get('x'); system('id');"}, {"sh", "-c", "id"},
 		{"php", "-r", "echo ini_get('x').file_get_contents('/etc/shadow');"},
-		{"apt-get", "-s", "upgrade", "-o", "APT::Update::Pre-Invoke::=id"}, {"iptables", "-S", "--wait"},
+		{"apt-get", "-s", "upgrade"}, {"apt-get", "-s", "upgrade", "-o", "APT::Update::Pre-Invoke::=id"}, append(append([]string{"apt-get"}, AptSimulate...), "-o", "APT::Update::Pre-Invoke::=id"), {"iptables", "-S", "--wait"},
 		{"ip6tables", "-S", "--wait"}, {"nft", "list", "ruleset", "extra"},
+		// Removed for least privilege: no check runs these forms.
+		{"ufw", "status"}, {"ufw", "status", "numbered"}, {"firewall-cmd", "--get-active-zones"},
 		{"systemctl", "is-active", "--all"}, {"systemctl", "is-active", "../bad"}, {"sshd", "-T", "-C", "user=root,host=x,addr=203.0.113.1"},
 	}
 	for _, c := range ok {
