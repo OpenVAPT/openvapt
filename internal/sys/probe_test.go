@@ -80,13 +80,13 @@ func TestHTTPRequestValidation(t *testing.T) {
 	bad := []HTTPRequest{
 		{Scheme: "http", Vhost: "a.test", Port: "0", Path: "/"},
 		{Scheme: "http", Vhost: "a.test", Port: "65536", Path: "/"},
-		{Scheme: "http", Vhost: "a.test", Port: "80@evil.test", Path: "/"},
+		{Scheme: "http", Vhost: "a.test", Port: "80@evil", Path: "/"},
 		{Scheme: "http", Vhost: "a.test", Port: "080", Path: "/"},
 		{Scheme: "http", Vhost: "a.test", Port: "-1", Path: "/"},
 		{Scheme: "ftp", Vhost: "a.test", Path: "/"},
 		{Scheme: "http", Vhost: "a.test", Path: "x"},
 		{Scheme: "http", Vhost: "a.test", Path: ""},
-		{Scheme: "http", Vhost: "evil.test:1@a.test", Path: "/"},
+		{Scheme: "http", Vhost: "evil:1@a", Path: "/"},
 		{Scheme: "http", Vhost: "a.test/x", Path: "/"},
 		{Scheme: "http", Vhost: "", Path: "/"},
 	}
