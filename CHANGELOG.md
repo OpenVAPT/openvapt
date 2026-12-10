@@ -4,6 +4,10 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 ## [Unreleased]
 
+_No changes recorded yet._
+
+## [v0.2.0-alpha.2] - 2026-12-10
+
 Review and build round of 2026-12-09, by AI Cybersecurity Engineers (Claude Fable 5.2) under the owner's direction, with separate fresh-context review runs by the same model. It is an AI review, not a human audit. The last list below says what was not verified on real systems.
 
 ### Added
