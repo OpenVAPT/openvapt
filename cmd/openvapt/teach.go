@@ -31,8 +31,8 @@ Students scan their own practice lab with:
   openvapt demo --lab practice --seed <SEED>
 Each seed (for example a student number) gives a different simulated server.
 Any student can print the answer key for any seed, so practice labs are
-learning exercises, not secure exams. Free teaching use under TEACHING.md;
-pre-release, used 100% at your own risk.
+learning exercises, not secure exams. Free teaching use under TEACHING.md.
+It may be wrong or incomplete and is used 100% at your own risk.
 
 Citing: credit OpenVAPT in anything you copy or adapt (licence section 5.4),
 and please cite it in handouts, slides and course pages. Copy a citation from
@@ -102,13 +102,13 @@ func courseMarkdown(c *academy.Course) string {
 	for _, s := range c.Sessions {
 		fmt.Fprintf(&b, "| %d | %s | %s | %s |\n", s.Week, s.Topic, strings.Join(s.Modules, ", "), s.Activity)
 	}
-	b.WriteString("\nWorksheets: openvapt teach worksheet <MODULE>. Practice labs: openvapt demo --lab practice --seed <SEED>. Free teaching use under TEACHING.md. OpenVAPT is not affiliated with, and is not endorsed by, this institution or any third party named in this material. Pre-release versions may be wrong or unstable. Use at your own risk.\n")
+	b.WriteString("\nWorksheets: openvapt teach worksheet <MODULE>. Practice labs: openvapt demo --lab practice --seed <SEED>. Free teaching use under TEACHING.md. OpenVAPT is not affiliated with, and is not endorsed by, this institution or any third party named in this material. Any version, including a Stable release, may be wrong or incomplete. Use at your own risk.\n")
 	return b.String()
 }
 
 func rubricMarkdown() string {
 	var b strings.Builder
-	b.WriteString("# Assessment Report Rubric\n\nStructured after the reporting guidance of NIST SP 800-115. NIST does not endorse OpenVAPT or this rubric. Free teaching use under TEACHING.md; pre-release, used 100% at your own risk.\n\n| Criterion | Weight |")
+	b.WriteString("# Assessment Report Rubric\n\nStructured after the reporting guidance of NIST SP 800-115. NIST does not endorse OpenVAPT or this rubric. Free teaching use under TEACHING.md. It may be wrong or incomplete and is used 100% at your own risk.\n\n| Criterion | Weight |")
 	for _, l := range academy.RubricLevels {
 		b.WriteString(" " + l + " |")
 	}

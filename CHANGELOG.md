@@ -4,7 +4,7 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 ## [Unreleased]
 
-Usability round of 2026-12-23, by AI Cybersecurity Engineers (Claude Opus 5.6) under the owner's direction, with separate fresh-context review runs by the same model. It is an AI review, not a human audit.
+Usability round of 2026-12-23, by AI Cybersecurity Engineers (Claude Opus 5.6) under the owner's direction, with separate fresh-context review runs by the same model and four independent reviews by OpenAI Codex (`gpt-6-sol`), which read the code without running it. The fixes made after the fourth one were checked by Claude only: on the owner's decision, for v0.2.0 only, the release did not wait for a further Codex review of them (AI-DISCLOSURE.md). It is an AI review, not a human audit.
 
 ### Added
 
@@ -18,6 +18,9 @@ Usability round of 2026-12-23, by AI Cybersecurity Engineers (Claude Opus 5.6) u
 
 ### Changed
 
+- Releases are Stable only. Alpha, Beta and Release Candidate are retired with their waiting times; every other gate stays. The AI legal review must now name the exact commit it covers, and a release stays a private draft until its own signatures and provenance verify (ADR 0011). The v0.2.0 alpha builds stay public as history and remain pre-releases.
+- Installer: `--channel` accepts `stable` only. `--version` still installs any published release.
+- Legal documents: EULA 2.8, Disclaimer 2.0, Privacy 2.0 and Teaching 1.5 describe Stable-only releases. The EULA and Privacy also say what a report made with `--baseline` stores and which sites are not requested, and correct an omission: Docker Compose files, application settings files and dependency lock files are also looked for in the folder above each web document root, and a report may show how long ago a lock file changed. Teaching 1.5 changes the notice that copied material carries; copies with the earlier notice remain valid. No other right or obligation changed. AGENTS.md 1.6 and GCA 1.2 follow the same decision.
 - The terminal summary lists every Critical and High finding and counts the rest when more than 40 checks failed. It also counts Info findings. Next Steps after a scan name the commands to run.
 - Website: the main menu has three groups (Checks, Learn, Project), What's New and Download instead of nine tabs. Small screens get one Menu button. It works without scripts and with a keyboard.
 - CI runs a command line test on Linux (`scripts/test-cli.sh`), as a normal user and under sudo, on the simulated lab only.
@@ -26,13 +29,26 @@ Usability round of 2026-12-23, by AI Cybersecurity Engineers (Claude Opus 5.6) u
 
 ### Fixed
 
+- A website recognised as not answering on 127.0.0.1 is now reported as Incomplete, with the reason: one bound only to another address, to IPv6 or to a Unix socket, or hidden there by a block for exactly 127.0.0.1. The scan asked for it on 127.0.0.1, where the web server answers with another site, and reported that site's result under the wrong name (website, HTTPS and certificate checks). A site with several listen addresses is now assessed on one that does answer there. Not every such site can be recognised, for example one bound by host name or one whose listen lines are in an included file.
+- The certificate expiry and trust checks (NET-TLS-002 and 003) now report a site whose certificate could not be read as Incomplete. They left it out, and could say that no HTTPS site was found.
+- A site with two blocks for the same port on different addresses now has both listed: the one that answers is assessed, the other is Incomplete. Where one program holds 127.0.0.1 and another address of the same port has a socket of its own, a site configured for every address is Incomplete, because another program may answer there.
+- nginx files are read as nginx reads them: a brace or semicolon inside quotes, or a `#` inside a pattern, no longer ends a server block early. An address counts as HTTPS when a `listen` line for it, in any block, says `ssl`, not because a block names a certificate or port 443, and a block without a `listen` line is assessed on plain HTTP port 80, unless it includes a file that may say otherwise.
+- Checks that run at the same time no longer request the same home page more than once, and a check that runs out of time while the sites are requested no longer makes them look as if they did not answer.
+- WEB-TLS-001 judges every port where a site's own configuration serves plain HTTP, not only port 80. Certificate checks no longer try a site that is served only over plain HTTP, where they judged another site's certificate.
+- Document roots named in an included file are checked too, and an `include` with a relative path is followed from the web server's own folder. Apache sites outside sites-enabled are found from the main file (apache2.conf, or httpd.conf on openSUSE), and the general ServerName is used only where Apache uses it: on a port that no virtual host takes, and for a virtual host without a name. What a check leaves out is now said. A web server configuration file that cannot be read whole or that lies outside the folders the scan reads, more than 16 levels of included files, more than 100 website targets, more than 30 web document roots, a web root that cannot be read, or more than 300 project files of one kind give an Incomplete result. Before, these were left out without a word (the project file limit was 60). A check during which any file search stopped at its limit is Incomplete too, never Pass.
+- Folder walks open the starting folder once and reach everything beneath it from there, so a folder swapped for a link during the walk is left out and the result is Incomplete.
+- A web root that is itself a symbolic link is now Incomplete for the document root checks. They do not follow links, and passed it with no file checked.
+- The three document root checks (WEB-DOC-001 to 003) now share one walk of each web folder instead of walking it three times, and a long list states the right number of files.
+- Scanning a machine with very large folders took too long and used too much memory, because a search for project files listed every file in the folders it searched, again for each check. The search now follows folders only, lists a folder again only when it changed, stops at a fixed number of matches and says so, and cannot be held up by a pipe put in place of a folder. The scan keeps less memory in reserve.
+- Comparing reports: a check that passes on a different machine is listed under Not Confirmed, never Fixed; a pass given for another place says so; and all text taken from a report, check ids included, is redacted before it is printed or stored.
+- Release workflow: a run that finds its release already published can check the signatures again and finish the record, the last steps no longer depend on GitHub's default for skipped jobs, it accepts a tag from an interrupted run only when it names the same commit, and it stops when a draft from such a run exists. The gate also needs the `ci` check on the exact commit, and compares every legal document of that commit with the hash in the legal review.
+- Website assistant tools open only pages listed in the sitemap.
 - `openvapt diff` and `--baseline` listed a check as Fixed when it had failed before and was Skipped, Incomplete or in Error this time, for example after a scan without root. Such checks are now under Not Confirmed, and so is a check that passes while a place that failed before was skipped, its site was not scanned, or it is missing from a scan without root after one with root. Still Open names the places that are new or no longer failing. Failed checks that the newer report did not run are under Not Checked instead of missing, and failures of checks the older report did not have are under New Checks. **If you relied on a Fixed list from an earlier version, compare the two reports again.**
 - Next steps printed by the installer and after a scan work under sudo. The default folder `~/.local/bin` is not on sudo's path on Ubuntu and others, so `sudo openvapt scan` answered "command not found"; the full path is printed now.
 - WEB-APP-001, WEB-APP-003 and WEB-APP-010 report a `.env` file they could not read as Incomplete, and WEB-APP-006 does the same for a site that did not answer on a machine with a Spring Boot application. Before, both were left out without a word. WEB-APP-002 judges permissions without opening the file.
 - `verify -h`, `diff -h`, `explain -h` and `teach -h` printed an error instead of help. Wrong usage of `diff` and `explain` now returns exit code 2, as documented, not 5.
 - Text from a report file is cleaned of control characters before `diff` and `plan` print it.
 - Website: the Teachers page, two Academy modules and one check page no longer scroll sideways on a phone.
-- When a build moves up to Beta, Release Candidate or Stable, changelog entries written after that build stay under Unreleased instead of being listed under it.
 - Website: `/webmcp.js` is requested with a content hash, so a browser no longer keeps an old copy for up to a week after a change.
 - Home page walkthrough: the report scene showed counts from an older version.
 

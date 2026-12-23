@@ -26,7 +26,7 @@ func init() {
 		Verify:    "Use an approved local TLS scanner and confirm each prohibited TLS 1.2 suite is rejected. Implicit TLS mail ports 465, 993, and 995 are included; STARTTLS is out of scope.",
 		Refs:      refTLS,
 		Standards: check.Standards{CWE: []string{"CWE-326", "CWE-327"}, OWASP: []string{"A04:2025"}, WSTG: []string{"WSTG-CRYP-01"}, ASVS: []string{"12.1.2"}, NIST: []string{"SC-8", "SC-13"}},
-		Run: func(ctx context.Context, s sys.System) []check.Result {
+		Run: withGaps(func(ctx context.Context, s sys.System) []check.Result {
 			targets := tlsTargets(s)
 			if len(targets) == 0 {
 				return []check.Result{check.SkipR("TLS", "No local implicit TLS service was found")}
@@ -37,7 +37,7 @@ func init() {
 				target := t[1] + " on port " + t[0]
 				// Without a working handshake a refused weak suite proves
 				// nothing: the port may simply be dead.
-				if _, err := s.TLS(ctx, t[0], t[1], tls.VersionTLS12, tls.VersionTLS13); err != nil {
+				if _, err := handshake(ctx, s, t); err != nil {
 					out = append(out, check.IncompleteR(target, "No TLS handshake succeeded, so cipher suite rejection could not be verified", err.Error()))
 					continue
 				}
@@ -54,7 +54,7 @@ func init() {
 				}
 			}
 			return out
-		}})
+		})})
 	check.Register(&check.Check{
 		ID:        "NET-TLS-005",
 		Title:     "TLS Certificate Public Key Too Small",
@@ -111,7 +111,7 @@ var weakTLS12Suites = []uint16{
 }
 
 func certDepthRun(needKey bool, bad func(sys.TLSInfo) bool, msg string) func(context.Context, sys.System) []check.Result {
-	return func(ctx context.Context, s sys.System) []check.Result {
+	return withGaps(func(ctx context.Context, s sys.System) []check.Result {
 		targets := tlsTargets(s)
 		if len(targets) == 0 {
 			return []check.Result{check.SkipR("TLS", "No local implicit TLS service was found")}
@@ -119,7 +119,7 @@ func certDepthRun(needKey bool, bad func(sys.TLSInfo) bool, msg string) func(con
 		var out []check.Result
 		for _, t := range targets {
 			target := t[1] + " on port " + t[0]
-			i, err := s.TLS(ctx, t[0], t[1], tls.VersionTLS12, tls.VersionTLS13)
+			i, err := handshake(ctx, s, t)
 			if err != nil {
 				out = append(out, check.IncompleteR(target, "TLS certificate could not be read"))
 				continue
@@ -140,5 +140,5 @@ func certDepthRun(needKey bool, bad func(sys.TLSInfo) bool, msg string) func(con
 			}
 		}
 		return out
-	}
+	})
 }

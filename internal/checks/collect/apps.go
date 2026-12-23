@@ -2,6 +2,8 @@ package collect
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -89,19 +91,35 @@ func Exists(s sys.System, path string) bool {
 
 // ProjectFiles finds files with the given base name in typical application
 // locations, up to three folders deep: /srv, /opt, /var/www and home
-// directories, plus every web document root. At most 60 paths are returned.
-func ProjectFiles(ctx context.Context, s sys.System, names ...string) []string {
+// directories, plus every web document root. The search stops at maxProjectFiles
+// paths, and gap then says so: a caller must report it, because a weak file
+// could be among those left out.
+func ProjectFiles(ctx context.Context, s sys.System, names ...string) (paths []string, gap string) {
 	bases := []string{"/srv", "/opt", "/var/www", "/home/*"}
 	for _, r := range DocRoots(ctx, s) {
-		bases = append(bases, r, filepath.Dir(r))
+		bases = append(bases, r)
+		// A site in /site has the root folder above it: never search all of /.
+		if up := filepath.Dir(r); up != "/" {
+			bases = append(bases, up)
+		}
 	}
 	set := map[string]bool{}
+	cut := false
+search:
 	for _, b := range bases {
 		for _, depth := range []string{"/", "/*/", "/*/*/", "/*/*/*/"} {
 			for _, n := range names {
-				m, _ := s.Glob(b + depth + n)
+				if ctx.Err() != nil {
+					return nil, "" // the engine reports the check as stopped
+				}
+				m, err := s.Glob(b + depth + n)
+				cut = cut || errors.Is(err, sys.ErrTooMany)
 				for _, p := range m {
 					set[p] = true
+				}
+				if len(set) > maxProjectFiles {
+					cut = true
+					break search
 				}
 			}
 		}
@@ -111,11 +129,23 @@ func ProjectFiles(ctx context.Context, s sys.System, names ...string) []string {
 		out = append(out, p)
 	}
 	sort.Strings(out)
-	if len(out) > 60 {
-		out = out[:60]
+	if len(out) > maxProjectFiles {
+		out = out[:maxProjectFiles]
 	}
-	return out
+	if cut {
+		gap = fmt.Sprintf("The project folders hold more files of this kind than one check looks at (%d), so some were not checked", maxProjectFiles)
+	}
+	if gap == "" {
+		gap = DocRootGap(ctx, s)
+	}
+	if gap == "" && len(WebGaps(s)) > 0 { // a web root can be named in what was not read
+		gap = WebGaps(s)[0]
+	}
+	return out, gap
 }
+
+// maxProjectFiles bounds the files one check reads in project folders.
+const maxProjectFiles = 300
 
 // CMSConfig is the main configuration file of a content management system.
 type CMSConfig struct {

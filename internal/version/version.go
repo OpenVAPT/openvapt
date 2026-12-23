@@ -11,10 +11,10 @@ var (
 )
 
 // Channel is the release channel this build belongs to, derived from its
-// version: alpha, beta, rc, stable, or dev for a local build.
+// version: stable, or dev for a local build. (Older builds: alpha, beta, rc.)
 func Channel() channels.Channel { return channels.Of(Version) }
 
-// ChannelName is the channel's display name, e.g. "Release Candidate".
+// ChannelName is the channel's display name, e.g. "Unreleased Build".
 func ChannelName() string { return channels.InfoFor(Channel()).Name }
 
 // PreRelease reports whether this build is anything other than Stable.

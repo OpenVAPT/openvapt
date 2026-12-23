@@ -142,14 +142,14 @@ func init() {
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			roots := append([]string{"/etc"}, collect.DocRoots(ctx, s)...)
 			var cands []sys.FileInfo
-			complete := true
+			complete := collect.DocRootGap(ctx, s) == "" && len(collect.WebGaps(s)) == 0
 			for _, root := range roots {
 				w, err := s.Walk(ctx, root, 20000)
 				if err != nil && len(w.Files) == 0 {
 					complete = false
 					continue
 				}
-				if !w.Complete {
+				if !w.Complete || w.Linked {
 					complete = false
 				}
 				for _, f := range w.Files {
@@ -167,6 +167,7 @@ func init() {
 			for _, f := range cands {
 				r, err := sys.ReadFileNoFollow(ctx, s, f.Path)
 				if err != nil {
+					complete = false
 					continue
 				}
 				var kinds []string
@@ -186,7 +187,7 @@ func init() {
 				return []check.Result{check.FailR("filesystem", fmt.Sprintf("%d world-readable file(s) contain secrets", len(bad)), bad...)}
 			}
 			if !complete {
-				return []check.Result{check.IncompleteR("filesystem", fmt.Sprintf("No credential patterns in %d world-readable files, but the walk was partial", len(cands)))}
+				return []check.Result{check.IncompleteR("filesystem", fmt.Sprintf("No credential patterns in %d world-readable files, but not every folder or file could be checked", len(cands)))}
 			}
 			return []check.Result{check.PassR("filesystem", fmt.Sprintf("No credential patterns in %d world-readable configuration files", len(cands)))}
 		},

@@ -7,41 +7,38 @@ import (
 	"github.com/openvapt/openvapt/internal/channels"
 )
 
-// The website is one site for every channel. It shows where each channel
-// stands and is indexed once release/legal-review.json records the owner's
-// public launch approval, and shows a pre-release banner on every page until
-// a Stable release exists. Nobody switches that by hand: it follows the release record.
+// The website shows the release record. It is indexed once
+// release/legal-review.json records the owner's public launch approval, and
+// shows a pre-release banner on every page until a Stable release exists.
+// Nobody switches that by hand: it follows the release record.
 
 var (
 	statePath = "release/channels.json"
 	legalPath = "release/legal-review.json"
 )
 
-// ChannelView is one channel as the Release Channels page shows it.
-type ChannelView struct {
-	channels.Info
-	Release *channels.Release
-	Gates   []string
-	Install string
-}
+// ReleaseGate is one condition in plain words.
+type ReleaseGate struct{ Name, Text string }
 
-// gateText describes each channel's gate in plain words; internal/channels
-// enforces exactly these conditions.
-var gateText = map[channels.Channel][]string{
-	channels.Alpha:  {"CI green: format, vet, race tests, static analysis, security and vulnerability scans", "Lab proof: every check fails on the vulnerable lab and passes on the hardened lab", "A new build since the last Alpha"},
-	channels.Beta:   {"Everything required for Alpha, re-run on the exact Alpha commit", "At least 7 days in Alpha", "An AI legal review recorded for the Alpha build being promoted, with no open High legal risk"},
-	channels.RC:     {"Everything required for Beta, re-run on the exact Beta commit", "At least 7 days in Beta", "Installer test: a verified build installs and a tampered one is refused", "The Beta release carries Sigstore signatures, build provenance and an SBOM"},
-	channels.Stable: {"Everything required for Release Candidate, re-run on the exact Release Candidate commit", "At least 14 days in Release Candidate", "The AI legal reviewer's sign-off for public release"},
+// releaseGates describes the gate that internal/channels enforces.
+var releaseGates = []ReleaseGate{
+	{"CI Green", "Format, vet, tests with the race detector, static analysis, security scans and a known vulnerability scan pass on the exact commit."},
+	{"Lab Proof", "Every check fails on the simulated vulnerable lab and passes on the hardened lab."},
+	{"New Build", "The commit is not already the current Stable release."},
+	{"Installer Test", "A verified build installs, and a tampered one is refused."},
+	{"Legal Review", "The AI legal reviewer's record names this exact version and commit, with no open High legal risk. A later change to the code needs a new review."},
+	{"Public Release Sign-Off", "The same record approves public release."},
+	{"Signed Release", "The binaries of two separate builds are identical, and the signatures, build provenance and SBOM are verified before the files become public."},
 }
 
 type siteChannels struct {
 	State   *channels.State
 	Legal   channels.LegalReview
-	Views   []ChannelView
+	Gates   []ReleaseGate
 	History []channels.Release
 	Highest string // display name of the most mature released channel
-	// Default is the release the installer picks without --channel: the
-	// most stable channel that has one. Nil until any release exists.
+	// Default is the release the installer picks: Stable, or the last
+	// pre-release while no Stable exists. Nil until any release exists.
 	Default     *channels.Release
 	DefaultName string
 	Public      bool // the owner approved the public launch (site is indexed)
@@ -52,7 +49,7 @@ func loadChannels() siteChannels {
 	s, err := channels.Load(statePath)
 	must(err)
 	lr, lerr := channels.LoadLegal(legalPath)
-	sc := siteChannels{State: s, Legal: lr, Highest: "Pre-Release"}
+	sc := siteChannels{State: s, Legal: lr, Gates: releaseGates, Highest: "Pre-Release"}
 	if h := s.Highest(); h != "" {
 		sc.Highest = channels.InfoFor(h).Name
 		r := s.Current[h]
@@ -63,15 +60,6 @@ func loadChannels() siteChannels {
 	// pre-release banner until a Stable release exists, so nothing is hidden.
 	sc.Public = lerr == nil && lr.PublicLaunchApproved
 	_, sc.Stable = s.Current[channels.Stable]
-	for i := len(channels.Order) - 1; i >= 0; i-- {
-		c := channels.Order[i]
-		v := ChannelView{Info: channels.InfoFor(c), Gates: gateText[c], Install: "--channel " + string(c)}
-		if r, ok := s.Current[c]; ok {
-			r := r
-			v.Release = &r
-		}
-		sc.Views = append(sc.Views, v)
-	}
 	for i := len(s.History) - 1; i >= 0; i-- {
 		sc.History = append(sc.History, s.History[i])
 	}

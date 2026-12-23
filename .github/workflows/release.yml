@@ -1,7 +1,7 @@
 name: release
 # Publishes one release. It runs only when promote.yml calls it after every
-# channel gate passed (AGENTS.md section 5: no bypass), so there is no tag
-# push trigger. Alpha, beta and rc are published as pre-releases.
+# release gate passed (AGENTS.md section 5: no bypass), so there is no tag
+# push trigger.
 #
 # The released binary is the verified commit plus the vulnerability snapshot
 # built here from public OSV and CISA KEV data. Because the snapshot changes
@@ -36,6 +36,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      attestations: read
     outputs:
       exists: ${{ steps.existing.outputs.exists }}
     env:
@@ -44,7 +45,7 @@ jobs:
     steps:
       - name: Validate inputs
         run: |
-          echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$' || { echo "bad tag $TAG"; exit 1; }
+          echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "bad tag $TAG"; exit 1; }
           echo "$COMMIT" | grep -Eq '^[0-9a-f]{40}$' || { echo "bad commit $COMMIT"; exit 1; }
       # Check out the default branch, then move to the requested commit only
       # after proving it is an ancestor of main (the gates ran on it there), so
@@ -63,10 +64,14 @@ jobs:
           go-version-file: go.mod
           check-latest: false
           cache: false
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+        with:
+          cosign-release: v3.0.6
       - name: Existing release (re-runs complete the record only when the release is complete)
         id: existing
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -eu
           if ! gh release view "$TAG" >/dev/null 2>&1; then
@@ -100,6 +105,13 @@ jobs:
           d="$RUNNER_TEMP/existing"; mkdir -p "$d"
           gh release download "$TAG" -D "$d"
           (cd "$d" && sha256sum -c --strict SHA256SUMS)
+          # The same signature and provenance checks as before publishing.
+          for a in openvapt_linux_amd64 openvapt_linux_arm64 SHA256SUMS sbom.cdx.json "openvapt-${TAG}-vulndb-snapshot.json.gz"; do
+            cosign verify-blob --bundle "$d/$a.sigstore.json" \
+              --certificate-identity "https://github.com/$GH_REPO/.github/workflows/release.yml@refs/heads/main" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com "$d/$a"
+            gh attestation verify "$d/$a" --repo "$GH_REPO" --signer-workflow "$GH_REPO/.github/workflows/release.yml" >/dev/null
+          done
           echo "exists=true" >> "$GITHUB_OUTPUT"
       - name: Build the vulnerability snapshot from public OSV and CISA KEV data (owner decision A; see docs/VULNDB.md)
         if: steps.existing.outputs.exists == 'false'
@@ -135,7 +147,7 @@ jobs:
     steps:
       - name: Validate inputs
         run: |
-          echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$' || { echo "bad tag $TAG"; exit 1; }
+          echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "bad tag $TAG"; exit 1; }
           echo "$COMMIT" | grep -Eq '^[0-9a-f]{40}$' || { echo "bad commit $COMMIT"; exit 1; }
       # Check out the default branch, then move to the requested commit only
       # after proving it is an ancestor of main (the gates ran on it there), so
@@ -182,7 +194,12 @@ jobs:
           # The SBOM names the main component by the tag. The tag is created
           # by publish, after this job, so a local tag (never pushed: this
           # checkout has no credentials) gives cyclonedx-gomod the version.
-          git tag "$TAG" "$COMMIT"
+          # A tag left by an interrupted run is used only if it names this commit.
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            [ "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$COMMIT" ] || { echo "::error::tag $TAG names another commit"; exit 1; }
+          else
+            git tag "$TAG" "$COMMIT"
+          fi
           # Built for the host, then run with the shipped build constraints
           # (go run would cross-compile the tool itself). No licence
           # detection: the detector mislabels the project's own licence.
@@ -231,7 +248,7 @@ jobs:
     steps:
       - name: Validate inputs
         run: |
-          echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$' || { echo "bad tag $TAG"; exit 1; }
+          echo "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$' || { echo "bad tag $TAG"; exit 1; }
           echo "$COMMIT" | grep -Eq '^[0-9a-f]{40}$' || { echo "bad commit $COMMIT"; exit 1; }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -308,7 +325,7 @@ jobs:
           fi
           tag_sha=$(gh api "repos/$GH_REPO/git/tags" \
             -f tag="$TAG" -f object="$COMMIT" -f type=commit \
-            -f message="OpenVAPT $TAG at commit $COMMIT, published by release.yml after every channel gate passed (release/channels.json)." \
+            -f message="OpenVAPT $TAG at commit $COMMIT, published by release.yml after every release gate passed (release/channels.json)." \
             -f 'tagger[name]=OpenVAPT Release Agent' \
             -f 'tagger[email]=41898282+github-actions[bot]@users.noreply.github.com' \
             -f "tagger[date]=$(date -u +%Y-%m-%dT%H:%M:%SZ)" --jq .sha)
@@ -319,14 +336,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          case "$TAG" in
-          *-alpha.*|*-beta.*|*-rc.*) pre=--prerelease; kind="Pre-release: may be incomplete or wrong, for test machines only, 100% at your own risk." ;;
-          *) pre=""; kind="Stable release, provided free and as is, 100% at your own risk." ;;
-          esac
           snap=$(sha256sum "dist/release/openvapt-${TAG}-vulndb-snapshot.json.gz" | cut -d' ' -f1)
           {
-            echo "$kind"; echo
-            echo "Promoted through the OpenVAPT release channels after every gate passed on commit $COMMIT; evidence: release/channels.json."
+            echo "Stable release, provided free and as is. It may still be wrong or incomplete, and you use it 100% at your own risk."; echo
+            echo "Released after every gate passed on commit $COMMIT; evidence: release/channels.json."
             echo "The binaries are that commit plus the vulnerability snapshot built at release time from public OSV and CISA KEV data (sha256 $snap); the full tests and the installer test ran again on exactly these binaries, and two separate builds of the same source produced identical bytes."
             echo
             echo "Verify before use: \`gh attestation verify openvapt_linux_amd64 --repo $GH_REPO\` (or arm64), \`cosign verify-blob --bundle SHA256SUMS.sigstore.json --certificate-identity-regexp '^https://github.com/$GH_REPO/.github/workflows/release.yml@refs/heads/main$' --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS\`, then \`sha256sum -c SHA256SUMS\`. Sigstore bundles cover both binaries, SHA256SUMS, the SBOM and the vulnerability snapshot."
@@ -336,8 +349,12 @@ jobs:
           } > notes.md
           # Created as a draft, so nobody sees a release with missing
           # assets; checked complete and verified, then published.
-          # shellcheck disable=SC2086
-          gh release create "$TAG" --draft --title "OpenVAPT $TAG" --notes-file notes.md --verify-tag $pre
+          # A read-only token cannot see drafts, so look again here: never mix
+          # these files with a draft that an interrupted run left behind.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::a release or draft named $TAG already exists. With the owner's approval, delete the draft and re-run."; exit 1
+          fi
+          gh release create "$TAG" --draft --title "OpenVAPT $TAG" --notes-file notes.md --verify-tag
           for f in dist/release/*; do gh release upload "$TAG" "$f"; done
           d="$RUNNER_TEMP/published"; mkdir -p "$d"
           gh release download "$TAG" -D "$d"
@@ -347,4 +364,12 @@ jobs:
             test -s "$d/$a" || { echo "draft $TAG is missing $a; left as draft"; exit 1; }
           done
           (cd "$d" && sha256sum -c --strict SHA256SUMS)
+          # Nothing becomes public until the draft's own signatures and
+          # provenance verify, the same way a user would check them.
+          for a in openvapt_linux_amd64 openvapt_linux_arm64 SHA256SUMS sbom.cdx.json "openvapt-${TAG}-vulndb-snapshot.json.gz"; do
+            cosign verify-blob --bundle "$d/$a.sigstore.json" \
+              --certificate-identity "https://github.com/$GH_REPO/.github/workflows/release.yml@refs/heads/main" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com "$d/$a"
+            gh attestation verify "$d/$a" --repo "$GH_REPO" --signer-workflow "$GH_REPO/.github/workflows/release.yml" >/dev/null
+          done
           gh release edit "$TAG" --draft=false

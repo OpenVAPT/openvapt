@@ -612,7 +612,7 @@ func readServedOCSP(ctx context.Context, s sys.System) servedOCSP {
 	var o servedOCSP
 	n := 0
 	for _, t := range collect.WebTargets(s) {
-		if t.Scheme != "https" {
+		if t.Scheme != "https" || t.OffLoopback {
 			continue
 		}
 		if n++; n > 20 {

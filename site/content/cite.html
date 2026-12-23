@@ -73,7 +73,7 @@
 <p class="muted">Running OpenVAPT privately on your own machine needs no credit; a citation is still welcome.</p>
 
 <h2 id="version">{{icon "code-xml"}} Cite a Specific Version and Commit</h2>
-<p>Use the year of the version you used and the version shown by <code>openvapt version</code> or on the release page. Pre-release versions (alpha, beta, rc) are fine to cite; give the full version string. For unreleased code, or to make your work exactly reproducible, add the commit: get it with <code>git rev-parse HEAD</code>, or from the footer of this website ("Built ... from commit"). This build is commit <code>{{.CommitShort}}</code>.</p>
+<p>Use the year of the version you used and the version shown by <code>openvapt version</code> or on the release page. An older pre-release such as 0.2.0-alpha.2 is fine to cite too; give the full version string. For unreleased code, or to make your work exactly reproducible, add the commit: get it with <code>git rev-parse HEAD</code>, or from the footer of this website ("Built ... from commit"). This build is commit <code>{{.CommitShort}}</code>.</p>
 <div class="grid gap-4">{{range index $x "Commit"}}{{template "copybox" .}}{{end}}</div>
 
 <h2 id="academy">{{icon "graduation-cap"}} Cite the Academy, a Module or a Check</h2>

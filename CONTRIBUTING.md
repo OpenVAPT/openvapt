@@ -39,4 +39,4 @@ Participation is governed by [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
 ## Release Heads
 
-The promotion workflow treats a commit that changes only `CHANGELOG.md`, `CITATION.cff` or files under `release/` as a record commit, not a new release head, so a CHANGELOG-only commit never starts a new alpha on its own.
+The promotion workflow treats a commit that changes only `CHANGELOG.md`, `CITATION.cff` or files under `release/` as a record commit, not a new release head, so a CHANGELOG-only commit never starts a new release on its own.

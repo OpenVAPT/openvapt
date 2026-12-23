@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/openvapt/openvapt/internal/check"
 	"github.com/openvapt/openvapt/internal/checks/collect"
@@ -65,6 +67,120 @@ func sensitive(name string) (string, bool) {
 	return "", false
 }
 
+// shownFiles counts matching files and keeps the first 30 for the report.
+type shownFiles struct {
+	n     int
+	lines []string
+}
+
+func (l *shownFiles) add(line string) {
+	if l.n++; l.n <= 30 {
+		l.lines = append(l.lines, line)
+	}
+}
+
+func (l shownFiles) evidence() []string {
+	own := l.lines[:len(l.lines):len(l.lines)] // appending never writes into the shared list
+	if l.n > len(own) {
+		return append(own, fmt.Sprintf("... and %d more", l.n-len(own)))
+	}
+	return own
+}
+
+// rootFiles is what one walk of a document root found for the three
+// document root checks. The file list itself is not kept: on a shared host
+// it would hold millions of paths.
+type rootFiles struct {
+	root                                string
+	files                               int
+	unreadable, linked, complete        bool
+	secrets, review, expected, writable shownFiles
+}
+
+type rootScan struct {
+	turn chan struct{}        // held by the check that is walking
+	done map[string]rootFiles // finished roots, by path
+}
+
+var rootScans sync.Map // sys.System -> *rootScan, for the duration of one scan
+
+// webRoots walks each document root once per scan, whichever document root
+// check asks first. A check that runs out of time leaves the finished roots
+// for the next one, which carries on from there.
+func webRoots(ctx context.Context, s sys.System, roots []string) []rootFiles {
+	v, _ := rootScans.LoadOrStore(s, &rootScan{turn: make(chan struct{}, 1), done: map[string]rootFiles{}})
+	sc := v.(*rootScan)
+	select {
+	case sc.turn <- struct{}{}:
+		defer func() { <-sc.turn }()
+	case <-ctx.Done():
+		return nil
+	}
+	var out []rootFiles
+	for _, root := range roots {
+		if r, ok := sc.done[root]; ok {
+			out = append(out, r)
+			continue
+		}
+		w, err := s.Walk(ctx, root, 50000)
+		if ctx.Err() != nil {
+			return nil // the engine reports the timeout
+		}
+		r := rootFiles{root: root, files: len(w.Files), unreadable: err != nil && len(w.Files) == 0, complete: w.Complete, linked: w.Linked}
+		for _, f := range w.Files {
+			name := filepath.Base(f.Path)
+			if why, ok := sensitive(name); ok {
+				r.secrets.add(f.Path + " (" + why + ")")
+			} else if why, ok := review(name); ok && downloadFolder(f.Path) {
+				r.expected.add(f.Path + " (in a download folder, expected)")
+			} else if ok {
+				r.review.add(f.Path + " (" + why + ")")
+			}
+			if f.Mode.Perm()&0o002 != 0 {
+				r.writable.add(fmt.Sprintf("%04o %s", f.Mode.Perm(), f.Path))
+			}
+		}
+		sc.done[root] = r
+		out = append(out, r)
+	}
+	return out
+}
+
+// forEachRoot judges every readable document root with fn.
+func forEachRoot(fn func(rootFiles) check.Result) func(context.Context, sys.System) []check.Result {
+	return func(ctx context.Context, s sys.System) []check.Result {
+		roots := collect.DocRoots(ctx, s)
+		if len(roots) == 0 {
+			return withUnread([]check.Result{check.SkipR("web roots", "No document roots found in the local web server configuration")}, rootGaps(ctx, s))
+		}
+		var out []check.Result
+		for _, r := range webRoots(ctx, s, roots) {
+			switch {
+			case r.linked:
+				out = append(out, check.IncompleteR(r.root, "The web root is a symbolic link, which this check does not follow, so its files were not checked"))
+			case r.unreadable:
+				out = append(out, check.IncompleteR(r.root, "The web root could not be read, so its files were not checked"))
+			default:
+				out = append(out, fn(r))
+			}
+		}
+		return append(out, rootGaps(ctx, s)...)
+	}
+}
+
+// rootGaps reports the document roots a check cannot know or did not look at:
+// those in configuration files that could not be read, and those over the
+// limit of one check.
+func rootGaps(ctx context.Context, s sys.System) []check.Result {
+	var out []check.Result
+	for _, g := range append(slices.Clone(collect.WebGaps(s)), collect.DocRootGap(ctx, s)) {
+		if g != "" {
+			out = append(out, check.IncompleteR("web server configuration", g))
+		}
+	}
+	return out
+}
+
 func init() {
 	check.Register(&check.Check{
 		ID: "WEB-DOC-001", Title: "Secrets or Backups Stored Inside a Web Root", Domain: check.DomainWeb,
@@ -77,40 +193,15 @@ func init() {
 		Verify:    "Re-run this check; no files should be listed.",
 		Refs:      []check.Ref{refWSTGConf04, {Title: "OWASP Secrets Management Cheat Sheet", URL: "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html"}},
 		Standards: check.Standards{CWE: []string{"CWE-530", "CWE-538", "CWE-312"}, OWASP: []string{"A02:2025"}, ASVS: []string{"13.4.7"}, WSTG: []string{"WSTG-CONF-04"}, NIST: []string{"SC-28", "CM-6"}},
-		Run: func(ctx context.Context, s sys.System) []check.Result {
-			roots := collect.DocRoots(ctx, s)
-			if len(roots) == 0 {
-				return []check.Result{check.SkipR("web roots", "No document roots found in the local web server configuration")}
+		Run: forEachRoot(func(r rootFiles) check.Result {
+			switch {
+			case r.secrets.n > 0:
+				return check.FailR(r.root, fmt.Sprintf("%d sensitive file(s) inside the web root", r.secrets.n), r.secrets.evidence()...)
+			case !r.complete:
+				return check.IncompleteR(r.root, "Web root could not be fully walked")
 			}
-			var out []check.Result
-			for _, root := range roots {
-				w, err := s.Walk(ctx, root, 50000)
-				if err != nil && len(w.Files) == 0 {
-					continue
-				}
-				var hits []string
-				for _, f := range w.Files {
-					if why, ok := sensitive(filepath.Base(f.Path)); ok {
-						hits = append(hits, f.Path+" ("+why+")")
-					}
-				}
-				switch {
-				case len(hits) > 0:
-					if len(hits) > 30 {
-						hits = append(hits[:30], fmt.Sprintf("... and %d more", len(hits)-30))
-					}
-					out = append(out, check.FailR(root, fmt.Sprintf("%d sensitive file(s) inside the web root", len(hits)), hits...))
-				case !w.Complete:
-					out = append(out, check.IncompleteR(root, "Web root could not be fully walked"))
-				default:
-					out = append(out, check.PassR(root, fmt.Sprintf("No sensitive files among %d checked", len(w.Files))))
-				}
-			}
-			if len(out) == 0 {
-				return []check.Result{check.SkipR("web roots", "Document roots could not be read")}
-			}
-			return out
-		},
+			return check.PassR(r.root, fmt.Sprintf("No sensitive files among %d checked", r.files))
+		}),
 	})
 
 	check.Register(&check.Check{
@@ -124,46 +215,15 @@ func init() {
 		Verify:    "Re-run this check; only files you have confirmed as intended downloads should remain, in a download folder.",
 		Refs:      []check.Ref{refWSTGConf04, {Title: "OWASP Secrets Management Cheat Sheet", URL: "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html"}},
 		Standards: check.Standards{CWE: []string{"CWE-538", "CWE-552"}, OWASP: []string{"A02:2025"}, ASVS: []string{"13.4.7"}, WSTG: []string{"WSTG-CONF-04"}, NIST: []string{"SC-28", "CM-6"}},
-		Run: func(ctx context.Context, s sys.System) []check.Result {
-			roots := collect.DocRoots(ctx, s)
-			if len(roots) == 0 {
-				return []check.Result{check.SkipR("web roots", "No document roots found in the local web server configuration")}
+		Run: forEachRoot(func(r rootFiles) check.Result {
+			switch {
+			case r.review.n > 0:
+				return check.FailR(r.root, fmt.Sprintf("%d archive or certificate file(s) inside the web root to review", r.review.n), append(r.review.evidence(), r.expected.evidence()...)...)
+			case !r.complete:
+				return check.IncompleteR(r.root, "Web root could not be fully walked")
 			}
-			var out []check.Result
-			for _, root := range roots {
-				w, err := s.Walk(ctx, root, 50000)
-				if err != nil && len(w.Files) == 0 {
-					continue
-				}
-				var hits, expected []string
-				for _, f := range w.Files {
-					why, ok := review(filepath.Base(f.Path))
-					if !ok {
-						continue
-					}
-					if downloadFolder(f.Path) {
-						expected = append(expected, f.Path+" (in a download folder, expected)")
-						continue
-					}
-					hits = append(hits, f.Path+" ("+why+")")
-				}
-				switch {
-				case len(hits) > 0:
-					if len(hits) > 30 {
-						hits = append(hits[:30], fmt.Sprintf("... and %d more", len(hits)-30))
-					}
-					out = append(out, check.FailR(root, fmt.Sprintf("%d archive or certificate file(s) inside the web root to review", len(hits)), append(hits, expected...)...))
-				case !w.Complete:
-					out = append(out, check.IncompleteR(root, "Web root could not be fully walked"))
-				default:
-					out = append(out, check.PassR(root, fmt.Sprintf("No archives or certificates to review among %d files", len(w.Files)), expected...))
-				}
-			}
-			if len(out) == 0 {
-				return []check.Result{check.SkipR("web roots", "Document roots could not be read")}
-			}
-			return out
-		},
+			return check.PassR(r.root, fmt.Sprintf("No archives or certificates to review among %d files", r.files), r.expected.evidence()...)
+		}),
 	})
 
 	check.Register(&check.Check{
@@ -177,40 +237,15 @@ func init() {
 		Verify:    "find <docroot> -type f -perm -0002  should print nothing.",
 		Refs:      []check.Ref{{Title: "OWASP WSTG-CONF-09, Test File Permission", URL: "https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/09-Test_File_Permission/"}},
 		Standards: check.Standards{CWE: []string{"CWE-732"}, OWASP: []string{"A02:2025"}, WSTG: []string{"WSTG-CONF-09"}, NIST: []string{"AC-3", "AC-6"}},
-		Run: func(ctx context.Context, s sys.System) []check.Result {
-			roots := collect.DocRoots(ctx, s)
-			if len(roots) == 0 {
-				return []check.Result{check.SkipR("web roots", "No document roots found in the local web server configuration")}
+		Run: forEachRoot(func(r rootFiles) check.Result {
+			switch {
+			case r.writable.n > 0:
+				return check.FailR(r.root, fmt.Sprintf("%d world-writable file(s) in the web root", r.writable.n), r.writable.evidence()...)
+			case !r.complete:
+				return check.IncompleteR(r.root, "Web root could not be fully walked")
 			}
-			var out []check.Result
-			for _, root := range roots {
-				w, err := s.Walk(ctx, root, 50000)
-				if err != nil && len(w.Files) == 0 {
-					continue
-				}
-				var bad []string
-				for _, f := range w.Files {
-					if f.Mode.Perm()&0o002 != 0 {
-						bad = append(bad, fmt.Sprintf("%04o %s", f.Mode.Perm(), f.Path))
-					}
-				}
-				switch {
-				case len(bad) > 0:
-					if len(bad) > 30 {
-						bad = append(bad[:30], fmt.Sprintf("... and %d more", len(bad)-30))
-					}
-					out = append(out, check.FailR(root, fmt.Sprintf("%d world-writable file(s) in the web root", len(bad)), bad...))
-				case !w.Complete:
-					out = append(out, check.IncompleteR(root, "Web root could not be fully walked"))
-				default:
-					out = append(out, check.PassR(root, "No world-writable files"))
-				}
-			}
-			if len(out) == 0 {
-				return []check.Result{check.SkipR("web roots", "Document roots could not be read")}
-			}
-			return out
-		},
+			return check.PassR(r.root, "No world-writable files")
+		}),
 	})
 
 	check.Register(&check.Check{

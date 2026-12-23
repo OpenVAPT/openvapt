@@ -115,22 +115,27 @@ func composeServices(path, text string, complete bool) []serviceDef {
 
 // serviceDefs returns every long-running systemd service and every Compose
 // service found in the usual application folders.
-func serviceDefs(ctx context.Context, s sys.System) []serviceDef {
+func serviceDefs(ctx context.Context, s sys.System) ([]serviceDef, []check.Result) {
 	var out []serviceDef
+	var more []check.Result
 	for _, u := range collect.Units(ctx, s) {
 		if !u.LongRunning() {
 			continue
 		}
 		out = append(out, serviceDef{Where: u.Path, Cmd: u.Get("service.execstart"), Env: u.Env(), Complete: u.Complete})
 	}
-	for _, p := range collect.ProjectFiles(ctx, s, composeNames...) {
+	paths, gap := collect.ProjectFiles(ctx, s, composeNames...)
+	for _, p := range paths {
 		r, err := sys.ReadFileNoFollow(ctx, s, p)
 		if err != nil {
 			continue
 		}
 		out = append(out, composeServices(p, string(r.Data), r.Complete)...)
 	}
-	return out
+	if gap != "" {
+		more = append(more, check.IncompleteR("compose files", gap))
+	}
+	return out, more
 }
 
 // envFold looks a variable up without regard to letter case.
@@ -234,8 +239,7 @@ func qdrantFindings(fs []collect.ConfigFile, defs []serviceDef) (bad, notes []st
 }
 
 func aiConfigRun(ctx context.Context, s sys.System) []check.Result {
-	var res []check.Result
-	defs := serviceDefs(ctx, s)
+	defs, res := serviceDefs(ctx, s)
 	for _, d := range defs {
 		bad, relevant := aiServiceFindings(d)
 		switch {
@@ -370,8 +374,8 @@ func othersCanReach(s sys.System, p string) (reach bool, why string) {
 }
 
 func mcpRun(ctx context.Context, s sys.System) []check.Result {
-	var res []check.Result
-	for _, d := range serviceDefs(ctx, s) {
+	defs, res := serviceDefs(ctx, s)
+	for _, d := range defs {
 		bad, relevant := mcpServerFindings(d)
 		switch {
 		case len(bad) > 0:

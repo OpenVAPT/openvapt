@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"strings"
 	"testing"
 
@@ -141,21 +142,21 @@ func TestWebTargetsCarryTheConfiguredPort(t *testing.T) {
 			"<VirtualHost *>\n ServerName noport.example.test\n</VirtualHost>\n",
 	}}
 	want := map[string]string{
-		"plain.example.test": "http:8080", "tls.example.test": "https:8443", "both.example.test": "https:443",
-		"sock.example.test": "http:80", "badport.example.test": "http:80", "cert.example.test": "https:9443",
+		"plain.example.test": "http:8080", "tls.example.test": "https:8443", "both.example.test": "http:80 https:443",
+		"sock.example.test": "http:80", "badport.example.test": "http:80", "cert.example.test": "http:9443", // nginx serves TLS only where a listen line says ssl
+
 		"apache.example.test": "http:8081", "apachetls.example.test": "https:8444", "std.example.test": "https:443", "noport.example.test": "http:80",
 	}
 	got := WebTargets(f)
-	if len(got) != len(want) {
-		t.Fatalf("targets: %+v", got)
-	}
+	have := map[string]string{}
 	for _, g := range got {
-		if w := want[g.Name]; w != g.Scheme+":"+g.Port {
-			t.Errorf("%s: got %s:%s, want %s", g.Name, g.Scheme, g.Port, w)
-		}
+		have[g.Name] = strings.TrimSpace(have[g.Name] + " " + g.Scheme + ":" + g.Port)
 		if !sys.ValidPort(g.Port) {
 			t.Errorf("%s: invalid port %q", g.Name, g.Port)
 		}
+	}
+	if !maps.Equal(have, want) {
+		t.Errorf("got %v, want %v", have, want)
 	}
 	for arg, p := range map[string]string{"8080": "8080", "*:443": "443", "[::]:8443": "8443", "[::1]": "", "0": "", "65536": "", "unix:/a:1": "", "$port": "", "127.0.0.1": ""} {
 		if got := listenPort(arg); got != p {

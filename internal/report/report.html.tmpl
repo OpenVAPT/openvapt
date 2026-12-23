@@ -69,7 +69,7 @@ td:first-child code,td:first-child a{white-space:nowrap}
 <table>
 <tr><th>Scope</th><td>This machine only ({{.Scan.Checks}} checks{{if .Scan.Sites}}, sites: {{join .Scan.Sites ", "}}{{end}})</td></tr>
 <tr><th>Run As Root</th><td>{{if .Scan.AsRoot}}Yes{{else}}No, some checks were skipped{{end}}</td></tr>
-<tr><th>Tool</th><td>{{.Tool.Name}} {{.Tool.Version}} (commit {{short .Tool.Commit}}){{if and .Tool.Channel (ne .Tool.Channel "stable")}} <span class="tag">Pre-Release: {{.Tool.Channel}}</span>{{end}}</td></tr>
+<tr><th>Tool</th><td>{{.Tool.Name}} {{.Tool.Version}} (commit {{short .Tool.Commit}}){{if eq .Tool.Channel "dev"}} <span class="tag">Unreleased Build</span>{{else if and .Tool.Channel (ne .Tool.Channel "stable")}} <span class="tag">Pre-Release: {{.Tool.Channel}}</span>{{end}}</td></tr>
 <tr><th>Vulnerability Data</th><td>{{with .Scan.VulnDB}}{{if .Fixture}}Test fixture data only: no CVE matching was possible (build with make vulndb or use a release build){{else}}Snapshot {{.Generated}}, {{.AgeDays}} days old, {{.Advisories}} advisories{{if .Stale}} <span class="medium">Warning: older than 90 days; newer vulnerabilities are not in it (not a failure)</span>{{end}}{{end}}{{else}}Not available{{end}}</td></tr>
 {{with .Integrity}}<tr><th>Integrity</th><td>This HTML page is not signed. The signature covers <code>report.json</code> only, made with key <code>{{.KeyID}}</code>. Run <code>openvapt verify report.json --key-id {{.KeyID}}</code>, then compare this page with the verified file.</td></tr>{{end}}
 </table>

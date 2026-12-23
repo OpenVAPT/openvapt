@@ -1,6 +1,6 @@
 # ADR 0007: Release Channels Decided by Evidence Gates
 
-Status: Accepted (2026-10-13); recorded 2026-10-14. Policy text: AGENTS.md section 5; code: `internal/channels`, `cmd/channel`, `.github/workflows/promote.yml`.
+Status: Superseded by ADR 0011 (2026-12-23). Accepted 2026-10-13; recorded 2026-10-14. Policy text: AGENTS.md section 5; code: `internal/channels`, `cmd/channel`, `.github/workflows/promote.yml`.
 
 ## Decision
 One codebase moves through four channels, alpha, beta, release candidate and stable. A build is promoted only when every gate for the next channel passes: green CI on the exact commit; for beta, the full lab suite, 7 days on alpha and an AI legal review record for that exact version with no open High risk; for rc, the installer end to end test, signing with provenance and an SBOM, and 7 days on beta; for stable, 14 days on rc and a legal record for the stable candidate itself with `public_launch_approved` true. Promotions are decided by CI and AI Cybersecurity Engineers without a per-step owner approval, and every promotion appends evidence to `release/channels.json`, which is never edited or rewritten.

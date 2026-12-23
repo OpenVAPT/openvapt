@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -24,112 +25,98 @@ func TestOfAndBase(t *testing.T) {
 
 func day(s string) time.Time { t, _ := time.Parse("2006-01-02", s); return t }
 
-func names(cs []Check, passed bool) []string {
+func failed(cs []Check) []string {
 	var out []string
 	for _, c := range cs {
-		if c.Passed == passed {
+		if !c.Passed {
 			out = append(out, c.Name)
 		}
 	}
 	return out
 }
 
-// The full life of one version: every gate must block until its evidence
-// exists, and every promotion must be recorded.
-func TestPromotionLifecycle(t *testing.T) {
-	s := &State{Schema: "openvapt.channels/1", Next: "v0.1.0", Current: map[Channel]Release{}}
-	legal := LegalReview{Version: "v0.1.0-alpha.1", Reviewed: "2026-10-13", Reviewer: "AI legal reviewer", PublicLaunchApproved: true}
-	ev := Evidence{Commit: "aaa", CIGreen: true, LabPass: true, Legal: legal, Now: day("2026-10-13")}
+// ready is a state with only a retired Alpha, and evidence that passes.
+func ready() (*State, Evidence) {
+	alpha := Release{Channel: Alpha, Version: "v0.2.0-alpha.2", Commit: "old", Date: "2026-12-10"}
+	s := &State{Schema: "openvapt.channels/1", Next: "v0.2.0", Current: map[Channel]Release{Alpha: alpha}, History: []Release{alpha}}
+	docs := map[string]string{}
+	for _, p := range LegalDocuments {
+		docs[p] = fmt.Sprintf("%x", sha256.Sum256([]byte(p)))
+	}
+	return s, Evidence{Document: func(p string) ([]byte, error) { return []byte(p), nil }, Commit: "aaa", CIGreen: true, LabPass: true, InstallerE2E: true, Signed: true, Now: day("2026-12-23"),
+		Legal: LegalReview{Version: "v0.2.0", Commit: "aaa", Reviewed: "2026-12-23", Reviewer: "AI legal reviewer", PublicLaunchApproved: true, Documents: docs}}
+}
 
-	if ok, cs := Gate(s, Beta, ev); ok {
-		t.Fatalf("beta before any alpha must fail: %v", cs)
+// Each missing piece of evidence must stop the release by itself.
+func TestEveryGateBlocksAlone(t *testing.T) {
+	s, e := ready()
+	if ok, cs := Gate(s, e); !ok {
+		t.Fatalf("complete evidence must pass, failed: %v", failed(cs))
 	}
-	ok, cs := Gate(s, Alpha, ev)
-	if !ok {
-		t.Fatalf("alpha gate: %v", names(cs, false))
+	for name, c := range map[string]struct {
+		gate   string
+		change func(*Evidence)
+	}{
+		"ci":                     {"CI Green", func(e *Evidence) { e.CIGreen = false }},
+		"lab":                    {"Lab Proof", func(e *Evidence) { e.LabPass = false }},
+		"installer":              {"Installer Test", func(e *Evidence) { e.InstallerE2E = false }},
+		"signatures":             {"Signed Release", func(e *Evidence) { e.Signed = false }},
+		"no legal record":        {"Legal Review", func(e *Evidence) { e.LegalErr = errors.New("missing") }},
+		"legal, other version":   {"Legal Review", func(e *Evidence) { e.Legal.Version = "Unreleased" }},
+		"legal, other commit":    {"Legal Review", func(e *Evidence) { e.Legal.Commit = "bbb" }},
+		"legal, no commit":       {"Legal Review", func(e *Evidence) { e.Legal.Commit = "" }},
+		"legal, open high risk":  {"Legal Review", func(e *Evidence) { e.Legal.OpenHighRisks = 1 }},
+		"legal, negative count":  {"Legal Review", func(e *Evidence) { e.Legal.OpenHighRisks = -1 }},
+		"legal, stale hash":      {"Legal Review", func(e *Evidence) { e.Legal.Documents["EULA.md"] = "00" }},
+		"legal, missing hash":    {"Legal Review", func(e *Evidence) { delete(e.Legal.Documents, "PRIVACY.md") }},
+		"legal, no hashes":       {"Legal Review", func(e *Evidence) { e.Legal.Documents = nil }},
+		"legal, not compared":    {"Legal Review", func(e *Evidence) { e.Document = nil }},
+		"legal, unreadable":      {"Legal Review", func(e *Evidence) { e.Document = func(string) ([]byte, error) { return nil, errors.New("gone") } }},
+		"no public sign-off":     {"Public Release Sign-Off", func(e *Evidence) { e.Legal.PublicLaunchApproved = false }},
+		"code changed since":     {"Legal Review", func(e *Evidence) { e.Commit = "ccc" }},
+		"no commit, legal blank": {"New Build", func(e *Evidence) { e.Commit, e.Legal.Commit = "", "" }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, e := ready()
+			c.change(&e)
+			ok, cs := Gate(s, e)
+			if ok || !slices.Contains(failed(cs), c.gate) {
+				t.Errorf("ok=%v, failed %v, want %s to fail", ok, failed(cs), c.gate)
+			}
+		})
 	}
-	if r := s.Promote(Alpha, ev, cs); r.Version != "v0.1.0-alpha.1" || r.Commit != "aaa" {
-		t.Fatalf("alpha release %+v", r)
-	}
-	if ok, _ := Gate(s, Alpha, ev); ok {
-		t.Error("the same commit must not become a second alpha")
-	}
+}
 
-	// Beta needs 7 days of soak and the alpha commit's own evidence.
-	if ok, cs := Gate(s, Beta, ev); ok || names(cs, false)[0] != "Soak Time" {
-		t.Errorf("beta on day 0 must fail only on soak, got %v", names(cs, false))
+func TestStableRelease(t *testing.T) {
+	s, e := ready()
+	if got := s.Text(); !strings.Contains(got, "alpha v0.2.0-alpha.2 old") || s.Highest() != Alpha {
+		t.Fatalf("until Stable exists the installer needs the last alpha: %q", got)
 	}
-	ev.Now = day("2026-10-20")
-	if ok, cs := Gate(s, Beta, Evidence{Commit: "bbb", CIGreen: true, LabPass: true, Legal: legal, Now: ev.Now}); ok {
-		t.Errorf("evidence for another commit must not promote: %v", cs)
+	_, cs := Gate(s, e)
+	r := s.Promote(e, cs)
+	if r.Channel != Stable || r.Version != "v0.2.0" || r.Commit != "aaa" || r.Date != "2026-12-23" || len(r.Evidence) != len(cs) {
+		t.Fatalf("release %+v", r)
 	}
-	risky := ev
-	risky.Legal.OpenHighRisks = 1
-	if ok, _ := Gate(s, Beta, risky); ok {
-		t.Error("open High legal risks must block beta")
+	if s.Next != "v0.3.0" || s.Highest() != Stable {
+		t.Errorf("next %s, highest %s", s.Next, s.Highest())
 	}
-	missing := ev
-	missing.LegalErr = errors.New("missing")
-	if ok, _ := Gate(s, Beta, missing); ok {
-		t.Error("a missing legal record must block beta")
+	if len(s.History) != 2 || s.History[0].Version != "v0.2.0-alpha.2" {
+		t.Errorf("the history must keep every earlier build: %+v", s.History)
 	}
-	ok, cs = Gate(s, Beta, ev)
-	if !ok {
-		t.Fatalf("beta gate: %v", names(cs, false))
+	if got := s.Text(); strings.Contains(got, "alpha") || !strings.Contains(got, "stable v0.2.0 aaa 2026-12-23\n") {
+		t.Errorf("the installer list must offer Stable only: %q", got)
 	}
-	s.Promote(Beta, ev, cs)
-	ev.Legal.Version = "v0.1.0-beta.1" // the legal reviewer re-reviews each build before it moves up
-
-	// RC needs installer and signing evidence.
-	ev.Now = day("2026-10-27")
-	if ok, _ := Gate(s, RC, ev); ok {
-		t.Error("rc without installer and signing evidence must fail")
-	}
-	ev.InstallerE2E, ev.Signed = true, true
-	ok, cs = Gate(s, RC, ev)
-	if !ok {
-		t.Fatalf("rc gate: %v", names(cs, false))
-	}
-	if r := s.Promote(RC, ev, cs); r.Version != "v0.1.0-rc.1" {
-		t.Errorf("rc version %s", r.Version)
-	}
-	ev.Legal.Version = "v0.1.0-rc.1"
-
-	// Stable needs 14 days and the public release sign-off.
-	ev.Now = day("2026-11-05")
-	if ok, _ := Gate(s, Stable, ev); ok {
-		t.Error("stable after 9 days must fail")
-	}
-	ev.Now = day("2026-11-10")
-	noSign := ev
-	noSign.Legal.PublicLaunchApproved = false
-	if ok, _ := Gate(s, Stable, noSign); ok {
-		t.Error("stable without public sign-off must fail")
-	}
-	ok, cs = Gate(s, Stable, ev)
-	if !ok {
-		t.Fatalf("stable gate: %v", names(cs, false))
-	}
-	if r := s.Promote(Stable, ev, cs); r.Version != "v0.1.0" || r.Commit != "aaa" {
-		t.Errorf("stable %+v", r)
-	}
-	if s.Next != "v0.2.0" || s.Highest() != Stable || len(s.History) != 4 {
-		t.Errorf("state after stable: next %s highest %s history %d", s.Next, s.Highest(), len(s.History))
-	}
-	if ok, _ := Gate(s, Beta, ev); ok {
-		t.Error("the legal review for v0.1.0 must not cover the v0.2.0 cycle")
+	// The same commit and the same legal record cannot release again.
+	if ok, cs := Gate(s, e); ok || !slices.Contains(failed(cs), "New Build") || !slices.Contains(failed(cs), "Legal Review") {
+		t.Errorf("a second release of the same build passed: %v", cs)
 	}
 
 	p := filepath.Join(t.TempDir(), "c.json")
 	if err := s.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	back, err := Load(p)
-	if err != nil || back.Current[Stable].Version != "v0.1.0" {
+	if back, err := Load(p); err != nil || back.Current[Stable].Version != "v0.2.0" {
 		t.Fatalf("round trip: %v %+v", err, back)
-	}
-	if got := back.Text(); got == "" || back.NextVersion(Alpha) != "v0.2.0-alpha.1" {
-		t.Errorf("text %q next alpha %s", got, back.NextVersion(Alpha))
 	}
 }
 
@@ -149,54 +136,48 @@ func TestRepositoryStateIsValid(t *testing.T) {
 	}
 	// The record must be self-describing (AGENTS.md 5.8): it names the
 	// accepted High risks and hashes every legal document it reviewed.
-	if len(lr.Documents) == 0 {
-		t.Error("legal review record lists no reviewed documents")
-	}
-	for _, must := range []string{"LICENSE", "EULA.md", "ACCEPTABLE_USE.md", "DISCLAIMER.md", "PRIVACY.md", "TEACHING.md", "internal/terms/terms.go"} {
-		if _, ok := lr.Documents[must]; !ok {
-			t.Errorf("legal review record does not hash %s", must)
-		}
-	}
 	if lr.OpenHighRisks == 0 && len(lr.AcceptedHighRisks) == 0 {
 		t.Error("open_high_risks is 0 but no accepted High risks are named; the register records accepted Highs")
 	}
-	if stale := lr.StaleDocuments("../.."); len(stale) > 0 {
+	if stale := lr.StaleDocuments(from("../..")); len(stale) > 0 {
 		t.Errorf("legal documents changed since the AI legal reviewer's record; a new review entry is needed for: %v", stale)
 	}
 }
 
+func from(root string) func(string) ([]byte, error) {
+	return func(p string) ([]byte, error) { return os.ReadFile(filepath.Join(root, p)) } // #nosec G304 -- test files
+}
+
 func TestStaleDocuments(t *testing.T) {
+	all := LegalDocuments
+	LegalDocuments = nil
+	defer func() { LegalDocuments = all }()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "a.md"), []byte("hello\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	sum := fmt.Sprintf("%x", sha256.Sum256([]byte("hello\n")))
 	lr := LegalReview{Documents: map[string]string{"a.md": sum}}
-	if s := lr.StaleDocuments(dir); len(s) != 0 {
+	if s := lr.StaleDocuments(from(dir)); len(s) != 0 {
 		t.Errorf("matching document reported stale: %v", s)
 	}
 	lr.Documents["a.md"] = "0000"
 	lr.Documents["missing.md"] = sum
-	s := lr.StaleDocuments(dir)
+	s := lr.StaleDocuments(from(dir))
 	if len(s) != 2 || s[0] != "a.md" || !strings.HasPrefix(s[1], "missing.md: ") {
 		t.Errorf("stale and missing documents not reported: %v", s)
 	}
 }
 
-// Evidence without the tested commit must never promote beyond Alpha.
-func TestGateRequiresTheTestedCommit(t *testing.T) {
-	s := &State{Next: "v0.1.0", Current: map[Channel]Release{Alpha: {Channel: Alpha, Version: "v0.1.0-alpha.1", Commit: "aaa", Date: "2026-10-01"}}}
-	legal := LegalReview{Version: "v0.1.0-alpha.1", Reviewed: "2026-10-01", Reviewer: "AI legal reviewer"}
-	ev := Evidence{CIGreen: true, LabPass: true, Legal: legal, Now: day("2026-10-20")}
-	if ok, cs := Gate(s, Beta, ev); ok {
-		t.Fatalf("promotion without a commit passed: %v", cs)
-	}
-	ev.Commit = "aaa"
-	if ok, cs := Gate(s, Beta, ev); !ok {
-		t.Fatalf("with the tested commit it should pass: %v", names(cs, false))
-	}
-	s.Next = "v0.2.0"
-	if ok, _ := Gate(s, Beta, ev); ok {
-		t.Error("an alpha from another cycle must not be promoted under the new version")
+// A record that leaves the risk count out must not read as "0 open".
+func TestLegalRecordMustStateOpenRisks(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "l.json")
+	for body, ok := range map[string]bool{`{"version":"v1.0.0"}`: false, `{"version":"v1.0.0","open_high_risks":null}`: false, `{"version":"v1.0.0","open_high_risks":0}`: true} {
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := LoadLegal(p); (err == nil) != ok {
+			t.Errorf("%s: err = %v", body, err)
+		}
 	}
 }

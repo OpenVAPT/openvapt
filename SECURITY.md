@@ -12,7 +12,7 @@ There is no email channel. GitHub holds the report. We aim to acknowledge a repo
 
 ## Supported Versions
 
-We intend to fix security flaws only in the latest minor release, on a voluntary basis and without any obligation. While no stable release exists, "latest minor release" means the most recent build on the most mature release channel (see https://openvapt.com/channels.html); a fix lands on main and reaches users through the next promoted build, never by patching an older pre-release.
+We intend to fix security flaws only in the latest minor release, on a voluntary basis and without any obligation. Until the first Stable release exists, "latest minor release" means the most recent pre-release build (see https://openvapt.com/channels.html). A fix lands on main and reaches users of published builds only through the next Stable release, which must pass every release gate, including its own legal review, so we promise no date. Fixes are not added to builds already published: older releases, including every pre-release build, are not patched and may be withdrawn.
 
 ## Code Built by AI Cybersecurity Engineers
 

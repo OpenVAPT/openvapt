@@ -95,9 +95,10 @@
       }],
     ['open_site_page', 'Open another page of this website in the current tab.',
       { url: text('A path or address on this website, for example /download.html.') }, ['url'], false,
-      ({ url }) => {
+      async ({ url }) => {
         const target = local(url);
-        if (!target || !url) throw new Error('only pages of this website can be opened');
+        const pages = [...(await read('/sitemap.xml')).matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]).pathname);
+        if (!target || !url || !pages.includes(target.pathname)) throw new Error('only public pages of this website can be opened; use list_site_pages');
         setTimeout(() => location.assign(target.href), 60);
         return 'Opening ' + target.pathname;
       }],

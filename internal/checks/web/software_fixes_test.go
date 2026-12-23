@@ -136,6 +136,11 @@ func TestDocRootArchiveSplit(t *testing.T) {
 	if r.Status != check.Fail || !strings.Contains(ev, "site.tar.gz") || !strings.Contains(ev, "chain.pem") || !strings.Contains(ev, "release-1.0.tgz (in a download folder, expected)") {
 		t.Errorf("review items wrong: %+v", r)
 	}
+	first := f.Infos
+	f = webFake(conf, nil) // a new scan: one walk is shared by a whole scan
+	for p, i := range first {
+		f.Infos[p] = i
+	}
 	f.Infos["/var/www/shop/server-key.pem"] = sys.FileInfo{Path: "/var/www/shop/server-key.pem", Mode: 0o600}
 	f.Infos["/var/www/shop/backup-2026.tar.gz"] = sys.FileInfo{Path: "/var/www/shop/backup-2026.tar.gz", Mode: 0o644}
 	r = one(t, "WEB-DOC-001", f)

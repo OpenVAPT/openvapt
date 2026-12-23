@@ -70,6 +70,17 @@ func TestGitHeadOnRealRepository(t *testing.T) {
 	run("commit", "-q", "-m", "code")
 	code := run("rev-parse", "HEAD")
 
+	// A document is read from the commit, not from the working tree.
+	write("CITATION.cff", "changed\n")
+	if b, err := gitFile(dir, code, "CITATION.cff"); err != nil || string(b) != "version: \"0.0.0\"\n" {
+		t.Errorf("gitFile = %q, %v", b, err)
+	}
+	for _, bad := range [][2]string{{code, "missing"}, {code[:12], "main.go"}, {"--output=x", "main.go"}, {code, "-x"}} {
+		if _, err := gitFile(dir, bad[0], bad[1]); err == nil {
+			t.Errorf("gitFile accepted %v", bad)
+		}
+	}
+
 	// The record commit: release/ plus CITATION.cff, as promote.yml's record job writes.
 	write("release/channels.json", "{}\n")
 	write("CITATION.cff", "version: \"0.1.0-alpha.1\"\n")

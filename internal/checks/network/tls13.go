@@ -27,7 +27,7 @@ func init() {
 			{Title: "NIST SP 800-52 Rev. 2, Guidelines for TLS Implementations", URL: "https://csrc.nist.gov/pubs/sp/800/52/r2/final"},
 		},
 		Standards: check.Standards{CWE: []string{"CWE-326", "CWE-327"}, OWASP: []string{"A04:2025"}, WSTG: []string{"WSTG-CRYP-01"}, NIST: []string{"SC-8", "SC-13"}, CISTopic: "TLS protocol versions"},
-		Run: func(ctx context.Context, s sys.System) []check.Result {
+		Run: withGaps(func(ctx context.Context, s sys.System) []check.Result {
 			targets := tlsTargets(s)
 			if len(targets) == 0 {
 				return []check.Result{check.SkipR("TLS", "No local implicit TLS service was found")}
@@ -35,7 +35,7 @@ func init() {
 			var out []check.Result
 			for _, t := range targets {
 				target := t[1] + " on port " + t[0]
-				info, err := s.TLS(ctx, t[0], t[1], tls.VersionTLS12, tls.VersionTLS13)
+				info, err := handshake(ctx, s, t)
 				switch {
 				case err != nil:
 					out = append(out, check.IncompleteR(target, "No TLS handshake succeeded, so TLS 1.3 support could not be verified", err.Error()))
@@ -46,6 +46,6 @@ func init() {
 				}
 			}
 			return out
-		},
+		}),
 	})
 }

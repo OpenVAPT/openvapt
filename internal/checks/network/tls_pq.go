@@ -3,9 +3,11 @@ package network
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"strings"
 
 	"github.com/openvapt/openvapt/internal/check"
+	"github.com/openvapt/openvapt/internal/checks/collect"
 	"github.com/openvapt/openvapt/internal/sys"
 )
 
@@ -29,7 +31,7 @@ func init() {
 			{Title: "Go standard library, crypto/tls: CurveID X25519MLKEM768", URL: "https://pkg.go.dev/crypto/tls#CurveID"},
 		},
 		Standards: check.Standards{CWE: []string{"CWE-326", "CWE-327"}, OWASP: []string{"A04:2025"}, WSTG: []string{"WSTG-CRYP-01"}, NIST: []string{"SC-8", "SC-13"}, CISTopic: "TLS key exchange"},
-		Run: func(ctx context.Context, s sys.System) []check.Result {
+		Run: withGaps(func(ctx context.Context, s sys.System) []check.Result {
 			targets := tlsTargets(s)
 			if len(targets) == 0 {
 				return []check.Result{check.SkipR("TLS", "No local implicit TLS service was found")}
@@ -37,7 +39,11 @@ func init() {
 			var out []check.Result
 			for _, t := range targets {
 				target := t[1] + " on port " + t[0]
-				info, err := s.TLS(ctx, t[0], t[1], tls.VersionTLS12, tls.VersionTLS13)
+				info, err := handshake(ctx, s, t)
+				if errors.Is(err, collect.ErrOffLoopback) {
+					out = append(out, check.IncompleteR(target, "Not assessed: "+err.Error()))
+					continue
+				}
 				if err != nil {
 					out = append(out, check.SkipR(target, "No TLS handshake succeeded on this port, so there is no key exchange to assess"))
 					continue
@@ -61,7 +67,7 @@ func init() {
 				}
 			}
 			return out
-		},
+		}),
 	})
 }
 

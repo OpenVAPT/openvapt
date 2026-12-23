@@ -27,11 +27,13 @@ func siteResult(t *testing.T, id string, f sys.System) check.Result {
 // must fail.
 func TestLocalOnlyThirdReadBack(t *testing.T) {
 	shopLocal := "<VirtualHost *:443>\n ServerName " + shop + "\n" + apaMetricsLocal + "\n</VirtualHost>\n"
-	public := "<VirtualHost 203.0.113.5:443>\n ServerName " + shop + "\n" + apaMetricsLocal + "\n</VirtualHost>\n"
+	// The address is a name, which this scan does not resolve: the site is
+	// still requested, so the main server cases below stay strict.
+	public := "<VirtualHost web.example.test:443>\n ServerName " + shop + "\n" + apaMetricsLocal + "\n</VirtualHost>\n"
 	for _, tc := range []struct{ name, main, sites string }{
 		// 1: the Apache main server answers for the Listen address no virtual host claims.
 		{"main server proxies the path", apaMain + "Listen 443\n", public + "ProxyPass /metrics http://127.0.0.1:9100/metrics\n"},
-		{"main server on a second Listen address", apaMain + "Listen 203.0.113.5:443\nListen 203.0.113.6:443\n", public},
+		{"main server on a second Listen address", apaMain + "Listen web.example.test:443\nListen 203.0.113.6:443\n", public},
 		// 2: relative includes resolve under a ServerRoot that is not read.
 		{"ServerRoot outside the folders read", "ServerRoot \"/opt/apache\"\nInclude conf/extra/*.conf\n" + apaMain, shopLocal},
 		// 3: an include path with a variable.
@@ -51,6 +53,14 @@ func TestLocalOnlyThirdReadBack(t *testing.T) {
 	f.Files["/etc/apache2/apache2.conf"] = apaMain + "Listen 443\n"
 	if r := shopResult(t, "WEB-EXP-013", f); r.Status != check.Pass {
 		t.Errorf("Apache, main server restricted as well: want pass, got %+v", r)
+	}
+
+	// Bound to a literal address, the site is never judged from what the main
+	// server answers on loopback: not a pass, whatever that answer is.
+	f = apaFiles(strings.Replace(public, "web.example.test", "203.0.113.5", 1))
+	f.Files["/etc/apache2/apache2.conf"] = apaMain + "Listen 443\n"
+	if r := shopResult(t, "WEB-EXP-013", f); r.Status != check.Incomplete || !strings.Contains(r.Message, "127.0.0.1") {
+		t.Errorf("Apache, site on a literal address: want incomplete, got %+v", r)
 	}
 
 	// 1: nginx holds the port on loopback, Apache on a public address.

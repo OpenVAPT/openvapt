@@ -24,6 +24,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"time"
 
@@ -103,7 +104,7 @@ func cmdVersion() {
 	fmt.Printf("OpenVAPT %s (commit %s, %s/%s)\nChannel: %s\n%s\nhttps://openvapt.com\n",
 		version.Version, version.Commit, runtime.GOOS, runtime.GOARCH, version.ChannelName(), terms.Tagline)
 	if version.PreRelease() {
-		fmt.Println("This is a pre-release build: it may be incomplete or wrong and is used 100% at your own risk.")
+		fmt.Println("This is an unreleased build: it passed no release gate, may be incomplete or wrong and is used 100% at your own risk.")
 	}
 	if h, e := vulndb.EmbeddedHeader(); e == nil {
 		fmt.Printf("Vulnerability data: snapshot %s (fixture: %t)\n", h.Generated, h.Fixture)
@@ -443,7 +444,9 @@ Operations that depend on this machine (not listed above, by pattern):
          above. Those lines are the whole list of paths; no other path is
          requested. Each request goes over http or https to the port that
          site's own listen or VirtualHost line names (80 or 443 when it names
-         none). One HEAD request per site asks for /actuator/heapdump (status
+         none). A site recognised as not answering on 127.0.0.1 is not
+         requested; not every such site can be recognised.
+         One HEAD request per site asks for /actuator/heapdump (status
          and headers only, no body), and one GET request per site for /
          carries the fixed header Origin: https://openvapt-cors-probe.invalid
   tls    handshakes with 127.0.0.1 on the local TLS ports, with each site name
@@ -497,6 +500,11 @@ func cmdScan(ctx context.Context, args []string) error {
 		fmt.Println("Note: not running as root. Checks that need protected files will be skipped.")
 	}
 	fmt.Printf("Scanning this machine with %d checks (read-only, local only)...\n", len(engine.Select(opts)))
+	if os.Getenv("GOGC") == "" {
+		// Most memory is the advisory list, which stays for the whole scan.
+		// Collect earlier so a small server does not pay for it twice.
+		debug.SetGCPercent(40)
+	}
 	r := engine.Run(ctx, sys.NewLive(), opts)
 	return finish(r, f)
 }

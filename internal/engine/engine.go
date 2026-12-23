@@ -225,6 +225,7 @@ func runOne(parent context.Context, s sys.System, c *check.Check, timeout time.D
 		res      []check.Result
 		panicked any
 	}
+	before := cutSearches(s)
 	done := make(chan outcome, 1) // buffered: an abandoned check never blocks on send
 	go func() {
 		defer func() {
@@ -246,6 +247,11 @@ func runOne(parent context.Context, s sys.System, c *check.Check, timeout time.D
 			res = []check.Result{{Status: check.Error, Target: c.ID, Message: stopReason(parent, timeout)}}
 		} else {
 			res = o.res
+			if cutSearches(s) > before {
+				// Checks run side by side, so this can also name a check whose
+				// own search was complete. It never leaves one out.
+				res = append(res[:len(res):len(res)], check.IncompleteR(c.ID, "A file search stopped at its limit while this check ran, so files may be missing from the result. A folder with a very large number of entries causes this"))
+			}
 		}
 	case <-ctx.Done():
 		res = []check.Result{{Status: check.Error, Target: c.ID, Message: stopReason(parent, timeout)}}
@@ -272,6 +278,15 @@ func runOne(parent context.Context, s sys.System, c *check.Check, timeout time.D
 	return f
 }
 
+// cutSearches counts the file searches that stopped at their limit so far, on
+// a system that counts them.
+func cutSearches(s sys.System) int64 {
+	if c, ok := s.(interface{ CutSearches() int64 }); ok {
+		return c.CutSearches()
+	}
+	return 0
+}
+
 // containerSkip records a host-only check as Skipped inside a container.
 func containerSkip(c *check.Check, ctr collect.Container) report.Finding {
 	f := report.FromCheck(c)
@@ -294,15 +309,15 @@ func overall(rs []check.Result) check.Status {
 	return check.Skip
 }
 
-// limitations adds a pre-release notice to the standard limitations when
-// the report was produced by an Alpha, Beta, Release Candidate or local build.
+// limitations adds an unreleased build notice to the standard limitations when
+// the report was produced by anything other than a Stable release.
 func limitations(ctr collect.Container) []string {
 	out := append([]string{}, report.Limitations...)
 	if ctr.Inside {
 		out = append(out, "This scan ran inside a container ("+ctr.Type+"; "+ctr.Evidence+"). Boot loader, Secure Boot, kernel module, non-namespaced kernel parameter, host mount, time synchronisation, host firewall and audit daemon checks were skipped because those settings belong to the host; scan the host itself to assess them.")
 	}
 	if version.PreRelease() {
-		out = append(out, "This report was produced by a pre-release build of OpenVAPT ("+version.ChannelName()+", "+version.Version+"). Pre-release builds may be incomplete or wrong; confirm important findings by hand.")
+		out = append(out, "This report was produced by a build of OpenVAPT that is not a Stable release ("+version.ChannelName()+", "+version.Version+"). It may be incomplete or wrong; confirm important findings by hand.")
 	}
 	return out
 }

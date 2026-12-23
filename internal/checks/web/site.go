@@ -9,6 +9,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 
@@ -32,6 +33,25 @@ type Site struct {
 	// listen or <VirtualHost> directive.
 	Port string
 	Home sys.HTTPResponse
+	// plain holds what every plain HTTP port of this name answered.
+	plain []fetched
+}
+
+// fetched is one configured target and what its home page answered.
+type fetched struct {
+	site Site
+	err  error
+	// other marks a block on another address, when a block of the same name
+	// and port did answer.
+	other bool
+}
+
+// label is the target name of a result about this block.
+func (f fetched) label() string {
+	if f.other {
+		return f.site.Label() + collect.OtherAddress
+	}
+	return f.site.Label()
 }
 
 // Label names the site in results: the host name, with the port when it is
@@ -47,7 +67,16 @@ func (st Site) request(path string) sys.HTTPRequest {
 	return sys.HTTPRequest{Scheme: scheme, Vhost: st.Name, Port: st.Port, Path: path}
 }
 
-var cache sync.Map // key: System -> discovered
+var cache sync.Map // key: System -> *siteScan
+
+// siteScan is the discovery of one scan. Checks run side by side, and turn
+// lets one of them make the requests while the others wait, so each home page
+// is requested once. A check that runs out of time leaves what it has.
+type siteScan struct {
+	turn chan struct{}
+	got  map[collect.WebTarget]fetched
+	done *discovered
+}
 
 // discovered is the result of one site discovery: the sites whose home
 // page answered, and the configured targets that did not (reported as
@@ -62,40 +91,68 @@ type discovered struct {
 func Sites(ctx context.Context, s sys.System) []Site { return discover(ctx, s).sites }
 
 func discover(ctx context.Context, s sys.System) discovered {
-	if v, ok := cache.Load(s); ok {
-		return v.(discovered)
+	v, _ := cache.LoadOrStore(s, &siteScan{turn: make(chan struct{}, 1), got: map[collect.WebTarget]fetched{}})
+	scan := v.(*siteScan)
+	select {
+	case scan.turn <- struct{}{}:
+		defer func() { <-scan.turn }()
+	case <-ctx.Done():
+		return discovered{} // the engine reports the timeout
+	}
+	if scan.done != nil {
+		return *scan.done
 	}
 	var d discovered
 	// One site per name and port. A name that answers over https is judged
 	// over https only, which is what visitors should reach (WEB-TLS-001
 	// checks the redirect); its http targets are fetched but not judged.
-	type fetched struct {
-		site Site
-		err  error
-	}
 	var all []fetched
+	plain := map[string][]fetched{}
 	httpsOK := map[string]bool{}
 	judged := map[string]bool{}
 	for _, t := range collect.WebTargets(s) {
-		f := fetched{site: Site{Name: t.Name, HTTPS: t.Scheme == "https", Port: t.Port}}
-		f.site.Home, f.err = s.HTTPDo(ctx, f.site.request("/"))
+		f, ok := scan.got[t]
+		if !ok {
+			f.site = Site{Name: t.Name, HTTPS: t.Scheme == "https", Port: t.Port}
+			if t.OffLoopback {
+				f.err = collect.ErrOffLoopback
+				f.other = !collect.OffLoopback(s, t.Name, t.Port)
+			} else {
+				f.site.Home, f.err = s.HTTPDo(ctx, f.site.request("/"))
+			}
+			if ctx.Err() != nil {
+				return discovered{} // stopped: this answer says nothing about the site
+			}
+			scan.got[t] = f
+		}
 		httpsOK[t.Name] = httpsOK[t.Name] || f.site.HTTPS && f.err == nil
+		if !f.site.HTTPS {
+			plain[t.Name] = append(plain[t.Name], f)
+		}
 		all = append(all, f)
 	}
 	for _, f := range all {
 		if f.err == nil && (f.site.HTTPS || !httpsOK[f.site.Name]) {
 			judged[f.site.Name] = true
+			f.site.plain = plain[f.site.Name]
 			d.sites = append(d.sites, f.site)
 		}
 	}
 	for _, f := range all {
-		if f.err == nil || !f.site.HTTPS && judged[f.site.Name] {
+		if f.err == nil || !f.site.HTTPS && (httpsOK[f.site.Name] || judged[f.site.Name] && !f.other) {
 			continue // answered, or the name answered on another target
+		}
+		if errors.Is(f.err, collect.ErrOffLoopback) {
+			d.failed = append(d.failed, check.IncompleteR(f.label(), "Not assessed: "+f.err.Error()))
+			continue
 		}
 		req := f.site.request("/")
 		d.failed = append(d.failed, check.IncompleteR(f.site.Label(), "Configured site did not answer over "+req.Scheme+" on 127.0.0.1 port "+req.EffectivePort()+"; it was not assessed"))
 	}
-	cache.Store(s, d)
+	for _, g := range collect.WebGaps(s) {
+		d.failed = append(d.failed, check.IncompleteR("web server configuration", g))
+	}
+	scan.done = &d
 	return d
 }
 

@@ -265,7 +265,7 @@ var governanceRisk = []Module{
 			}},
 			{"Cadence, Baselines and Drift", []string{
 				"Choose a cadence and keep it: for example a scheduled scan every week, and another after every planned change. NIST SP 800-137 describes this as continuous monitoring, with frequencies chosen by risk.",
-				"A baseline is a report you accept as the known state. openvapt scan --baseline old/report.json compares a new scan with it as it runs. openvapt diff old.json new.json compares any two reports and lists what was fixed and what is new. From v0.2.0-alpha.3, only a check that failed before and passes now counts as fixed, and one that could not be read this time is listed as Not Confirmed. Older versions can list it as Fixed. Drift is any change between baselines that nobody planned. A new listening port or a new failed check after a quiet week deserves a question.",
+				"A baseline is a report you accept as the known state. openvapt scan --baseline old/report.json compares a new scan with it as it runs. openvapt diff old.json new.json compares any two reports and lists what was fixed and what is new. From v0.2.0, only a check that failed before and passes now counts as fixed, and one that could not be read this time is listed as Not Confirmed. Older versions can list it as Fixed. Drift is any change between baselines that nobody planned. A new listening port or a new failed check after a quiet week deserves a question.",
 				"Record the date of the vulnerability snapshot with each baseline. Two reports built on different snapshots can differ without the host changing at all.",
 			}},
 			{"Worked Example: Four Weeks on One Host", []string{
@@ -286,7 +286,7 @@ var governanceRisk = []Module{
 		Lab: []string{
 			"Run: openvapt demo --lab vulnerable --out p27a and accept its report as the baseline. Count the failed checks.",
 			"Run: openvapt demo --lab hardened --baseline p27a/report.json --out p27b and read how the new report marks what changed.",
-			"Run: openvapt diff p27a/report.json p27b/report.json and read its headings: Fixed, New and Still Open. From v0.2.0-alpha.3, a scan that could not decide a check lists it under Not Confirmed instead of Fixed. Say what each list means for the next scan.",
+			"Run: openvapt diff p27a/report.json p27b/report.json and read its headings: Fixed, New and Still Open. From v0.2.0, a scan that could not decide a check lists it under Not Confirmed instead of Fixed. Say what each list means for the next scan.",
 			"Write a cadence for a server you are responsible for: how often, after which events, who reads the diff and where baselines are kept.",
 			"List five kinds of exposure for that server that a tool running on the host cannot see, and name who could check each one.",
 		},

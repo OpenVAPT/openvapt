@@ -6,11 +6,13 @@ import (
 	"io/fs"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
 	"github.com/openvapt/openvapt/internal/check"
+	"github.com/openvapt/openvapt/internal/checks/collect"
 	"github.com/openvapt/openvapt/internal/sys"
 )
 
@@ -23,28 +25,42 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:L/A:N",
 		Summary:   "Checks that every site redirects http:// requests to https://.",
 		Rationale: "Pages served over plain HTTP can be read and changed by anyone on the network path, including injected malware and stolen session cookies.",
-		Detection: "Requests http://<site>/ through 127.0.0.1 port 80 without following redirects. A site whose own configuration serves plain HTTP on another port (for example 8080) is judged by the home page already fetched on that port. A 301/302/307/308 to an https:// URL passes, as does a refused connection (nothing listens on port 80). Any other response fails. A timeout or other error is Incomplete, because a slow or half-open port 80 proves nothing.",
+		Detection: "Requests http://<site>/ through 127.0.0.1 port 80 without following redirects. Every other port where the site's own configuration serves plain HTTP (for example 8080) is judged too, by the home page already fetched there. A 301/302/307/308 to an https:// URL passes, as does a refused connection (nothing listens on port 80). Any other response fails. A timeout or other error is Incomplete, because a slow or half-open port 80 proves nothing.",
 		Fix:       "Apache: in the port 80 vhost add  Redirect permanent / https://<site>/ . nginx: return 301 https://$host$request_uri; . Get a free certificate with certbot if HTTPS is not set up yet.",
 		Verify:    "curl -sI http://<site>/  should show a 301 with Location: https://...",
 		Refs:      []check.Ref{{Title: "OWASP Transport Layer Security Cheat Sheet", URL: "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html"}},
 		Standards: check.Standards{CWE: []string{"CWE-319"}, OWASP: []string{"A04:2025"}, ASVS: []string{"12.2.1"}, WSTG: []string{"WSTG-CRYP-01"}, NIST: []string{"SC-8"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
+			port80 := map[string]fetched{} // a name can have several HTTPS ports
 			return ForEachSite(ctx, s, func(st Site) check.Result {
-				r, err := st.Home, error(nil)
-				if st.HTTPS || st.Port == "" || st.Port == sys.DefaultPort("http") {
-					r, err = s.HTTPDo(ctx, sys.HTTPRequest{Scheme: "http", Vhost: st.Name, Port: sys.DefaultPort("http"), Path: "/"})
+				if !st.HTTPS {
+					return judgePlain(s, fetched{site: st}) // each plain HTTP port is a site of its own
 				}
-				if err != nil {
-					if notServed(err) {
-						return check.PassR(st.Name, "Plain HTTP is not served (connection refused on port 80)")
+				// Every plain HTTP port of the name counts, and port 80 always.
+				plain, has80 := st.plain, false
+				for _, f := range plain {
+					has80 = has80 || f.site.Port == sys.DefaultPort("http")
+				}
+				if !has80 {
+					f, done := port80[st.Name]
+					if !done {
+						f.site = Site{Name: st.Name, Port: sys.DefaultPort("http")}
+						if collect.OffLoopback(s, st.Name, f.site.Port) {
+							f.err = collect.ErrOffLoopback
+						} else {
+							f.site.Home, f.err = s.HTTPDo(ctx, f.site.request("/"))
+						}
+						port80[st.Name] = f
 					}
-					return check.IncompleteR(st.Name, "Plain HTTP could not be assessed: the request to port 80 failed without a refusal (timeout or other error), so it is unknown whether the site is served over HTTP", err.Error())
+					plain = append([]fetched{f}, plain...)
 				}
-				loc := r.Header.Get("Location")
-				if r.Status >= 300 && r.Status < 400 && strings.HasPrefix(strings.ToLower(loc), "https://") {
-					return check.PassR(st.Name, "HTTP redirects to HTTPS", loc)
+				worst := judgePlain(s, plain[0])
+				for _, f := range plain[1:] {
+					if r := judgePlain(s, f); r.Status == check.Fail && worst.Status != check.Fail || r.Status == check.Incomplete && worst.Status == check.Pass {
+						worst = r
+					}
 				}
-				return check.FailR(st.Name, "Site content is served over plain HTTP", "HTTP status "+itoa(r.Status))
+				return worst
 			})
 		},
 	})
@@ -166,4 +182,31 @@ func deletionCookie(c *http.Cookie) bool {
 func csrfCookie(name string) bool {
 	n := strings.ToLower(name)
 	return strings.Contains(n, "xsrf") || strings.Contains(n, "csrf")
+}
+
+// judgePlain judges what one plain HTTP port of a site answered.
+func judgePlain(s sys.System, f fetched) check.Result {
+	name, port := f.site.Name, f.site.Port
+	if port == "" {
+		port = sys.DefaultPort("http")
+	}
+	if errors.Is(f.err, collect.ErrOffLoopback) {
+		return check.IncompleteR(name, "Plain HTTP on port "+port+" was not assessed: "+f.err.Error())
+	}
+	if f.err != nil {
+		n, _ := strconv.Atoi(port)
+		if ls, _ := collect.Listeners(s); notServed(f.err) && collect.ListensOn(ls, n) {
+			return check.IncompleteR(name, "Plain HTTP was not assessed: port "+port+" is refused on 127.0.0.1 but open on another address of this machine")
+		}
+		if notServed(f.err) {
+			return check.PassR(name, "Plain HTTP is not served (connection refused on port "+port+")")
+		}
+		return check.IncompleteR(name, "Plain HTTP could not be assessed: the request to port "+port+" failed without a refusal (timeout or other error), so it is unknown whether the site is served over HTTP", f.err.Error())
+	}
+	r := f.site.Home
+	loc := r.Header.Get("Location")
+	if r.Status >= 300 && r.Status < 400 && strings.HasPrefix(strings.ToLower(loc), "https://") {
+		return check.PassR(name, "HTTP redirects to HTTPS", loc)
+	}
+	return check.FailR(name, "Site content is served over plain HTTP", "HTTP status "+itoa(r.Status)+" on port "+port)
 }

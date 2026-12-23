@@ -8,9 +8,9 @@
 #
 # What it does, in order (read it before running it):
 #   1. Checks this is Linux on amd64 or arm64.
-#   2. Reads the public channel list and picks the most stable channel that
-#      has a release (stable, then rc, then beta, then alpha), warning you
-#      when that is a pre-release; or uses --channel NAME or --version vX.Y.Z.
+#   2. Reads the public release list and picks the newest Stable release, or
+#      uses --version vX.Y.Z. While no Stable release exists it picks the
+#      last pre-release and warns you.
 #   3. Downloads the binary and SHA256SUMS from GitHub Releases over HTTPS.
 #   4. Verifies the SHA-256 checksum (always) and the Sigstore signatures of
 #      the binary and of SHA256SUMS (when cosign is installed). Any mismatch
@@ -50,7 +50,7 @@
 # the EULA and the OpenVAPT Source-Available Licence 1.3 (own use only).
 #
 # Options:
-#   --channel NAME     stable, rc, beta or alpha (default: the most stable one with a release)
+#   --channel stable   require a Stable release (the only channel since 2026-12-23)
 #   --version vX.Y.Z   install this exact release instead
 #   --dir DIR          install into DIR (default ~/.local/bin, or /usr/local/bin as root)
 #   --run              Download and Scan: after installing, scan THIS machine interactively
@@ -102,7 +102,7 @@ Download and Scan: install, verify, then scan THIS machine and write every repor
   curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/install.sh | sh -s -- --run
 
 Options:
-  --channel NAME     stable, rc, beta or alpha (default: the most stable one with a release)
+  --channel stable   require a Stable release (the only channel)
   --version vX.Y.Z   install this exact release instead
   --dir DIR          install into DIR (default ~/.local/bin, or /usr/local/bin as root)
   --run              Download and Scan: after installing, scan THIS machine interactively
@@ -231,7 +231,8 @@ channel_name() {
 }
 
 # choose_release sets VERSION and CHANNEL. A forced channel must have a
-# release; otherwise the most stable channel that has one is used.
+# release; otherwise Stable is used. The retired pre-release channels are only
+# a fallback for a list that has no Stable release.
 choose_release() {
 	if ! fetch_channels; then
 		die "cannot read the channel list from $CHANNELS_URL. Try again, or choose a release with --version vX.Y.Z"
@@ -240,7 +241,7 @@ choose_release() {
 	[ -n "$avail" ] || avail="none yet"
 	if [ -n "$CHANNEL" ]; then
 		VERSION=$(channel_version "$CHANNEL")
-		[ -n "$VERSION" ] || die "no $CHANNEL release is published (channels with a release: $avail). Choose another with --channel, or build from source: $REPO_URL#build-from-source"
+		[ -n "$VERSION" ] || die "no $CHANNEL release is published (channels with a release: $avail). Leave out --channel to take the newest release, or build from source: $REPO_URL#build-from-source"
 		return 0
 	fi
 	for c in stable rc beta alpha; do
@@ -252,7 +253,7 @@ choose_release() {
 	done
 	[ -n "$VERSION" ] || die "no release is published in any channel yet. Build from source instead: $REPO_URL#build-from-source"
 	if [ "$CHANNEL" != stable ]; then
-		say "  WARNING: there is no Stable release yet, so this installs the newest pre-release,"
+		say "  WARNING: no Stable release is listed yet, so this installs the newest pre-release,"
 		say "  from the $(channel_name "$CHANNEL") channel ($VERSION). Pre-releases may be incomplete or wrong."
 		say "  Use it only on a test machine you own or control, 100% at your own risk."
 	fi
@@ -461,8 +462,9 @@ main() {
 	esac
 
 	case "$CHANNEL" in
-	"" | stable | rc | beta | alpha) ;;
-	*) die "--channel must be stable, rc, beta or alpha, got: $CHANNEL" ;;
+	"" | stable) ;;
+	rc | beta | alpha) die "the $CHANNEL channel was retired: OpenVAPT releases Stable only. Leave out --channel, or name an older pre-release with --version" ;;
+	*) die "--channel must be stable, got: $CHANNEL" ;;
 	esac
 
 	# As root or under sudo, TMPDIR from the environment is not used: it could
