@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -31,6 +32,17 @@ func repeatsKnownFlaw(group string, a vulndb.Advisory, seen map[string]bool) boo
 	return all
 }
 
+// onceGroup is the group within which one advisory is reported once. A SUSE
+// inventory has no source names to group by, so there each advisory is reported
+// once for the host, under the first installed package it names, even when an
+// earlier advisory named the same CVE: it can name other packages.
+func onceGroup(p collect.Installed, group string) string {
+	if p.BinaryOnly && p.Source == "" {
+		return ""
+	}
+	return group
+}
+
 // minorResults gives one line per source package, because a long-lived server
 // can match hundreds of lesser advisories and each one alone rarely needs action.
 func minorResults(items []collect.Installed, db vulndb.Snapshot, keep func(vulndb.Advisory) bool, label string) []check.Result {
@@ -38,6 +50,8 @@ func minorResults(items []collect.Installed, db vulndb.Snapshot, keep func(vulnd
 		ids     []string
 		version string
 		matcher string
+		unrated bool
+		notes   []string
 	}
 	byName := map[string]*tally{}
 	seen := map[string]bool{}
@@ -49,18 +63,19 @@ func minorResults(items []collect.Installed, db vulndb.Snapshot, keep func(vulnd
 		if p.Layer != "" {
 			group = "layer " + p.Layer + ": " + group
 		}
+		once := onceGroup(p, group)
 		for _, nv := range p.Names() {
 			for _, m := range db.MatchStream(p.Ecosystem, nv[0], nv[1], p.Stream) {
 				a := m.Advisory
 				if !keep(a) {
 					continue
 				}
-				if key := group + "\x00id\x00" + a.ID; seen[key] {
+				if key := once + "\x00id\x00" + a.ID; seen[key] {
 					continue
 				} else {
 					seen[key] = true
 				}
-				if repeatsKnownFlaw(group, a, seen) {
+				if once != "" && repeatsKnownFlaw(group, a, seen) {
 					continue
 				}
 				t := byName[group]
@@ -69,6 +84,8 @@ func minorResults(items []collect.Installed, db vulndb.Snapshot, keep func(vulnd
 					byName[group] = t
 				}
 				t.ids = append(t.ids, a.ID)
+				t.unrated = t.unrated || a.Severity == vulndb.Unrated
+				t.notes = collect.CoverageNotes(p.Ecosystem)
 			}
 		}
 	}
@@ -85,9 +102,99 @@ func minorResults(items []collect.Installed, db vulndb.Snapshot, keep func(vulnd
 		if len(shown) > 5 {
 			shown = shown[:5]
 		}
-		out = append(out, check.FailR(n, fmt.Sprintf("%s %s: %d %s advisories, including %s", n, t.version, len(t.ids), label, strings.Join(shown, ", ")), "matcher: "+t.matcher, db.Notice()))
+		kind := label
+		if t.unrated {
+			kind = "Medium, Low or unrated"
+		}
+		out = append(out, check.FailR(n, fmt.Sprintf("%s %s: %d %s advisories, including %s", n, t.version, len(t.ids), kind, strings.Join(shown, ", ")), append(append([]string{"matcher: " + t.matcher}, t.notes...), db.Notice())...))
 	}
 	return out
+}
+
+// dataEnded says why the advisories of a release give no full answer any more.
+// An Alpine branch still gets a stray record after its support ended, so there
+// the support date decides as well.
+func dataEnded(h vulndb.Header, ecosystem string) string {
+	if why := h.ReleaseEnded(ecosystem); why != "" {
+		return why
+	}
+	branch, alpine := strings.CutPrefix(ecosystem, "Alpine:v")
+	if end := eol["alpine "+branch]; alpine && end != "" && end < h.Generated { // both are written year first
+		return "Support for Alpine " + branch + " ended on " + end + ", so its advisories are no longer complete"
+	}
+	return ""
+}
+
+// fixedFirst puts advisories with a published fix before those without, so
+// that a flaw which one record calls unfixed and a notice of the same release
+// fixes is reported with its fix.
+func fixedFirst(ms []vulndb.Match, fixed func(vulndb.Advisory) string) []vulndb.Match {
+	sort.SliceStable(ms, func(i, j int) bool { return fixed(ms[i].Advisory) != "" && fixed(ms[j].Advisory) == "" })
+	return ms
+}
+
+// listed is how many advisories of one package HOST-CVE-001 reports one by one.
+const listed = 25
+
+// condense keeps a long result readable: an old kernel can match thousands of
+// advisories. Advisories without a published fix become one line for each
+// package, because no update can clear them yet, and so do those of a package
+// past the first listed, most severe first. The counts always add up to every
+// match.
+func condense(found []advisoryFinding, notice string, notes []string) []check.Result {
+	var names []string
+	fixable, waiting := map[string][]advisoryFinding{}, map[string][]advisoryFinding{}
+	for _, f := range found {
+		if fixable[f.name] == nil && waiting[f.name] == nil {
+			names = append(names, f.name)
+		}
+		if f.fixed {
+			fixable[f.name] = append(fixable[f.name], f)
+		} else {
+			waiting[f.name] = append(waiting[f.name], f)
+		}
+	}
+	sum := func(object, text string, fs []advisoryFinding) check.Result {
+		var ids []string
+		for _, f := range fs[:min(5, len(fs))] {
+			ids = append(ids, f.id)
+		}
+		word := "advisories"
+		if len(fs) == 1 {
+			word = "advisory"
+		}
+		r := check.FailR(object, fmt.Sprintf("%s %s: %d %s High or Critical %s, including %s", fs[0].name, fs[0].version, len(fs), text, word, strings.Join(ids, ", ")), append(slices.Clone(notes), notice)...)
+		for _, f := range fs {
+			r.Further = append(r.Further, f.id)
+		}
+		return r
+	}
+	var out []check.Result
+	for _, n := range names {
+		for _, fs := range [][]advisoryFinding{fixable[n], waiting[n]} {
+			sort.SliceStable(fs, func(i, j int) bool { return fs[i].critical && !fs[j].critical })
+		}
+		fs := fixable[n]
+		for _, f := range fs[:min(listed, len(fs))] {
+			out = append(out, f.result)
+		}
+		if len(fs) > listed {
+			out = append(out, sum(n+" (further advisories)", "further", fs[listed:]))
+		}
+		if w := waiting[n]; len(w) > 0 {
+			r := sum(n+" (no fix published)", "unfixed", w)
+			r.Evidence = append([]string{"The snapshot names no fixed version for this release. Watch for an update, or remove the package if it is not needed. A package the publisher no longer supports gets no fix: move to a supported one."}, r.Evidence...)
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// advisoryFinding is one match of HOST-CVE-001 before condense.
+type advisoryFinding struct {
+	name, version, id string
+	critical, fixed   bool
+	result            check.Result
 }
 
 func init() {
@@ -115,15 +222,15 @@ func init() {
 			Category:  check.CatPatch,
 			Effort:    check.EffortMedium,
 			CVSS:      x.cvss,
-			Summary:   "Checks installed packages against an offline vulnerability snapshot. HOST-CVE-001 lists High and Critical advisories one by one, HOST-CVE-002 known exploited ones, and HOST-CVE-004 sums up Medium and Low advisories per package.",
+			Summary:   "Checks installed packages against an offline vulnerability snapshot. HOST-CVE-001 lists High and Critical advisories, HOST-CVE-002 known exploited ones, and HOST-CVE-004 sums up Medium, Low and unrated advisories per package.",
 			Rationale: "Known vulnerable package versions can expose a server to documented attacks.",
-			Detection: "Reads installed package versions and matches OSV ecosystem ranges; each match names its matcher (exact version or range) and the snapshot date. When the binary carries only the test fixture snapshot (a source build without 'make vulndb'), the check reports Incomplete rather than Pass, because no advisory data was available.",
-			Fix:       "Install the vendor security update. For a source build, run 'make vulndb' to embed a snapshot generated from OSV and CISA KEV, then rebuild.",
+			Detection: "Reads installed package versions and matches OSV ecosystem ranges; each match names its matcher (exact version or range) and the snapshot date. HOST-CVE-001 lists up to 25 advisories with a published fix for each package, Critical ones first, and gives the number of the others. Advisories without a published fix are one line for each package. Red Hat Enterprise Linux hosts are compared with the errata of the main release only, so a host on an extended support subscription can show a fix it already holds under another version, and other Red Hat products are not compared. SUSE Linux Enterprise, SUSE Linux Micro and openSUSE Leap hosts are compared with every module of their release; SUSE publishes no rating in this feed, so severity is the highest that other publishers in the snapshot give the same CVE, and an advisory nobody rates is counted by HOST-CVE-004. Known exploited findings show the dates and the ransomware flag of the CISA catalogue; its due date applies to US federal agencies. A release the snapshot does not cover, such as CentOS Stream or openSUSE Tumbleweed, is reported Incomplete, and so is a release whose advisories have ended, because flaws found later are not in the data. When the binary carries only the test fixture snapshot (a source build without 'make vulndb'), the check reports Incomplete rather than Pass, because no advisory data was available.",
+			Fix:       "Install the vendor security update, and restart the server after a kernel update. No update clears an advisory without a published fix: remove the package if it is not needed, or move to a supported release. For a source build, run 'make vulndb' to embed a snapshot generated from OSV and CISA KEV, then rebuild.",
 			Verify:    "Re-run OpenVAPT after patching and confirm the finding is absent.",
 			Refs:      cveRefs,
 			Standards: cveStandards,
 			Run: func(ctx context.Context, s sys.System) []check.Result {
-				db, e := collect.VulnDB(ctx, s)
+				db, e := collect.VulnDB(ctx, s, collect.Ecosystem(collect.OSRelease(s)))
 				if e != nil {
 					return []check.Result{check.IncompleteR("vulnerability snapshot", "Snapshot could not be read")}
 				}
@@ -137,12 +244,20 @@ func init() {
 					return []check.Result{check.PassR("vulnerability snapshot", db.Notice())}
 				}
 				items, ok := collect.HostInventory(ctx, s)
+				if gap := collect.ReleaseGap(collect.OSRelease(s)); !ok && gap != "" {
+					return []check.Result{check.IncompleteR("OS package inventory", gap, db.Notice())}
+				}
 				if !ok {
 					return []check.Result{check.IncompleteR("OS package inventory", "Installed packages could not be fully inventoried", db.Notice())}
 				}
 				if len(items) > 0 && !db.Covers(items[0].Ecosystem) {
 					return []check.Result{check.IncompleteR("OS package inventory", "The snapshot has no advisories for "+items[0].Ecosystem, db.Notice())}
 				}
+				var notes []string
+				if len(items) > 0 {
+					notes = collect.CoverageNotes(items[0].Ecosystem)
+				}
+				clean := append(slices.Clone(notes), db.Notice())
 				// Versions the comparator cannot order exactly were compared by
 				// approximation: no match for them is not a clean result.
 				var approx []check.Result
@@ -150,15 +265,23 @@ func init() {
 					msg, ev := collect.ApproximateNote(un)
 					approx = []check.Result{check.IncompleteR("OS package inventory", msg, append(ev, db.Notice())...)}
 				}
+				if len(items) > 0 {
+					if ended := dataEnded(db.Header, items[0].Ecosystem); ended != "" {
+						approx = append(approx, check.IncompleteR("advisory data", ended, "Move to a release that the publisher still supports.", db.Notice()))
+					}
+				}
 				if x.minor {
-					out := append(minorResults(items, db, func(a vulndb.Advisory) bool { return a.Severity == "medium" || a.Severity == "low" }, "Medium or Low"), approx...)
+					out := append(minorResults(items, db, func(a vulndb.Advisory) bool {
+						return a.Severity == "medium" || a.Severity == "low" || a.Severity == vulndb.Unrated
+					}, "Medium or Low"), approx...)
 					if len(out) == 0 {
-						return []check.Result{check.PassR("OS package inventory", "No Medium or Low advisories match the embedded snapshot", db.Notice())}
+						return []check.Result{check.PassR("OS package inventory", "No Medium or Low advisories match the embedded snapshot", clean...)}
 					}
 					return out
 				}
 				var out []check.Result
-				seen := map[string]bool{}    // binaries of one source share one advisory
+				var found []advisoryFinding  // one for each of out
+				seen := map[string]int{}     // binaries of one source share one advisory; its place in out, or -1
 				seenCVE := map[string]bool{} // and sources repeat one flaw under several ids
 				for _, p := range items {
 					group := p.Source
@@ -167,7 +290,10 @@ func init() {
 					}
 					for _, nv := range p.Names() {
 						name, version := nv[0], nv[1]
-						for _, m := range db.MatchStream(p.Ecosystem, name, version, p.Stream) {
+						fix := func(a vulndb.Advisory) string {
+							return vulndb.FixedVersion(a, p.Ecosystem, name, version, p.Stream)
+						}
+						for _, m := range fixedFirst(db.MatchStream(p.Ecosystem, name, version, p.Stream), fix) {
 							a := m.Advisory
 							if x.kev && !a.KEV {
 								continue
@@ -175,25 +301,48 @@ func init() {
 							if !x.kev && a.Severity != "high" && a.Severity != "critical" {
 								continue
 							}
-							if key := group + "\x00" + a.ID; seen[key] {
+							once := onceGroup(p, group)
+							key := once + "\x00" + a.ID
+							if at, ok := seen[key]; ok {
+								if at >= 0 && once == "" {
+									switch n := len(out[at].Evidence); {
+									case n < 20:
+										out[at].Evidence = append(out[at].Evidence, "also installed: "+p.Package+" "+version)
+									case n == 20:
+										out[at].Evidence = append(out[at].Evidence, "and further packages of the same advisory")
+									}
+								}
 								continue
-							} else {
-								seen[key] = true
 							}
-							if repeatsKnownFlaw(group, a, seenCVE) {
+							seen[key] = -1
+							if once != "" && repeatsKnownFlaw(group, a, seenCVE) {
 								continue
 							}
-							fixed := vulndb.FixedVersion(a, p.Ecosystem, name, version)
-							if fixed == "" {
-								fixed = "not specified"
+							seen[key] = len(out)
+							fixed := fix(a)
+							known := fixed != ""
+							if !known {
+								fixed = "no version published yet"
 							}
-							out = append(out, check.FailR(name, fmt.Sprintf("%s %s: %s (%s), fixed in %s, severity %s", name, version, a.ID, strings.Join(a.Aliases, ", "), fixed, a.Severity), "matcher: "+p.Matcher(m.Matcher), "installed package: "+p.Package, db.Notice()))
+							ev := []string{"matcher: " + p.Matcher(m.Matcher), "installed package: " + p.Package}
+							if x.kev {
+								ev = append(ev, a.ExploitNotes()...)
+							}
+							ev = append(append(ev, notes...), db.Notice())
+							out = append(out, check.FailR(name, fmt.Sprintf("%s %s: %s (%s), fixed in %s, severity %s", name, version, a.ID, strings.Join(a.Aliases, ", "), fixed, a.Severity), ev...).About(a.ID, a.Aliases))
+							found = append(found, advisoryFinding{name: name, version: version, id: a.ID, critical: a.Severity == "critical", fixed: known})
 						}
 					}
 				}
+				if !x.kev {
+					for i := range out { // evidence was still being added until here
+						found[i].result = out[i]
+					}
+					out = condense(found, db.Notice(), notes)
+				}
 				out = append(out, approx...)
 				if len(out) == 0 {
-					return []check.Result{check.PassR("OS package inventory", "No matching advisories in the embedded snapshot", db.Notice())}
+					return []check.Result{check.PassR("OS package inventory", "No matching advisories in the embedded snapshot", clean...)}
 				}
 				return out
 			},
@@ -214,28 +363,50 @@ func init() {
 		Refs:      cveRefs,
 		Standards: cveStandards,
 		Run: func(ctx context.Context, s sys.System) []check.Result {
-			db, e := collect.VulnDB(ctx, s)
-			if e != nil {
-				return []check.Result{check.IncompleteR("vulnerability snapshot", "Snapshot could not be read")}
-			}
-			if db.Header.Fixture {
-				return []check.Result{check.IncompleteR("vulnerability snapshot", "No advisory data: the embedded snapshot is test fixture data", collect.FixtureNotice, db.Notice())}
-			}
 			items, found, complete := collect.LayerInventory(ctx, s)
-			if !found {
-				return []check.Result{check.SkipR("image layers", "No Docker image layer with a package database was found")}
-			}
-			covered := items[:0]
+			var releases []string
 			for _, p := range items {
-				if db.Covers(p.Ecosystem) {
-					covered = append(covered, p)
-				} else {
-					complete = false
+				if !slices.Contains(releases, p.Ecosystem) {
+					releases = append(releases, p.Ecosystem)
 				}
 			}
-			out := minorResults(covered, db, func(a vulndb.Advisory) bool {
-				return a.KEV || a.Severity == "high" || a.Severity == "critical"
-			}, "High, Critical or known exploited")
+			if len(releases) == 0 {
+				releases = []string{""} // the header is still needed
+			}
+			var out []check.Result
+			var covered []collect.Installed
+			var db vulndb.Snapshot
+			for _, eco := range releases { // one release in memory at a time
+				db = vulndb.Snapshot{}
+				var e error
+				if db, e = collect.ReleaseDB(s, eco); e != nil {
+					return []check.Result{check.IncompleteR("vulnerability snapshot", "Snapshot could not be read")}
+				}
+				if db.Header.Fixture {
+					return []check.Result{check.IncompleteR("vulnerability snapshot", "No advisory data: the embedded snapshot is test fixture data", collect.FixtureNotice, db.Notice())}
+				}
+				if !found {
+					return []check.Result{check.SkipR("image layers", "No Docker image layer with a package database was found")}
+				}
+				if !db.Covers(eco) {
+					complete = complete && len(items) == 0
+					continue
+				}
+				var here []collect.Installed
+				for _, p := range items {
+					if p.Ecosystem == eco {
+						here = append(here, p)
+					}
+				}
+				covered = append(covered, here...)
+				out = append(out, minorResults(here, db, func(a vulndb.Advisory) bool {
+					return a.KEV || a.Severity == "high" || a.Severity == "critical"
+				}, "High, Critical or known exploited")...)
+				if ended := dataEnded(db.Header, eco); ended != "" {
+					out = append(out, check.IncompleteR("advisory data for "+eco, ended, "Rebuild the image from a release that the publisher still supports.", db.Notice()))
+				}
+			}
+			sort.SliceStable(out, func(i, j int) bool { return out[i].Target < out[j].Target })
 			if un := collect.VersionsNotUnderstood(covered); len(un) > 0 {
 				msg, ev := collect.ApproximateNote(un)
 				out = append(out, check.IncompleteR("image layer package versions", msg, append(ev, db.Notice())...))

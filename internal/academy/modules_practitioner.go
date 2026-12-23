@@ -66,6 +66,7 @@ var practitioner = []Module{
 			}},
 			{"Limits, Key Files and Post-Quantum Key Exchange", []string{
 				"Limits keep a flood of half-open logins from crowding out administrators. HOST-SSH-014 reads MaxStartups, MaxSessions, ClientAliveInterval and ClientAliveCountMax. It fails when unauthenticated connections are allowed beyond 10:30:60, or when dead sessions are never ended.",
+				"Two more settings narrow the door. AllowGroups names who may log in at all, so a new account gets no remote access by accident (HOST-SSH-017, for information). RequiredRSASize refuses old short keys that nobody remembers (HOST-SSH-018).",
 				"A private key is only as private as its file. HOST-SSH-016 looks at the permissions of each account's .ssh folder and of the id_ files in it, and fails when group or others have any access. It never reads a key. Treat a key that others could read as copied, and replace it.",
 				"OpenSSH 9.0 and later offer a hybrid post-quantum key exchange by default, and an old KexAlgorithms line can remove it without anyone noticing. HOST-SSH-015 is informational. It reports a server that offers neither mlkem768x25519-sha256 nor sntrup761x25519-sha512. Module P29 explains why this matters.",
 			}},
@@ -153,17 +154,21 @@ var practitioner = []Module{
 				"A certificate proves a server's identity for the names it lists. Expired, self-signed or mismatched certificates cause browser warnings, which train users to click through the very warning that protects them from interception.",
 				"NET-TLS-002 fails an expired certificate. It also fails one with less than a third of its lifetime left, with a ceiling of 21 days, so short-lived certificates are judged fairly. NET-TLS-007 reports a service that does not offer TLS 1.3.",
 			}},
+			{"Forward Secrecy", []string{
+				"With ECDHE key exchange every session gets its own key. With RSA key exchange, anyone who records traffic and later obtains the certificate key can read it all. NET-TLS-004 reports suites of the second kind, next to RC4, 3DES and CBC with SHA-1.",
+			}},
 			{"HTTPS Everywhere", []string{
 				"Serving pages over plain HTTP lets anyone on the path read or change them. Redirecting HTTP to HTTPS, and sending Strict-Transport-Security so browsers refuse to downgrade, closes that gap.",
+				"A page can be served over HTTPS and still point back to HTTP. Browsers block such scripts and frames, and a form with an http:// address sends its fields unencrypted. WEB-TLS-002 reports them on the home page.",
 			}},
 			{"In Summary", []string{
 				"Offer TLS 1.2 and 1.3 only. A certificate must match the name, be valid and be renewed in time. HSTS stops a downgrade to plain HTTP.",
 			}},
 		},
 		KeyTerms:      []string{"TLS", "Certificate", "HSTS", "Downgrade Attack"},
-		RelatedChecks: []string{"NET-TLS-", "WEB-TLS-001", "WEB-HDR-001", "NET-TLS-002", "NET-TLS-007"},
+		RelatedChecks: []string{"NET-TLS-", "WEB-TLS-001", "WEB-TLS-002", "WEB-HDR-001", "NET-TLS-002", "NET-TLS-007"},
 		Lab: []string{
-			"Run: openvapt demo --only NET-TLS-,WEB-TLS-001,WEB-HDR-001",
+			"Run: openvapt demo --only NET-TLS-,WEB-TLS-,WEB-HDR-001",
 			"On your own server: openssl s_client -connect 127.0.0.1:443 -tls1_1 </dev/null and explain the result.",
 		},
 		Quiz: []Question{
@@ -195,6 +200,10 @@ var practitioner = []Module{
 				"Cross-Origin-Opener-Policy and Cross-Origin-Resource-Policy separate your pages and files from other sites inside the browser. WEB-HDR-008 reports when either is missing. It is informational.",
 				"The preload directive in Strict-Transport-Security asks browser makers to build the rule in. They accept it only with includeSubDomains and a max-age of at least one year. WEB-HDR-009 fails a preload that lacks them, and a header that is sent twice.",
 				"Browsers have retired some headers. WEB-HDR-010 fails X-XSS-Protection with a value other than 0, and Expect-CT, Feature-Policy and Public-Key-Pins. Remove them, and move Feature-Policy rules to Permissions-Policy.",
+			}},
+			{"Code From Other Parties", []string{
+				"A script from another host runs with the same rights as your own. An integrity attribute lets the browser refuse a file that has changed. WEB-SEC-002 reports versioned third-party scripts and stylesheets that lack one.",
+				"Some script hosts have changed hands. In 2024 public reports found polyfill.io, once a trusted host, serving injected code. WEB-SEC-003 fails a home page that still loads from it or from related domains. Host such files yourself.",
 			}},
 			{"In Summary", []string{
 				"Headers tell the browser what to allow. CSP limits scripts and frame-ancestors stops clickjacking. Cookies need the Secure, HttpOnly and SameSite flags.",
@@ -228,12 +237,15 @@ var practitioner = []Module{
 		Sections: []Section{
 			{"Forgotten Files", []string{
 				"An exposed .git folder lets anyone rebuild your source code and its history, often including committed secrets. A downloadable .env file usually means full compromise. Backups and SQL dumps left in the web root contain whole databases.",
+				"Tools leave files too. WEB-DOC-001 looks for saved Git logins, Terraform state and copies of wp-config.php stored in a web folder. WEB-DOC-003 lists files to review, such as auth.json and an installer left after a move.",
 			}},
 			{"Reconnaissance Leaks", []string{
 				"Directory listings show every file in a folder. Server status pages show live requests. Version numbers in headers let attackers match you to public exploit lists in seconds. Hiding versions does not fix vulnerabilities, but removes free reconnaissance.",
+				"Headers can say more than a version. WEB-HDR-007 also reports debug headers, which show that a development tool is on, and private network addresses.",
 			}},
 			{"Platform Settings", []string{
-				"PHP's display_errors prints internals into pages, and allow_url_include turns a file-inclusion bug into remote code execution. Unsupported PHP versions stop receiving fixes. WordPress version disclosure and an open XML-RPC endpoint invite automated attacks.",
+				"PHP's display_errors prints internals into pages. WEB-PHP-001 reads the setting and looks for a printed error on the home page and on a missing page.",
+				"The PHP setting allow_url_include turns a file-inclusion bug into remote code execution. Unsupported PHP versions stop receiving fixes. WordPress version disclosure and an open XML-RPC endpoint invite automated attacks.",
 			}},
 			{"Operational Endpoints and Stray Files", []string{
 				"Tools built for operators are often left on the public site. WEB-EXP-013 looks for Prometheus metrics at /metrics, and WEB-EXP-014 for the Go profiling index at /debug/pprof/. Both reveal internals and belong on a loopback listener.",
@@ -398,7 +410,7 @@ var practitioner = []Module{
 		Sections: []Section{
 			{"From Inventory to Advisory", []string{
 				"Vulnerability matching starts with an inventory. It lists the installed operating system packages (from dpkg or rpm). It also lists the libraries a web application ships (from lock files such as composer.lock or package-lock.json). Each item is compared with advisories that state which versions are affected and which version fixes the problem.",
-				"OSV (osv.dev) publishes advisories in one open format for many ecosystems, including Debian, Ubuntu, AlmaLinux, Rocky Linux, Packagist and npm. Distributions often backport fixes without changing the upstream version number, which is why matching must use the distribution's own advisory data and exact package versions.",
+				"OSV (osv.dev) publishes advisories in one open format for many ecosystems, including Debian, Ubuntu, AlmaLinux, Rocky Linux, Red Hat, SUSE, Packagist and npm. Distributions often backport fixes without changing the upstream version number, which is why matching must use the distribution's own advisory data and exact package versions.",
 			}},
 			{"Comparing Versions Correctly", []string{
 				"Version strings are not simple numbers. In Debian versions an epoch (1:) outranks everything. A tilde sorts before anything, so 1.0~rc1 comes before 1.0. The revision after the last hyphen counts too. RPM has its own rules, including a caret for post-release snapshots. A tool that compares versions naively reports false positives and, worse, false negatives.",

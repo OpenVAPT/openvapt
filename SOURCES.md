@@ -2,7 +2,7 @@
 
 Generated from the code by `internal/sources` (regenerate with `go test ./internal/sources -update`); do not edit by hand. Every reference that any check or Academy module cites is listed here, grouped by publisher, with the publisher's terms and any credit line those terms ask for. OpenVAPT cites sources by title, identifier and link; it does not copy their text. Use of a source does not imply that its publisher endorses OpenVAPT.
 
-Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Academy modules.
+Totals: 452 distinct sources from 64 publishers, cited by 378 checks and 48 Academy modules.
 
 ## NIST (National Institute of Standards and Technology)
 
@@ -14,24 +14,24 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 | [NIST FIPS 203, Module-Lattice-Based Key-Encapsulation Mechanism Standard](https://csrc.nist.gov/pubs/fips/203/final) | Academy P29, HOST-SSH-015, NET-TLS-008 |
 | [NIST FIPS 204, Module-Lattice-Based Digital Signature Standard](https://csrc.nist.gov/pubs/fips/204/final) | Academy P29 |
 | [NIST FIPS 205, Stateless Hash-Based Digital Signature Standard](https://csrc.nist.gov/pubs/fips/205/final) | Academy P29 |
-| [NIST IR 7966, Security of Interactive and Automated Access Management Using Secure Shell (SSH)](https://csrc.nist.gov/pubs/ir/7966/final) | HOST-SSH-013, HOST-SSH-016 |
+| [NIST IR 7966, Security of Interactive and Automated Access Management Using Secure Shell (SSH)](https://csrc.nist.gov/pubs/ir/7966/final) | HOST-SSH-013, HOST-SSH-016, HOST-SSH-017 |
 | [NIST IR 8547, Transition to Post-Quantum Cryptography Standards](https://csrc.nist.gov/pubs/ir/8547/final) | Academy P29 |
 | [NIST SP 800-115, Technical Guide to Information Security Testing and Assessment](https://csrc.nist.gov/pubs/sp/800/115/final) | Academy A1, Academy A10, Academy A11, Academy A3, Academy A7, Academy F2, Academy F4, Academy F5, Academy P23, NET-FW-006, NET-LSN-001 |
 | [NIST SP 800-119, Guidelines for the Secure Deployment of IPv6](https://csrc.nist.gov/pubs/sp/800/119/final) | NET-FW-002 |
 | [NIST SP 800-12 Rev. 1, An Introduction to Information Security](https://csrc.nist.gov/pubs/sp/800/12/r1/final) | Academy F1 |
 | [NIST SP 800-123, Guide to General Server Security](https://csrc.nist.gov/pubs/sp/800/123/final) | Academy P1, Academy P17, Academy P22, HOST-BOOT-001, HOST-BOOT-002, HOST-BOOT-006, HOST-FS-001, HOST-FS-003, HOST-FS-010, HOST-FS-011, HOST-FS-012, HOST-FS-013, HOST-FS-014, HOST-FS-015, HOST-FS-016, HOST-FS-017, HOST-FS-018, HOST-FS-019, HOST-FS-020, HOST-FS-022, HOST-FS-023, HOST-SEC-001, HOST-SSH-001, HOST-SVC-001, HOST-SVC-002, HOST-SVC-003, HOST-SVC-004, HOST-SVC-005, HOST-SVC-006, HOST-SVC-007, HOST-SVC-008, HOST-SVC-009, HOST-SVC-010, HOST-SVC-011, HOST-SVC-012, HOST-SYSD-001, HOST-USR-010, NET-SVC-001 |
-| [NIST SP 800-131A Rev. 2, Transitioning the Use of Cryptographic Algorithms and Key Lengths](https://csrc.nist.gov/pubs/sp/800/131/a/r2/final) | HOST-CRYPTO-001, HOST-SSH-004, NET-TLS-005 |
+| [NIST SP 800-131A Rev. 2, Transitioning the Use of Cryptographic Algorithms and Key Lengths](https://csrc.nist.gov/pubs/sp/800/131/a/r2/final) | HOST-CRYPTO-001, HOST-SSH-004, HOST-SSH-018, NET-TLS-005 |
 | [NIST SP 800-137, Information Security Continuous Monitoring (ISCM) for Federal Information Systems and Organizations](https://csrc.nist.gov/pubs/sp/800/137/final) | Academy P27 |
 | [NIST SP 800-161 Rev. 1, Cybersecurity Supply Chain Risk Management Practices](https://csrc.nist.gov/pubs/sp/800/161/r1/upd1/final) | HOST-PKG-003 |
 | [NIST SP 800-177 Rev. 1, Trustworthy Email](https://csrc.nist.gov/pubs/sp/800/177/r1/final) | Academy P19, NET-MAIL-001 |
-| [NIST SP 800-190, Application Container Security Guide](https://csrc.nist.gov/pubs/sp/800/190/final) | Academy A5, Academy P30, Academy P9, HOST-CTR-002, HOST-CTR-003, HOST-CTR-004, HOST-CTR-005, HOST-CTR-009, HOST-CTR-010, HOST-CTR-011, HOST-CTR-012, HOST-CTR-013, HOST-CTR-014, HOST-CTR-015 |
+| [NIST SP 800-190, Application Container Security Guide](https://csrc.nist.gov/pubs/sp/800/190/final) | Academy A5, Academy P30, Academy P9, HOST-CTR-002, HOST-CTR-003, HOST-CTR-004, HOST-CTR-005, HOST-CTR-009, HOST-CTR-010, HOST-CTR-011, HOST-CTR-012, HOST-CTR-013, HOST-CTR-014, HOST-CTR-015, HOST-CTR-016 |
 | [NIST SP 800-207, Zero Trust Architecture](https://csrc.nist.gov/pubs/sp/800/207/final) | Academy A9 |
 | [NIST SP 800-218, Secure Software Development Framework (SSDF) Version 1.1](https://csrc.nist.gov/pubs/sp/800/218/final) | Academy P28 |
 | [NIST SP 800-30 Rev. 1, Guide for Conducting Risk Assessments](https://csrc.nist.gov/pubs/sp/800/30/r1/final) | Academy F1, Academy F5 |
 | [NIST SP 800-40 Rev. 4, Guide to Enterprise Patch Management Planning](https://csrc.nist.gov/pubs/sp/800/40/r4/final) | Academy A2, Academy P1, Academy P22, Academy P27, HOST-PKG-001, HOST-PKG-002, HOST-PKG-003, HOST-PKG-004, HOST-PKG-005, HOST-PKG-006, HOST-UPD-001, HOST-UPD-002 |
-| [NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy](https://csrc.nist.gov/pubs/sp/800/41/r1/final) | Academy P12, Academy P3, NET-FW-001, NET-FW-003, NET-FW-004, NET-FW-005, NET-FW-006 |
+| [NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy](https://csrc.nist.gov/pubs/sp/800/41/r1/final) | Academy P12, Academy P3, NET-FW-001, NET-FW-003, NET-FW-004, NET-FW-005, NET-FW-006, NET-FW-007 |
 | [NIST SP 800-52 Rev. 2, Guidelines for TLS Implementations](https://csrc.nist.gov/pubs/sp/800/52/r2/final) | Academy P18, Academy P4, NET-MAIL-002, NET-TLS-001, NET-TLS-002, NET-TLS-003, NET-TLS-004, NET-TLS-007, WEB-APA-005, WEB-NGX-003 |
-| [NIST SP 800-53 Rev. 5, Security and Privacy Controls](https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final) | Academy P15, Academy P16, Academy P20, Academy P21, Academy P22, Academy P31, HOST-AUD-002, HOST-AUD-003, HOST-AUD-004, HOST-AUD-005, HOST-AUD-006, HOST-AUD-007, HOST-AUD-013, HOST-BOOT-006, HOST-BOOT-007, HOST-FS-014, HOST-IDS-001, HOST-PAM-002, HOST-PAM-003, HOST-PAM-007, HOST-PAM-008, HOST-PAM-009, HOST-PKG-005, HOST-PWD-004, HOST-SEC-001, HOST-TIME-001, HOST-USR-001, NET-DB-016, NET-DB-020 |
+| [NIST SP 800-53 Rev. 5, Security and Privacy Controls](https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final) | Academy P15, Academy P16, Academy P20, Academy P21, Academy P22, Academy P31, HOST-AUD-002, HOST-AUD-003, HOST-AUD-004, HOST-AUD-005, HOST-AUD-006, HOST-AUD-007, HOST-AUD-013, HOST-AUD-014, HOST-BOOT-006, HOST-BOOT-007, HOST-FS-014, HOST-IDS-001, HOST-PAM-002, HOST-PAM-003, HOST-PAM-007, HOST-PAM-008, HOST-PAM-009, HOST-PKG-005, HOST-PWD-004, HOST-SEC-001, HOST-TIME-001, HOST-USR-001, HOST-USR-011, NET-DB-016, NET-DB-020 |
 | [NIST SP 800-55 Vol. 1, Measurement Guide for Information Security: Volume 1, Identifying and Selecting Measures](https://csrc.nist.gov/pubs/sp/800/55/v1/final) | Academy A10 |
 | [NIST SP 800-61 Rev. 3, Incident Response Recommendations and Considerations for Cybersecurity Risk Management: A CSF 2.0 Community Profile](https://csrc.nist.gov/pubs/sp/800/61/r3/final) | Academy A11 |
 | [NIST SP 800-63B-4, Digital Identity Guidelines: Authentication and Authenticator Management](https://pages.nist.gov/800-63-4/sp800-63b.html) | Academy A9, Academy P15, Academy P22, Academy P7, HOST-PAM-001, HOST-PWD-001, HOST-PWD-002, HOST-PWD-003, HOST-PWD-005, HOST-SSH-002, NET-DB-019, NET-DB-022 |
@@ -39,7 +39,7 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 | [NIST SP 800-81 Rev. 3, Secure Domain Name System (DNS) Deployment Guide](https://csrc.nist.gov/pubs/sp/800/81/r3/final) | Academy P19 |
 | [NIST SP 800-83 Rev. 1, Guide to Malware Incident Prevention and Handling](https://csrc.nist.gov/pubs/sp/800/83/r1/final) | HOST-MAL-001, HOST-MAL-002 |
 | [NIST SP 800-86, Guide to Integrating Forensic Techniques into Incident Response](https://csrc.nist.gov/pubs/sp/800/86/final) | Academy A11 |
-| [NIST SP 800-92, Guide to Computer Security Log Management](https://csrc.nist.gov/pubs/sp/800/92/final) | Academy P16, Academy P21, Academy P31, HOST-AUD-001, HOST-AUD-002, HOST-AUD-003, HOST-AUD-004, HOST-AUD-005, HOST-AUD-006, HOST-AUD-007, HOST-AUD-008, HOST-AUD-009, HOST-AUD-010, HOST-AUD-011, HOST-AUD-013, HOST-LOG-001, HOST-LOG-003 |
+| [NIST SP 800-92, Guide to Computer Security Log Management](https://csrc.nist.gov/pubs/sp/800/92/final) | Academy P16, Academy P21, Academy P31, HOST-AUD-001, HOST-AUD-002, HOST-AUD-003, HOST-AUD-004, HOST-AUD-005, HOST-AUD-006, HOST-AUD-007, HOST-AUD-008, HOST-AUD-009, HOST-AUD-010, HOST-AUD-011, HOST-AUD-013, HOST-AUD-014, HOST-LOG-001, HOST-LOG-003, HOST-LOG-005 |
 | [NIST Transitioning Away from SHA-1](https://csrc.nist.gov/News/2022/nist-transitioning-away-from-sha-1-for-all-apps) | NET-TLS-006 |
 | [NIST, AI Risk Management Framework (AI RMF 1.0)](https://www.nist.gov/itl/ai-risk-management-framework) | Academy P32 |
 | [NVD](https://nvd.nist.gov/) | HOST-CVE-001, HOST-CVE-002, HOST-CVE-003, HOST-CVE-004, HOST-CVE-005, WEB-CVE-001 |
@@ -56,6 +56,8 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 |---|---|
 | [CVE Program](https://www.cve.org/) | Academy F3 |
 | [CVE-2003-1418, Apache inode disclosure in ETag](https://www.cve.org/CVERecord?id=CVE-2003-1418) | WEB-APA-009 |
+| [CVE-2018-17207](https://www.cve.org/CVERecord?id=CVE-2018-17207) | WEB-DOC-003 |
+| [CWE-113, Improper Neutralization of CRLF Sequences in HTTP Headers](https://cwe.mitre.org/data/definitions/113.html) | WEB-NGX-015 |
 | [MITRE ATT&CK](https://attack.mitre.org/) | Academy F5, Academy P31 |
 | [MITRE ATT&CK T1040, Network Sniffing](https://attack.mitre.org/techniques/T1040/) | HOST-SVC-002, HOST-SVC-003, HOST-SVC-005, HOST-SVC-006 |
 | [MITRE ATT&CK T1053.003, Scheduled Task/Job: Cron](https://attack.mitre.org/techniques/T1053/003/) | Academy P20, HOST-CRON-001, HOST-FS-005 |
@@ -63,7 +65,7 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 | [MITRE ATT&CK T1543.002, Create or Modify System Process: Systemd Service](https://attack.mitre.org/techniques/T1543/002/) | Academy P11, HOST-SYSD-003 |
 | [MITRE ATT&CK T1548, Abuse Elevation Control Mechanism](https://attack.mitre.org/techniques/T1548/) | Academy P7 |
 | [MITRE ATT&CK T1548.001, Setuid and Setgid](https://attack.mitre.org/techniques/T1548/001/) | HOST-FS-004, HOST-FS-016 |
-| [MITRE ATT&CK T1548.003, Abuse Elevation Control Mechanism: Sudo and Sudo Caching](https://attack.mitre.org/techniques/T1548/003/) | HOST-SUDO-002, HOST-SUDO-003 |
+| [MITRE ATT&CK T1548.003, Abuse Elevation Control Mechanism: Sudo and Sudo Caching](https://attack.mitre.org/techniques/T1548/003/) | HOST-SUDO-002, HOST-SUDO-003, HOST-SUDO-004 |
 | [MITRE ATT&CK T1552.001, Unsecured Credentials: Credentials In Files](https://attack.mitre.org/techniques/T1552/001/) | HOST-USR-007 |
 | [MITRE ATT&CK T1574.006, Hijack Execution Flow: Dynamic Linker Hijacking](https://attack.mitre.org/techniques/T1574/006/) | HOST-FS-024 |
 | [MITRE ATT&CK T1574.007, Hijack Execution Flow: Path Interception by PATH Environment Variable](https://attack.mitre.org/techniques/T1574/007/) | Academy P20, HOST-CRON-002, HOST-PAM-008 |
@@ -95,16 +97,17 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 | [OWASP Clickjacking Defense Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html) | WEB-HDR-003 |
 | [OWASP Content Security Policy Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html) | WEB-HDR-002 |
 | [OWASP Database Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Database_Security_Cheat_Sheet.html) | Academy P3, Academy P8, NET-DB-001 |
-| [OWASP Docker Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html) | Academy A5, Academy P9, HOST-CTR-001, HOST-CTR-003, HOST-CTR-008, HOST-CTR-013 |
+| [OWASP Docker Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html) | Academy A5, Academy P9, HOST-CTR-001, HOST-CTR-003, HOST-CTR-008, HOST-CTR-013, HOST-CTR-016 |
 | [OWASP HTTP Headers Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html) | WEB-HDR-001, WEB-HDR-007, WEB-HDR-008, WEB-HDR-010, WEB-NGX-012 |
 | [OWASP Key Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Key_Management_Cheat_Sheet.html) | HOST-FS-007 |
-| [OWASP Logging Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) | WEB-EXP-008 |
+| [OWASP Logging Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) | WEB-APA-013, WEB-EXP-008, WEB-NGX-017 |
 | [OWASP Node.js Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Nodejs_Security_Cheat_Sheet.html) | Academy P13, NET-APP-002, WEB-NODE-002, WEB-NODE-003 |
 | [OWASP PHP Configuration Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/PHP_Configuration_Cheat_Sheet.html) | WEB-PHP-001, WEB-PHP-002, WEB-PHP-003, WEB-PHP-006 |
 | [OWASP REST Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html) | Academy P32 |
 | [OWASP Secrets Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html) | Academy A9, Academy P20, Academy P6, HOST-SEC-001, WEB-APP-002, WEB-APP-004, WEB-APP-009, WEB-DOC-001, WEB-DOC-003, WEB-EXP-002 |
 | [OWASP Secure Headers Project](https://owasp.org/projects/secure-headers-project) | Academy P5, WEB-HDR-004, WEB-HDR-005, WEB-HDR-006, WEB-HDR-010 |
 | [OWASP Session Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) | Academy P5, WEB-CK-001 |
+| [OWASP Third Party JavaScript Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Third_Party_Javascript_Management_Cheat_Sheet.html) | WEB-SEC-002, WEB-SEC-003 |
 | [OWASP Threat Modeling Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Threat_Modeling_Cheat_Sheet.html) | Academy F5 |
 | [OWASP Top 10 for Large Language Model Applications](https://genai.owasp.org/llm-top-10/) | Academy P24, Academy P32, NET-AI-001 |
 | [OWASP Top 10:2021 (older edition), A05 Security Misconfiguration](https://top10.owasp.org/2021/A05_2021-Security_Misconfiguration/) | Academy P6 |
@@ -120,7 +123,7 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 | [OWASP WSTG-CONF-09, Test File Permission](https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/09-Test_File_Permission/) | WEB-APP-010, WEB-DOC-002 |
 | [OWASP WSTG-ERRH-01, Testing for Improper Error Handling](https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/08-Testing_for_Error_Handling/01-Testing_For_Improper_Error_Handling/) | WEB-EXP-012 |
 | [OWASP WSTG-INFO-02, Fingerprint Web Server](https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/01-Information_Gathering/02-Fingerprint_Web_Server/) | WEB-APA-001, WEB-EXP-010, WEB-NGX-001 |
-| [OWASP WSTG-INPV-17, Testing for Host Header Injection](https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/07-Input_Validation_Testing/17-Testing_for_Host_Header_Injection/) | WEB-CMS-013 |
+| [OWASP WSTG-INPV-17, Testing for Host Header Injection](https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/07-Input_Validation_Testing/17-Testing_for_Host_Header_Injection/) | WEB-CMS-013, WEB-NGX-016 |
 | [OWASP WSTG-INPV-19, Testing for Server-Side Request Forgery](https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/07-Input_Validation_Testing/19-Testing_for_Server-Side_Request_Forgery/) | WEB-APA-012 |
 | [OWASP Web Security Testing Guide](https://owasp.org/projects/web-security-testing-guide) | Academy F2 |
 | [OWASP Web Security Testing Guide, Configuration and Deployment Management Testing](https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/) | Academy P18 |
@@ -159,12 +162,12 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 | [RFC 9112, HTTP/1.1, section 11.2: Request Smuggling](https://www.rfc-editor.org/rfc/rfc9112.html#name-request-smuggling) | WEB-NGX-010 |
 | [RFC 9116, A File Format to Aid in Security Vulnerability Disclosure](https://www.rfc-editor.org/rfc/rfc9116.html) | Academy A11, WEB-SEC-001 |
 | [RFC 9142, Key Exchange Method Updates for SSH](https://www.rfc-editor.org/rfc/rfc9142.html) | Academy P2, HOST-SSH-004 |
-| [RFC 9325, Recommendations for Secure Use of TLS and DTLS](https://www.rfc-editor.org/rfc/rfc9325.html) | WEB-APA-006, WEB-NGX-004 |
+| [RFC 9325, Recommendations for Secure Use of TLS and DTLS](https://www.rfc-editor.org/rfc/rfc9325.html) | NET-TLS-004, WEB-APA-006, WEB-NGX-004 |
 | [RFC 9525, Service Identity in TLS](https://www.rfc-editor.org/rfc/rfc9525.html) | NET-TLS-003 |
 
 ## CISA (U.S. Cybersecurity and Infrastructure Security Agency)
 
-- Terms: U.S. Government work. Cited by title and link; the KEV catalogue is used only by the release pipeline.
+- Terms: U.S. Government work. Cited by title and link; the KEV catalogue (CC0 1.0) is used only by the release pipeline.
 
 | Source | Cited By |
 |---|---|
@@ -203,6 +206,9 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 | Source | Cited By |
 |---|---|
 | [W3C Content Security Policy Level 3](https://www.w3.org/TR/CSP3/) | WEB-HDR-002 |
+| [W3C, Mixed Content](https://www.w3.org/TR/mixed-content/) | WEB-TLS-002 |
+| [W3C, Subresource Integrity](https://www.w3.org/TR/sri/) | WEB-SEC-002 |
+| [W3C, Upgrade Insecure Requests](https://www.w3.org/TR/upgrade-insecure-requests/) | WEB-TLS-002 |
 
 ## WHATWG (Fetch Standard)
 
@@ -289,7 +295,7 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 
 | Source | Cited By |
 |---|---|
-| [Detectify Labs, Common Nginx Misconfigurations That Leave Your Web Server Open to Attack](https://blog.detectify.com/industry-insights/common-nginx-misconfigurations-that-leave-your-web-server-ope-to-attack/) | WEB-NGX-008, WEB-NGX-009 |
+| [Detectify Labs, Common Nginx Misconfigurations That Leave Your Web Server Open to Attack](https://blog.detectify.com/industry-insights/common-nginx-misconfigurations-that-leave-your-web-server-ope-to-attack/) | WEB-NGX-008, WEB-NGX-009, WEB-NGX-015 |
 
 ## MIT Kerberos
 
@@ -343,9 +349,10 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 |---|---|
 | [Linux exports(5)](https://man7.org/linux/man-pages/man5/exports.5.html) | NET-DB-008 |
 | [apt-get(8), Debian trixie manual pages (autoremove)](https://manpages.debian.org/trixie/apt/apt-get.8.en.html) | HOST-PKG-004 |
-| [apt-secure(8), Debian manual pages](https://manpages.debian.org/trixie/apt/apt-secure.8.en.html) | HOST-PKG-002 |
+| [apt-secure(8), Debian manual pages](https://manpages.debian.org/trixie/apt/apt-secure.8.en.html) | HOST-PKG-002, HOST-PKG-007 |
+| [apt.conf(5), Debian manual pages](https://manpages.debian.org/stable/apt/apt.conf.5.en.html) | HOST-PKG-007 |
 | [at(1), Linux man-pages (at.allow and at.deny)](https://man7.org/linux/man-pages/man1/at.1.html) | HOST-FS-019 |
-| [auditctl(8), Linux man-pages](https://man7.org/linux/man-pages/man8/auditctl.8.html) | Academy P21, HOST-AUD-002, HOST-AUD-003, HOST-AUD-004, HOST-AUD-005, HOST-AUD-006, HOST-AUD-007, HOST-AUD-013 |
+| [auditctl(8), Linux man-pages](https://man7.org/linux/man-pages/man8/auditctl.8.html) | Academy P21, HOST-AUD-002, HOST-AUD-003, HOST-AUD-004, HOST-AUD-005, HOST-AUD-006, HOST-AUD-007, HOST-AUD-013, HOST-AUD-014 |
 | [auditd(8), Linux man-pages](https://man7.org/linux/man-pages/man8/auditd.8.html) | Academy P16, HOST-AUD-001, HOST-LOG-002 |
 | [auditd.conf(5), Linux man-pages](https://man7.org/linux/man-pages/man5/auditd.conf.5.html) | HOST-AUD-008, HOST-AUD-009 |
 | [ausearch(8), Linux man-pages](https://man7.org/linux/man-pages/man8/ausearch.8.html) | Academy P31 |
@@ -354,7 +361,7 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 | [crontab(5), Linux man-pages](https://man7.org/linux/man-pages/man5/crontab.5.html) | HOST-CRON-001, HOST-CRON-002, HOST-FS-005, HOST-FS-020 |
 | [crypt(5), libxcrypt, Debian trixie manual pages (hashing methods)](https://manpages.debian.org/trixie/libcrypt-dev/crypt.5.en.html) | HOST-PWD-002 |
 | [crypto-policies(7), Debian manual pages](https://manpages.debian.org/unstable/crypto-policies/crypto-policies.7.en.html) | HOST-CRYPTO-001 |
-| [dnf.conf(5), Ubuntu noble manual pages (gpgcheck)](https://manpages.ubuntu.com/manpages/noble/en/man5/dnf.conf.5.html) | HOST-PKG-002 |
+| [dnf.conf(5), Ubuntu noble manual pages (gpgcheck)](https://manpages.ubuntu.com/manpages/noble/en/man5/dnf.conf.5.html) | HOST-PKG-002, HOST-PKG-007 |
 | [group(5), Linux man-pages](https://man7.org/linux/man-pages/man5/group.5.html) | HOST-USR-008 |
 | [ld.so(8), Linux man-pages (/etc/ld.so.preload)](https://man7.org/linux/man-pages/man8/ld.so.8.html) | HOST-FS-024 |
 | [limits.conf(5), Linux-PAM](https://man7.org/linux/man-pages/man5/limits.conf.5.html) | HOST-BOOT-008 |
@@ -362,24 +369,26 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 | [login.defs(5), Linux man-pages](https://man7.org/linux/man-pages/man5/login.defs.5.html) | HOST-FS-009, HOST-FS-021, HOST-PAM-005, HOST-PAM-006, HOST-PWD-001, HOST-PWD-005, HOST-USR-010 |
 | [logrotate(8), Linux man-pages](https://man7.org/linux/man-pages/man8/logrotate.8.html) | HOST-LOG-004 |
 | [modprobe.d(5), Linux man-pages](https://man7.org/linux/man-pages/man5/modprobe.d.5.html) | HOST-BOOT-003, HOST-BOOT-004, HOST-BOOT-009 |
-| [mount(8), Linux man-pages (nodev, nosuid, noexec)](https://man7.org/linux/man-pages/man8/mount.8.html) | HOST-FS-008, HOST-FS-010, HOST-FS-011, HOST-FS-012, HOST-FS-013 |
+| [mount(8), Linux man-pages (nodev, nosuid, noexec)](https://man7.org/linux/man-pages/man8/mount.8.html) | HOST-FS-008, HOST-FS-010, HOST-FS-011, HOST-FS-012, HOST-FS-013, HOST-FS-025 |
+| [nfs(5), Linux man-pages](https://man7.org/linux/man-pages/man5/nfs.5.html) | HOST-FS-025 |
 | [nologin(8), Linux man-pages](https://man7.org/linux/man-pages/man8/nologin.8.html) | HOST-USR-005 |
 | [nsswitch.conf(5), Linux man-pages (compat mode)](https://man7.org/linux/man-pages/man5/nsswitch.conf.5.html) | HOST-USR-006 |
 | [pam.conf(5), Linux man-pages (PAM configuration)](https://man7.org/linux/man-pages/man5/pam.conf.5.html) | Academy P22 |
 | [pam_faillock(8), Linux-PAM](https://man7.org/linux/man-pages/man8/pam_faillock.8.html) | Academy P15, HOST-PAM-002, HOST-PWD-004 |
 | [pam_pwhistory(8), Linux-PAM](https://man7.org/linux/man-pages/man8/pam_pwhistory.8.html) | HOST-PAM-004 |
-| [pam_unix(8), Linux-PAM](https://man7.org/linux/man-pages/man8/pam_unix.8.html) | HOST-PAM-004 |
+| [pam_unix(8), Linux-PAM](https://man7.org/linux/man-pages/man8/pam_unix.8.html) | HOST-PAM-004, HOST-PAM-010 |
 | [pam_wheel(8), Linux-PAM](https://man7.org/linux/man-pages/man8/pam_wheel.8.html) | HOST-PAM-003 |
-| [passwd(5), Linux man-pages](https://man7.org/linux/man-pages/man5/passwd.5.html) | HOST-FS-015, HOST-USR-001, HOST-USR-004, HOST-USR-008, HOST-USR-009 |
+| [passwd(5), Linux man-pages](https://man7.org/linux/man-pages/man5/passwd.5.html) | HOST-FS-015, HOST-USR-001, HOST-USR-004, HOST-USR-008, HOST-USR-009, HOST-USR-012 |
 | [prelink(8), Linux man-pages](https://man7.org/linux/man-pages/man8/prelink.8.html) | HOST-BOOT-007 |
 | [proc(5), Linux man-pages (/proc/\[pid\]/mounts)](https://man7.org/linux/man-pages/man5/proc.5.html) | HOST-FS-010, HOST-FS-011, HOST-FS-012 |
 | [proc_net(5), Linux man-pages](https://man7.org/linux/man-pages/man5/proc_net.5.html) | NET-LSN-001 |
 | [pwck(8), Linux man-pages](https://man7.org/linux/man-pages/man8/pwck.8.html) | Academy P20, HOST-USR-009 |
 | [pwquality.conf(5), libpwquality, Debian trixie manual pages](https://manpages.debian.org/trixie/libpwquality-common/pwquality.conf.5.en.html) | HOST-PAM-001, HOST-PWD-003 |
 | [rsyslog.conf(5), Debian trixie manual pages (forwarding actions)](https://manpages.debian.org/trixie/rsyslog/rsyslog.conf.5.en.html) | HOST-AUD-011 |
-| [shadow(5), Linux man-pages](https://man7.org/linux/man-pages/man5/shadow.5.html) | HOST-FS-001, HOST-FS-022, HOST-USR-002, HOST-USR-009 |
+| [shadow(5), Linux man-pages](https://man7.org/linux/man-pages/man5/shadow.5.html) | HOST-FS-001, HOST-FS-022, HOST-USR-002, HOST-USR-009, HOST-USR-012 |
 | [sources.list(5), Debian manual pages](https://manpages.debian.org/trixie/apt/sources.list.5.en.html) | HOST-PKG-003 |
 | [sysctl(8), Linux man-pages (--system load order)](https://man7.org/linux/man-pages/man8/sysctl.8.html) | HOST-KRN-032 |
+| [systemctl(1), Linux man-pages](https://man7.org/linux/man-pages/man1/systemctl.1.html) | NET-FW-007 |
 | [ufw(8) manual (Ubuntu)](https://manpages.ubuntu.com/manpages/noble/man8/ufw.8.html) | NET-FW-003 |
 | [umask(2), Linux man-pages](https://man7.org/linux/man-pages/man2/umask.2.html) | HOST-FS-009, HOST-FS-021 |
 | [update-crypto-policies(8), Debian manual pages](https://manpages.debian.org/unstable/crypto-policies/update-crypto-policies.8.en.html) | HOST-CRYPTO-001 |
@@ -395,7 +404,7 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 |---|---|
 | [OpenBSD, ssh(1) manual page (FILES)](https://man.openbsd.org/ssh#FILES) | HOST-SSH-016 |
 | [OpenBSD, ssh-keygen(1)](https://man.openbsd.org/ssh-keygen) | Academy A9 |
-| [OpenBSD, sshd_config(5) manual page](https://man.openbsd.org/sshd_config) | Academy A9, Academy P2, Academy P29, HOST-IDS-001, HOST-SSH-001, HOST-SSH-002, HOST-SSH-003, HOST-SSH-004, HOST-SSH-005, HOST-SSH-006, HOST-SSH-007, HOST-SSH-008, HOST-SSH-009, HOST-SSH-010, HOST-SSH-011, HOST-SSH-012, HOST-SSH-014, HOST-SSH-015 |
+| [OpenBSD, sshd_config(5) manual page](https://man.openbsd.org/sshd_config) | Academy A9, Academy P2, Academy P29, HOST-IDS-001, HOST-SSH-001, HOST-SSH-002, HOST-SSH-003, HOST-SSH-004, HOST-SSH-005, HOST-SSH-006, HOST-SSH-007, HOST-SSH-008, HOST-SSH-009, HOST-SSH-010, HOST-SSH-011, HOST-SSH-012, HOST-SSH-014, HOST-SSH-015, HOST-SSH-017, HOST-SSH-018 |
 | [sshd(8), AUTHORIZED_KEYS FILE FORMAT, OpenBSD manual pages](https://man.openbsd.org/sshd.8#AUTHORIZED_KEYS_FILE_FORMAT) | Academy P20, HOST-SSH-013 |
 
 ## freedesktop.org and systemd
@@ -453,7 +462,31 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 
 | Source | Cited By |
 |---|---|
-| [sudoers(5) manual](https://www.sudo.ws/docs/man/sudoers.man/) | Academy P15, HOST-SUDO-001, HOST-SUDO-002, HOST-SUDO-003, HOST-USR-003 |
+| [sudoers(5) manual](https://www.sudo.ws/docs/man/sudoers.man/) | Academy P15, HOST-SUDO-001, HOST-SUDO-002, HOST-SUDO-003, HOST-SUDO-004, HOST-USR-003 |
+
+## GTFOBins Project
+
+- Terms: The project's site and data are published under GPL-3.0. Cited by title and link only; none of its text, data or command examples is copied.
+
+| Source | Cited By |
+|---|---|
+| [GTFOBins, programs that can bypass local restrictions](https://gtfobins.github.io/) | HOST-SUDO-004 |
+
+## rsyslog Project
+
+- Terms: Copyright of the publisher. Cited by title and link only; no text is copied.
+
+| Source | Cited By |
+|---|---|
+| [rsyslog documentation, imtcp: TCP Syslog Input Module](https://www.rsyslog.com/doc/configuration/modules/imtcp.html) | HOST-LOG-005 |
+
+## Canonical (LXD Documentation)
+
+- Terms: Copyright of the publisher. Cited by title and link only; no text is copied.
+
+| Source | Cited By |
+|---|---|
+| [LXD documentation, Security (access to the LXD daemon)](https://documentation.ubuntu.com/lxd/latest/explanation/security/) | HOST-USR-011 |
 
 ## nftables Project
 
@@ -478,6 +511,7 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 | Source | Cited By |
 |---|---|
 | [Debian Policy Manual, Version numbering](https://www.debian.org/doc/debian-policy/ch-controlfields.html#version) | Academy P10 |
+| [Debian Wiki, SystemGroups](https://wiki.debian.org/SystemGroups) | HOST-USR-011 |
 | [Debian releases and LTS](https://wiki.debian.org/LTS) | HOST-OS-001 |
 | [Debian, UnattendedUpgrades](https://wiki.debian.org/UnattendedUpgrades) | HOST-PKG-001, HOST-PKG-006, HOST-UPD-001 |
 | [Red Hat Enterprise Linux life cycle](https://access.redhat.com/support/policy/updates/errata) | HOST-OS-001 |
@@ -541,6 +575,7 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 | [Apache HTTP Server, ServerTokens directive](https://httpd.apache.org/docs/2.4/mod/core.html#servertokens) | WEB-APA-001, WEB-HDR-007 |
 | [Apache HTTP Server, TraceEnable directive](https://httpd.apache.org/docs/2.4/mod/core.html#traceenable) | WEB-APA-002 |
 | [Apache HTTP Server, htpasswd: security considerations](https://httpd.apache.org/docs/2.4/programs/htpasswd.html) | WEB-EXP-017 |
+| [Apache HTTP Server, mod_log_config](https://httpd.apache.org/docs/2.4/mod/mod_log_config.html) | WEB-APA-013 |
 | [Apache HTTP Server, mod_proxy: Controlling Access to Your Proxy](https://httpd.apache.org/docs/2.4/mod/mod_proxy.html#access) | WEB-APA-012 |
 | [Apache HTTP Server, mod_reqtimeout](https://httpd.apache.org/docs/2.4/mod/mod_reqtimeout.html) | Academy P25, WEB-APA-011 |
 | [Apache HTTP Server, mod_status](https://httpd.apache.org/docs/2.4/mod/mod_status.html) | WEB-EXP-006 |
@@ -558,15 +593,24 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 
 | Source | Cited By |
 |---|---|
+| [nginx development guide, HTTP request phases](https://nginx.org/en/docs/dev/development_guide.html#http_phases) | WEB-NGX-014 |
+| [nginx documentation, A Debugging Log](https://nginx.org/en/docs/debugging_log.html) | WEB-NGX-017 |
+| [nginx documentation, How nginx Processes a Request](https://nginx.org/en/docs/http/request_processing.html) | WEB-NGX-018 |
 | [nginx documentation, alias directive](https://nginx.org/en/docs/http/ngx_http_core_module.html#alias) | WEB-NGX-008 |
 | [nginx documentation, embedded variables ($uri, $request_uri)](https://nginx.org/en/docs/http/ngx_http_core_module.html#variables) | WEB-NGX-009 |
+| [nginx documentation, error_log directive](https://nginx.org/en/docs/ngx_core_module.html#error_log) | WEB-NGX-017 |
+| [nginx documentation, location directive (matching against the decoded path)](https://nginx.org/en/docs/http/ngx_http_core_module.html#location) | WEB-NGX-015 |
 | [nginx documentation, merge_slashes directive](https://nginx.org/en/docs/http/ngx_http_core_module.html#merge_slashes) | WEB-NGX-009 |
+| [nginx documentation, ngx_http_access_module](https://nginx.org/en/docs/http/ngx_http_access_module.html) | WEB-NGX-014 |
 | [nginx documentation, ngx_http_autoindex_module](https://nginx.org/en/docs/http/ngx_http_autoindex_module.html) | WEB-NGX-002 |
 | [nginx documentation, ngx_http_core_module](https://nginx.org/en/docs/http/ngx_http_core_module.html) | WEB-NGX-001, WEB-NGX-006, WEB-NGX-007 |
 | [nginx documentation, ngx_http_headers_module (add_header inheritance)](https://nginx.org/en/docs/http/ngx_http_headers_module.html) | WEB-NGX-012 |
 | [nginx documentation, ngx_http_limit_req_module](https://nginx.org/en/docs/http/ngx_http_limit_req_module.html) | Academy P25, Academy P32, WEB-NGX-006 |
-| [nginx documentation, ngx_http_proxy_module](https://nginx.org/en/docs/http/ngx_http_proxy_module.html) | WEB-APA-012 |
+| [nginx documentation, ngx_http_log_module (access_log)](https://nginx.org/en/docs/http/ngx_http_log_module.html) | WEB-NGX-017 |
+| [nginx documentation, ngx_http_proxy_module](https://nginx.org/en/docs/http/ngx_http_proxy_module.html) | WEB-APA-012, WEB-NGX-016 |
+| [nginx documentation, ngx_http_referer_module](https://nginx.org/en/docs/http/ngx_http_referer_module.html) | WEB-NGX-018 |
 | [nginx documentation, ngx_http_ssl_module](https://nginx.org/en/docs/http/ngx_http_ssl_module.html) | Academy P18, WEB-NGX-003, WEB-NGX-005, WEB-NGX-013 |
+| [nginx documentation, resolver directive](https://nginx.org/en/docs/http/ngx_http_core_module.html#resolver) | WEB-NGX-018 |
 | [nginx documentation, ssl_early_data directive](https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_early_data) | WEB-NGX-011 |
 | [nginx documentation, underscores_in_headers directive](https://nginx.org/en/docs/http/ngx_http_core_module.html#underscores_in_headers) | WEB-NGX-010 |
 
@@ -593,6 +637,7 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 
 | Source | Cited By |
 |---|---|
+| [PHP manual, Error Handling: Runtime Configuration (display_errors)](https://www.php.net/manual/en/errorfunc.configuration.php) | WEB-PHP-001 |
 | [PHP manual, FPM configuration (listen, listen.allowed_clients, security.limit_extensions)](https://www.php.net/manual/en/install.fpm.configuration.php) | WEB-PHP-006 |
 | [PHP manual, Session security](https://www.php.net/manual/en/session.security.php) | WEB-PHP-005 |
 | [PHP manual, core php.ini directives (cgi.fix_pathinfo)](https://www.php.net/manual/en/ini.core.php) | WEB-PHP-006 |
@@ -657,6 +702,7 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 | [Spring Boot documentation, Securing HTTP endpoints](https://docs.spring.io/spring-boot/reference/actuator/endpoints.html#actuator.endpoints.security) | WEB-APP-006 |
 | [Symfony documentation, Configuring Symfony (environments)](https://symfony.com/doc/current/configuration.html) | WEB-APP-003 |
 | [Symfony documentation, How to Deploy a Symfony Application](https://symfony.com/doc/current/deployment.html) | Academy A6, WEB-APP-003 |
+| [Symfony documentation, Profiler](https://symfony.com/doc/current/profiler.html) | WEB-HDR-007 |
 | [Symfony documentation, Setting up or Fixing File Permissions](https://symfony.com/doc/current/setup/file_permissions.html) | WEB-APP-010 |
 
 ## Commerce and Publishing Platforms (Adobe Commerce, Ghost)
@@ -687,6 +733,7 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 | [Docker documentation, Resource constraints](https://docs.docker.com/engine/containers/resource_constraints/) | HOST-CTR-012 |
 | [Docker documentation, Rootless mode](https://docs.docker.com/engine/security/rootless/) | Academy A5, HOST-CTR-009 |
 | [Docker documentation, Seccomp security profiles](https://docs.docker.com/engine/security/seccomp/) | HOST-CTR-011 |
+| [Docker documentation, Secrets in Compose](https://docs.docker.com/compose/how-tos/use-secrets/) | HOST-CTR-016 |
 | [Docker documentation, dockerd daemon reference](https://docs.docker.com/reference/cli/dockerd/) | HOST-CTR-006, HOST-CTR-007, HOST-CTR-010 |
 | [Kubernetes Ports and Protocols](https://kubernetes.io/docs/reference/networking/ports-and-protocols/) | NET-SVC-002 |
 | [Kubernetes documentation, Kubelet authentication and authorization](https://kubernetes.io/docs/reference/access-authn-authz/kubelet-authn-authz/) | Academy P30, Academy P9, HOST-K8S-001 |
@@ -805,6 +852,41 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 | [Ray documentation, Security](https://docs.ray.io/en/latest/ray-security/index.html) | NET-AI-001 |
 | [Weaviate Documentation, Authentication](https://docs.weaviate.io/deploy/configuration/authentication) | NET-AI-003 |
 | [vLLM Documentation, Security](https://docs.vllm.ai/en/latest/usage/security.html) | NET-AI-003 |
+
+## Developer Tools (Composer, Git, npm, HashiCorp Terraform)
+
+- Terms: Copyright of the publisher. Cited by title and link only; no text is copied.
+
+| Source | Cited By |
+|---|---|
+| [Composer, Authentication for Private Packages (auth.json)](https://getcomposer.org/doc/articles/authentication-for-private-packages.md) | WEB-DOC-003 |
+| [Git documentation, git-credential-store](https://git-scm.com/docs/git-credential-store) | WEB-DOC-001 |
+| [HashiCorp, Manage Sensitive Data in Terraform](https://developer.hashicorp.com/terraform/language/manage-sensitive-data) | WEB-DOC-001 |
+| [npm Docs, npmrc](https://docs.npmjs.com/cli/v11/configuring-npm/npmrc/) | WEB-DOC-003 |
+
+## Sansec
+
+- Terms: Copyright of the publisher. Cited by title and link only; no text is copied.
+
+| Source | Cited By |
+|---|---|
+| [Sansec, Polyfill Supply Chain Attack Hits 100K+ Sites](https://sansec.io/research/polyfill-supply-chain-attack) | WEB-SEC-003 |
+
+## Cloudflare
+
+- Terms: Copyright of the publisher. Cited by title and link only; no text is copied.
+
+| Source | Cited By |
+|---|---|
+| [Cloudflare, Automatically Replacing polyfill.io Links With Cloudflare's Mirror for a Safer Internet](https://blog.cloudflare.com/automatically-replacing-polyfill-io-links-with-cloudflares-mirror-for-a-safer-internet/) | WEB-SEC-003 |
+
+## Craig Campbell (Chrome Logger)
+
+- Terms: Copyright of the publisher. Cited by title and link only; no text is copied.
+
+| Source | Cited By |
+|---|---|
+| [Chrome Logger, Technical Specifications](https://craig.is/writing/chrome-logger/techspecs) | WEB-HDR-007 |
 
 ## Projects Hosted on GitHub (Publisher Named in Each Title)
 

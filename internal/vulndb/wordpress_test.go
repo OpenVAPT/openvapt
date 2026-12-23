@@ -48,8 +48,8 @@ func TestIndexedMatchAndEcosystemCoverage(t *testing.T) {
 		t.Error("AgeDays wrong")
 	}
 	// Embedded is decoded once and shared.
-	a, e1 := Embedded()
-	b, e2 := Embedded()
+	a, e1 := EmbeddedFor()
+	b, e2 := EmbeddedFor()
 	if e1 != nil || e2 != nil || len(a.Advisories) != len(b.Advisories) {
 		t.Errorf("embedded snapshot: %v %v", e1, e2)
 	}

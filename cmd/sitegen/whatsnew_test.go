@@ -55,10 +55,11 @@ func TestReleaseEntries(t *testing.T) {
 		return channels.Release{Channel: channels.Alpha, Version: v, Date: d}
 	}
 	sc := siteChannels{History: []channels.Release{rel("v0.2.0-alpha.1", "2026-11-04"), rel("v0.2.0-alpha.2", "2026-12-10")}}
+	next := releaseNotes[0].Version
 	log := "# Changelog\n\n## [Unreleased]\n\n### Added\n\n- New <b>thing</b>.\n\n## [v0.2.0-alpha.2] - 2026-12-10\n\n### Added\n\n- Older.\n"
 
 	got := releaseEntries(sc, log)
-	if len(got) != 3 || got[0].Released || got[0].Version != planSince || got[1].Version != "v0.2.0-alpha.2" || !got[1].Released {
+	if len(got) != 3 || got[0].Released || got[0].Version != next || got[1].Version != "v0.2.0-alpha.2" || !got[1].Released {
 		t.Fatalf("want the coming release, then alpha.2 and alpha.1: %+v", got)
 	}
 	d := string(got[0].Details)
@@ -68,10 +69,10 @@ func TestReleaseEntries(t *testing.T) {
 
 	// After the promotion the same text belongs to the release, and an empty
 	// Unreleased section shows nothing.
-	sc.History = append(sc.History, rel(planSince, "2026-12-24"), rel("v0.2.0-alpha.9", "2026-12-31"))
-	log = strings.Replace(log, "## [Unreleased]", "## [Unreleased]\n\n_No changes recorded yet._\n\n## ["+planSince+"] - 2026-12-24", 1)
+	sc.History = append(sc.History, rel(planSince, "2026-12-24"), rel(next, "2026-12-30"), rel("v9.9.9", "2026-12-31"))
+	log = strings.Replace(log, "## [Unreleased]", "## [Unreleased]\n\n_No changes recorded yet._\n\n## ["+next+"] - 2026-12-30", 1)
 	got = releaseEntries(sc, log)
-	if len(got) != 4 || !got[0].Released || got[0].Headline != "OpenVAPT v0.2.0-alpha.9" || got[1].Headline != releaseNotes[0].Headline || !strings.Contains(string(got[1].Details), "New") {
+	if len(got) != 5 || !got[0].Released || got[0].Headline != "OpenVAPT v9.9.9" || got[1].Headline != releaseNotes[0].Headline || !strings.Contains(string(got[1].Details), "New") {
 		t.Fatalf("after the release: %+v", got)
 	}
 	// New work with no summary yet.

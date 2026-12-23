@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -50,7 +51,7 @@ func main() {
 		panic(e)
 	}
 	z := gzip.NewWriter(f)
-	if e = json.NewEncoder(z).Encode(s); e != nil {
+	if e = vulndb.Encode(z, s); e != nil {
 		panic(e)
 	}
 	if e = z.Close(); e != nil {
@@ -75,11 +76,16 @@ func main() {
 // are far above today's sizes and exist so a hostile or broken mirror fails
 // the build loudly instead of exhausting the runner or shrinking the data.
 const (
-	maxDownload      = 1 << 30   // bytes per downloaded file
-	maxEntry         = 4 << 20   // uncompressed bytes per OSV record
+	maxDownload      = 4 << 30   // bytes per downloaded file (Ubuntu is about 1 GB)
+	maxEntry         = 64 << 20  // uncompressed bytes per OSV record (SUSE has one of 19 MiB)
 	maxEntries       = 2_000_000 // OSV records per export
-	maxUncompressed  = 8 << 30   // uncompressed bytes per export
+	maxUncompressed  = 40 << 30  // uncompressed bytes per export (Ubuntu is about 10 GB)
 	maxParseFailures = 0.01      // fraction of records that may fail to parse
+
+	// maxFeedAge is how old the newest change in an export may be. Every feed
+	// used here changes within days; an older one has stopped, and shipping it
+	// would hide every later advisory behind today's snapshot date.
+	maxFeedAge = 30 * 24 * time.Hour
 )
 
 var client = &http.Client{
@@ -142,11 +148,20 @@ type osvRecord struct {
 	Withdrawn  string
 	References []struct{ URL string }
 	Severity   []struct{ Type, Score string }
-	Affected   []struct {
-		Package  struct{ Name, Ecosystem string }
-		Ranges   []vulndb.Range
-		Versions []string
-	}
+	Affected   []osvAffected
+}
+
+type osvAffected struct {
+	Package  struct{ Name, Ecosystem string }
+	Ranges   []vulndb.Range
+	Versions []string
+	// Specific is filled by SUSE: every binary package of the erratum that the
+	// product ships, with its fixed version.
+	// Debian states its own urgency for each release.
+	Specific struct {
+		Binaries []map[string]string
+		Urgency  string
+	} `json:"ecosystem_specific"`
 }
 
 // severity rates a record. A CVSS v3 vector wins; otherwise a CVSS v4
@@ -186,23 +201,77 @@ func severity(r osvRecord) (sev string, score float64, vector string) {
 	return bucket(score), score, ""
 }
 
+// redHatClass is the link by which a Red Hat erratum states its own rating.
+const redHatClass = "https://access.redhat.com/security/updates/classification/#"
+
 // rate is severity plus the vendor rating that opens AlmaLinux and Rocky
-// erratum summaries; AlmaLinux records have no severity field at all.
+// erratum summaries, or that a Red Hat erratum links to; AlmaLinux records
+// have no severity field at all.
 func rate(r osvRecord) (string, float64, string) {
 	sev, score, vector := severity(r)
 	if sev == "" && (strings.HasPrefix(r.ID, "ALSA-") || strings.HasPrefix(r.ID, "RLSA-")) {
-		switch lead, _, _ := strings.Cut(r.Summary, ":"); lead {
-		case "Critical":
-			sev = "critical"
-		case "Important":
-			sev = "high"
-		case "Moderate":
-			sev = "medium"
-		case "Low":
-			sev = "low"
+		lead, _, _ := strings.Cut(r.Summary, ":")
+		sev = vendorWord(strings.ToLower(lead))
+	}
+	if sev == "" && strings.HasPrefix(r.ID, "RH") {
+		for _, x := range r.References {
+			if word, ok := strings.CutPrefix(x.URL, redHatClass); ok {
+				sev = vendorWord(word)
+			}
 		}
 	}
 	return sev, score, vector
+}
+
+func vendorWord(w string) string {
+	switch w {
+	case "critical", "low":
+		return w
+	case "important":
+		return "high"
+	case "moderate":
+		return "medium"
+	}
+	return ""
+}
+
+// noteRating remembers the highest rating any record in the downloaded
+// exports gives a CVE. Only a record for one single CVE counts, because an
+// erratum's rating says nothing about each of several.
+func noteRating(r osvRecord, ratings map[string]string) {
+	if r.Withdrawn != "" {
+		return
+	}
+	cve := ""
+	for _, id := range cves(r) {
+		if cve != "" && cve != id {
+			return
+		}
+		cve = id
+	}
+	if cve == "" {
+		return
+	}
+	if sev, _, _ := rate(r); severityRank[sev] > severityRank[ratings[cve]] {
+		ratings[cve] = sev
+	}
+}
+
+var severityRank = map[string]int{"low": 1, "medium": 2, "high": 3, "critical": 4}
+
+// rateByCVE rates an advisory its publisher left without a rating: the highest
+// rating noted for its CVEs, or vulndb.Unrated when there is none.
+func rateByCVE(a *vulndb.Advisory, ratings map[string]string) {
+	best := ""
+	for _, cve := range vulndb.CVEs(*a) {
+		if r := ratings[cve]; severityRank[r] > severityRank[best] {
+			best = r
+		}
+	}
+	if best == "" {
+		best = vulndb.Unrated
+	}
+	a.Severity = best
 }
 
 func bucket(n float64) string {
@@ -253,22 +322,57 @@ func cvss4Severity(vector string) string {
 	return "medium"
 }
 
-func isKEV(r osvRecord, kev map[string]bool) bool {
-	if kev[r.ID] {
-		return true
-	}
-	for _, list := range [][]string{r.Aliases, r.Upstream} {
-		for _, a := range list {
-			if kev[a] {
-				return true
-			}
+// cves lists the CVE names a record stands for. Some records name theirs only
+// inside their own identifier (UBUNTU-CVE-2023-4911).
+func cves(r osvRecord) []string {
+	return vulndb.CVEs(vulndb.Advisory{ID: r.ID, Aliases: slices.Concat(r.Aliases, r.Upstream)})
+}
+
+// exploited returns the CISA catalogue entries for the CVEs a record names.
+func exploited(r osvRecord, kev map[string]vulndb.Exploited) []vulndb.Exploited {
+	var out []vulndb.Exploited
+	for _, id := range cves(r) {
+		if x, ok := kev[id]; ok && !slices.Contains(out, x) {
+			out = append(out, x)
 		}
 	}
-	return false
+	return out
+}
+
+// parseKEV reads the catalogue. A date not in the documented form is left out.
+func parseKEV(data []byte) (map[string]vulndb.Exploited, error) {
+	var feed struct {
+		Vulnerabilities []struct{ CveID, DateAdded, DueDate, KnownRansomwareCampaignUse string }
+	}
+	if e := json.Unmarshal(data, &feed); e != nil {
+		return nil, e
+	}
+	date := func(s string) string {
+		if _, e := time.Parse("2006-01-02", s); e != nil {
+			return ""
+		}
+		return s
+	}
+	kev := map[string]vulndb.Exploited{}
+	for _, v := range feed.Vulnerabilities {
+		kev[v.CveID] = vulndb.Exploited{CVE: v.CveID, Added: date(v.DateAdded), Due: date(v.DueDate), Ransomware: v.KnownRansomwareCampaignUse == "Known"}
+	}
+	return kev, nil
 }
 
 func build(ecos []string, allow map[string]bool, get func(string) (string, error)) (vulndb.Snapshot, error) {
-	s := vulndb.Snapshot{Header: vulndb.Header{Schema: 1, Generated: time.Now().UTC().Format("2006-01-02"), Sources: []vulndb.Source{{Name: "OSV ecosystem exports", URL: "https://osv-vulnerabilities.storage.googleapis.com/", Licence: "Aggregated by OSV; each advisory licensed by its originating database (GitHub Advisory Database CC BY 4.0; distribution security teams' terms)"}, {Name: "CISA KEV", URL: "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json", Licence: "US Government work (public domain in the United States)"}}}}
+	s := vulndb.Snapshot{Header: vulndb.Header{Schema: 1, Generated: time.Now().UTC().Format("2006-01-02"), Sources: []vulndb.Source{{Name: "OSV ecosystem exports", URL: "https://osv-vulnerabilities.storage.googleapis.com/", Licence: "Not under the OpenVAPT licence. Ubuntu and Alpine: CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/); Debian (as converted by OSV), GitHub, PyPA, Go, Erlang Ecosystem Foundation: CC BY 4.0; RustSec: CC0 1.0, parts CC BY 4.0; AlmaLinux, Drupal: MIT; Rocky Linux: BSD 3-Clause. Reduced and combined by OpenVAPT; snapshot offered under CC BY-SA 4.0. Notices: https://github.com/OpenVAPT/openvapt/blob/main/THIRD_PARTY_NOTICES.md"}, {Name: "CISA KEV", URL: "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json", Licence: "CC0 1.0 (https://www.cisa.gov/sites/default/files/licenses/kev/license.txt)"}}}}
+	for _, src := range []struct {
+		prefix string
+		vulndb.Source
+	}{
+		{"Red Hat:", vulndb.Source{Name: "Red Hat security data, through OSV", URL: "https://security.access.redhat.com/data/osv/", Licence: "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), by Red Hat, Inc.; changed: reduced to identifiers, ratings, package names and fixed versions"}},
+		{"SUSE:", vulndb.Source{Name: "SUSE security data, through OSV", URL: "https://ftp.suse.com/pub/projects/security/osv/", Licence: "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), by SUSE LLC; changed: reduced to identifiers, package names and fixed versions, with ratings added from other publishers in this snapshot"}},
+	} {
+		if slices.ContainsFunc(ecos, func(x string) bool { return strings.HasPrefix(strings.ReplaceAll(x, "openSUSE:", "SUSE:"), src.prefix) }) {
+			s.Header.Sources = append(s.Header.Sources, src.Source)
+		}
+	}
 	kevPath, e := get("https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json")
 	if e != nil {
 		return s, e
@@ -278,30 +382,25 @@ func build(ecos []string, allow map[string]bool, get func(string) (string, error
 	if e != nil {
 		return s, e
 	}
-	var feed struct{ Vulnerabilities []struct{ CveID string } }
-	if e = json.Unmarshal(kevData, &feed); e != nil {
+	kev, e := parseKEV(kevData)
+	if e != nil {
 		return s, e
 	}
-	kev := map[string]bool{}
-	for _, v := range feed.Vulnerabilities {
-		kev[v.CveID] = true
-	}
+	ratings := map[string]string{}
 	seen := map[string]*vulndb.Advisory{}
-	// One ecosystem at a time: each export is streamed to a temporary file
-	// and read from disk. Only the most recent export is kept, so releases
-	// that share a parent export (Rocky Linux:9, Rocky Linux:8) reuse one
-	// download when listed next to each other, and disk holds at most one.
-	cur := &oneFile{}
-	defer cur.drop()
-	sorted := make([]string, 0, len(ecos))
+	releases := map[string]vulndb.Release{}
+	// One export at a time: each is streamed to a temporary file, read once for
+	// every configured release in it, and removed before the next.
+	byExport := map[string][]string{}
+	var sorted []string
 	for _, eco := range ecos {
-		if eco = strings.TrimSpace(eco); eco != "" {
+		if eco = strings.TrimSpace(eco); eco != "" && !slices.Contains(sorted, eco) {
 			sorted = append(sorted, eco)
+			byExport[parentOf(eco)] = append(byExport[parentOf(eco)], eco)
 		}
 	}
-	sort.SliceStable(sorted, func(i, j int) bool { return parentOf(sorted[i]) < parentOf(sorted[j]) })
-	for _, eco := range sorted {
-		if e := buildEco(eco, allow, kev, seen, get, cur); e != nil {
+	for _, name := range slices.Sorted(maps.Keys(byExport)) {
+		if e := buildExport(name, byExport[name], allow, kev, ratings, seen, releases, get); e != nil {
 			return s, e
 		}
 	}
@@ -319,22 +418,18 @@ func build(ecos []string, allow map[string]bool, get func(string) (string, error
 		}
 	}
 	for _, a := range seen {
+		if a.Severity == "" {
+			rateByCVE(a, ratings) // every export has been read by now
+		}
 		s.Advisories = append(s.Advisories, *a)
-		s.Header.Counts.Affected += len(a.Affected)
+		for _, x := range a.Affected {
+			s.Header.Counts.Affected += 1 + len(x.Also)
+		}
 	}
 	sort.Slice(s.Advisories, func(i, j int) bool { return s.Advisories[i].ID < s.Advisories[j].ID })
 	s.Header.Counts.Advisories = len(s.Advisories)
+	s.Header.Releases = releases
 	return s, nil
-}
-
-// oneFile remembers the single export currently on disk.
-type oneFile struct{ name, path string }
-
-func (f *oneFile) drop() {
-	if f.path != "" {
-		_ = os.Remove(f.path)
-	}
-	*f = oneFile{}
 }
 
 func parentOf(eco string) string {
@@ -342,16 +437,23 @@ func parentOf(eco string) string {
 	return p
 }
 
-func buildEco(eco string, allow, kev map[string]bool, seen map[string]*vulndb.Advisory, get func(string) (string, error), cur *oneFile) error {
-	path, e := export(eco, get, cur)
+// buildExport reads the export that holds the configured releases ecos. OSV
+// also serves exports for single releases (Debian:12, Ubuntu:24.04:LTS), but
+// stopped updating those in October 2024, so only the export named after the
+// ecosystem without its release is used. Records are filtered by their own
+// ecosystem, so releases never mix.
+func buildExport(eco string, ecos []string, allow map[string]bool, kev map[string]vulndb.Exploited, ratings map[string]string, seen map[string]*vulndb.Advisory, releases map[string]vulndb.Release, get func(string) (string, error)) error {
+	path, e := get("https://osv-vulnerabilities.storage.googleapis.com/" + url.PathEscape(eco) + "/all.zip")
 	if e != nil {
 		return e
 	}
+	defer func() { _ = os.Remove(path) }()
 	zr, e := zip.OpenReader(path)
 	if e != nil {
 		return fmt.Errorf("%s: %w", eco, e)
 	}
 	defer zr.Close()
+	var newest time.Time
 	var records, failed int
 	var total int64
 	for _, file := range zr.File {
@@ -387,7 +489,15 @@ func buildEco(eco string, allow, kev map[string]bool, seen map[string]*vulndb.Ad
 			failed++
 			continue
 		}
-		add(raw, eco, allow, kev, seen)
+		noteRating(raw, ratings)
+		if t, e := time.Parse(time.RFC3339, raw.Modified); e == nil && t.After(newest) && t.Before(time.Now().Add(24*time.Hour)) { // a wrong future date must not hide a stopped feed
+			newest = t
+		}
+		for _, x := range ecos {
+			if add(raw, x, allow, kev, seen) {
+				noteRelease(releases, x, raw)
+			}
+		}
 	}
 	if failed > 0 {
 		fmt.Fprintf(os.Stderr, "vulndbgen: %s: %d of %d records failed to parse\n", eco, failed, records)
@@ -395,17 +505,21 @@ func buildEco(eco string, allow, kev map[string]bool, seen map[string]*vulndb.Ad
 	if records > 0 && float64(failed)/float64(records) > maxParseFailures {
 		return fmt.Errorf("%s: %d of %d records failed to parse, over the %.0f%% limit", eco, failed, records, maxParseFailures*100)
 	}
+	if time.Since(newest) > maxFeedAge {
+		return fmt.Errorf("%s: the newest record changed on %s, refusing a feed that has stopped", eco, newest.Format("2006-01-02"))
+	}
 	return nil
 }
 
 var moduleStream = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]*:[A-Za-z0-9][A-Za-z0-9.+_-]*$`)
 
 // streams reads the module streams from an erratum summary such as
-// "Important: nodejs:14 and php:7.4 security update". A word with a colon that
+// "Important: nodejs:14 and php:7.4 security update" or "Red Hat Security
+// Advisory: nodejs:14 security update". A word with a colon that
 // is not plainly a stream gives no streams, so the erratum applies to every
 // stream: a wider match is better than hiding a finding.
 func streams(r osvRecord) []string {
-	if !strings.HasPrefix(r.ID, "ALSA-") && !strings.HasPrefix(r.ID, "RLSA-") {
+	if !strings.HasPrefix(r.ID, "ALSA-") && !strings.HasPrefix(r.ID, "RLSA-") && !strings.HasPrefix(r.ID, "RH") {
 		return nil
 	}
 	_, rest, ok := strings.Cut(r.Summary, ": ")
@@ -427,22 +541,194 @@ func streams(r osvRecord) []string {
 
 func osEcosystem(eco string) bool {
 	switch parentOf(eco) {
-	case "Debian", "Ubuntu", "AlmaLinux", "Rocky Linux", "Alpine":
+	case "Debian", "Ubuntu", "AlmaLinux", "Rocky Linux", "Alpine", "Red Hat", "SUSE", "openSUSE":
 		return true
 	}
 	return false
 }
 
-func add(raw osvRecord, eco string, allow, kev map[string]bool, seen map[string]*vulndb.Advisory) {
-	if raw.Withdrawn != "" {
+// byBinary names the feeds that list binary packages with their own fix.
+func byBinary(eco string) bool {
+	switch parentOf(eco) {
+	case "Red Hat", "SUSE", "openSUSE":
+		return true
+	}
+	return false
+}
+
+// keepsUnrated reports whether a distribution's advisory stays in without a
+// rating: SUSE publishes none at all, Debian none for its DSA and DLA notices,
+// and dropping them would look like a clean result. An erratum that names no
+// CVE is kept only where every record is a security notice, because AlmaLinux
+// also publishes plain bug fixes.
+func keepsUnrated(r osvRecord, eco string) bool {
+	return byBinary(eco) || osEcosystem(eco) && (len(cves(r)) > 0 || strings.HasPrefix(r.ID, "DSA-") || strings.HasPrefix(r.ID, "DLA-"))
+}
+
+// unimportant reports whether Debian calls the flaw unimportant in every
+// release it lists, which it uses for flaws with no real effect on its
+// packages, whatever score the CVE has.
+func unimportant(r osvRecord) bool {
+	listed := false
+	for _, a := range r.Affected {
+		if strings.HasPrefix(a.Package.Ecosystem, "Debian:") {
+			if a.Specific.Urgency != "unimportant" {
+				return false
+			}
+			listed = true
+		}
+	}
+	return listed
+}
+
+const (
+	redHatMain = "Red Hat:enterprise_linux:"
+	suseMain   = "SUSE:Linux Enterprise "
+	suseMicro  = "SUSE:Linux Micro "
+)
+
+// suseOther lists SUSE Linux Enterprise products that carry a service pack
+// number but are not that service pack's normal packages.
+var suseOther = []string{"Installer Updates", "High Performance Computing", "Micro", "Point of Sale",
+	"Module for Confidential Computing Technical Preview", "Server for NVIDIA", "Server for Raspberry Pi"}
+
+// inRelease reports whether records of the OSV ecosystem name belong to the
+// configured release. Red Hat and SUSE name one ecosystem per repository or
+// product module; a host does not record which it uses, and the repositories
+// of one release share one version line, so they are folded into one release.
+// A repository not known here is folded in, never silently dropped. Extended
+// support products (rhel_eus, rhel_aus and similar, SUSE ESPOS and BCL) and
+// other products have their own version lines or packages and stay out.
+func inRelease(name, release string) bool {
+	if name == release {
+		return true
+	}
+	switch {
+	case strings.HasPrefix(release, redHatMain): // 9::baseos; Red Hat Enterprise Linux 10 has 10.1
+		rest, ok := strings.CutPrefix(name, release)
+		return ok && (rest[0] == '.' || strings.HasPrefix(rest, "::")) && !strings.HasSuffix(rest, "::fastdatapath")
+	case strings.HasPrefix(release, "openSUSE:Leap "):
+		return name == release+" NonFree"
+	case strings.HasPrefix(release, suseMicro):
+		return name == "SUSE:Linux Micro Extras "+strings.TrimPrefix(release, suseMicro)
+	case strings.HasPrefix(release, suseMain) && strings.HasPrefix(name, "SUSE:"):
+		version := strings.TrimPrefix(release, suseMain) // 15 SP6
+		product, ok := strings.CutSuffix(strings.TrimSuffix(strings.TrimPrefix(name, "SUSE:"), "-LTSS"), " "+version)
+		if major, _, sp := strings.Cut(version, " "); !ok && sp && major == "12" {
+			// The modules of release 12 serve every service pack.
+			product, ok = strings.CutSuffix(strings.TrimPrefix(name, "SUSE:"), " 12")
+			ok = ok && (product == "Package Hub" || strings.HasPrefix(product, "Linux Enterprise Module for "))
+		}
+		if !ok {
+			return false
+		}
+		if product == "Package Hub" || product == "Real Time Module" {
+			return true
+		}
+		product, ok = strings.CutPrefix(product, "Linux Enterprise ")
+		return ok && !slices.Contains(suseOther, product)
+	}
+	return false
+}
+
+// binaryRows turns the affected entries of a Red Hat or SUSE record into rows
+// by binary package, one per fixed version. Red Hat lists binary packages
+// directly; SUSE lists the source package and gives the binaries beside it.
+// Debug symbol packages hold no code that runs and are left out.
+func binaryRows(raw osvRecord, eco string, allow map[string]bool) []vulndb.Affected {
+	var rows []vulndb.Affected
+	at := map[string]int{}       // fixed version to its row
+	have := map[[2]string]bool{} // fixed version and package
+	put := func(name, fixed string, ranges []vulndb.Range) {
+		if allow != nil && !allow[name] || strings.HasSuffix(name, "-debuginfo") || strings.HasSuffix(name, "-debugsource") {
+			return
+		}
+		if have[[2]string{fixed, name}] {
+			return
+		}
+		have[[2]string{fixed, name}] = true
+		if i, ok := at[fixed]; ok {
+			rows[i].Also = append(rows[i].Also, name)
+			return
+		}
+		at[fixed] = len(rows)
+		rows = append(rows, vulndb.Affected{Ecosystem: eco, Package: name, Ranges: ranges})
+	}
+	for _, a := range raw.Affected {
+		if !inRelease(a.Package.Ecosystem, eco) {
+			continue
+		}
+		binaries := map[string]string{}
+		for _, m := range a.Specific.Binaries {
+			for n, v := range m {
+				binaries[n] = v
+			}
+		}
+		// The usual shape is "every version below the fix". Anything else keeps
+		// the ranges as published, for each package named.
+		fixed := ""
+		if len(a.Ranges) == 1 && a.Ranges[0].Type == "ECOSYSTEM" && len(a.Ranges[0].Events) == 2 && a.Ranges[0].Events[0].Introduced == "0" {
+			fixed = a.Ranges[0].Events[1].Fixed
+		}
+		if fixed == "" {
+			b, _ := json.Marshal(a.Ranges)
+			put(a.Package.Name, string(b), a.Ranges)
+			for _, n := range slices.Sorted(maps.Keys(binaries)) {
+				put(n, string(b), a.Ranges)
+			}
+			continue
+		}
+		if len(binaries) == 0 {
+			put(a.Package.Name, fixed, a.Ranges)
+		}
+		for _, n := range slices.Sorted(maps.Keys(binaries)) {
+			v := binaries[n]
+			put(n, v, []vulndb.Range{{Type: "ECOSYSTEM", Events: []vulndb.Event{{Introduced: "0"}, {Fixed: v}}}})
+		}
+	}
+	return rows
+}
+
+// noteRelease records how current a distribution release is: the publication
+// date of its newest advisory, and whether Debian still gives it records for
+// single CVEs besides its notices.
+func noteRelease(releases map[string]vulndb.Release, eco string, raw osvRecord) {
+	if !osEcosystem(eco) {
 		return
 	}
-	inKEV := isKEV(raw, kev)
+	r, ok := releases[eco]
+	if !ok {
+		r.NoticesOnly = strings.HasPrefix(eco, "Debian:")
+	}
+	if strings.HasPrefix(raw.ID, "DEBIAN-CVE-") {
+		r.NoticesOnly = false
+	}
+	if t, e := time.Parse(time.RFC3339, raw.Published); e == nil && t.Before(time.Now().Add(24*time.Hour)) {
+		r.Newest = max(r.Newest, t.UTC().Format("2006-01-02"))
+	}
+	releases[eco] = r
+}
+
+// add keeps the parts of a record that affect ecosystem eco, and reports
+// whether there were any.
+func add(raw osvRecord, eco string, allow map[string]bool, kev map[string]vulndb.Exploited, seen map[string]*vulndb.Advisory) bool {
+	if raw.Withdrawn != "" {
+		return false
+	}
+	entries := exploited(raw, kev)
 	sev, score, vector := rate(raw)
-	if sev == "" && !inKEV {
-		return
+	if sev == "" && len(entries) == 0 && !keepsUnrated(raw, eco) {
+		return false
+	}
+	if len(entries) == 0 && unimportant(raw) {
+		sev = "low"
 	}
 	var affected []vulndb.Affected
+	at := map[string]int{} // ranges to their row
+	if byBinary(eco) {
+		affected = binaryRows(raw, eco, allow)
+		raw.Affected = nil
+	}
 	for _, a := range raw.Affected {
 		name := a.Package.Name
 		if eco == "PyPI" {
@@ -453,55 +739,39 @@ func add(raw osvRecord, eco string, allow, kev map[string]bool, seen map[string]
 			if osEcosystem(eco) && slices.ContainsFunc(a.Ranges, func(r vulndb.Range) bool { return r.Type == "ECOSYSTEM" || r.Type == "SEMVER" }) {
 				versions = nil // distribution feeds repeat every version the ranges already cover
 			}
+			// Packages with the same ranges share a row: Ubuntu lists dozens of
+			// kernel packages for each kernel flaw.
+			if len(versions) == 0 {
+				key, _ := json.Marshal(a.Ranges)
+				if i, ok := at[string(key)]; ok {
+					if x := &affected[i]; x.Package != name && !slices.Contains(x.Also, name) {
+						x.Also = append(x.Also, name)
+					}
+					continue
+				}
+				at[string(key)] = len(affected)
+			}
 			affected = append(affected, vulndb.Affected{Ecosystem: eco, Package: name, Ranges: a.Ranges, Versions: versions})
 		}
 	}
 	if len(affected) == 0 {
-		return
+		return false
 	}
 	if old := seen[raw.ID]; old != nil {
 		old.Affected = append(old.Affected, affected...)
-		return
+		return true
 	}
-	aliases := raw.Aliases
-	for _, u := range raw.Upstream { // AlmaLinux and Rocky name their CVEs only here
-		if !slices.Contains(aliases, u) {
-			aliases = append(aliases, u)
+	var aliases []string
+	names := slices.Concat(raw.Aliases, raw.Upstream) // AlmaLinux and Rocky name their CVEs only in Upstream
+	for _, u := range names {
+		// DSA and DLA name each flaw twice: CVE-2025-1 and DEBIAN-CVE-2025-1.
+		if i := strings.Index(u, "-CVE-"); i > 0 && slices.Contains(names, u[i+1:]) || slices.Contains(aliases, u) {
+			continue
 		}
+		aliases = append(aliases, u)
 	}
 	// Text fields stay out: scans print only ids and severity, and a smaller
 	// snapshot keeps the binary and its memory use within reach of small servers.
-	seen[raw.ID] = &vulndb.Advisory{ID: raw.ID, Aliases: aliases, Severity: sev, CVSSScore: score, CVSSVector: vector, KEV: inKEV, Affected: affected, Streams: streams(raw)}
-}
-
-// export downloads the OSV export that holds an ecosystem's records to a
-// temporary file. OSV publishes some release-specific ecosystems (Debian:12,
-// Ubuntu:24.04:LTS) as their own export, and others (AlmaLinux:8, Rocky
-// Linux:9) only inside the parent export (AlmaLinux, Rocky Linux), so a 404
-// falls back to the parent. Records are filtered by their own ecosystem
-// afterwards, so the fallback never mixes releases. cur holds the one
-// export kept on disk; a different export replaces it.
-func export(eco string, get func(string) (string, error), cur *oneFile) (string, error) {
-	const bucket = "https://osv-vulnerabilities.storage.googleapis.com/"
-	names := []string{eco}
-	if parent, _, ok := strings.Cut(eco, ":"); ok {
-		names = append(names, parent)
-	}
-	var lastErr error
-	for _, n := range names {
-		if cur.path != "" && cur.name == n {
-			return cur.path, nil
-		}
-		p, e := get(bucket + url.PathEscape(n) + "/all.zip")
-		if e == nil {
-			cur.drop()
-			cur.name, cur.path = n, p
-			return p, nil
-		}
-		lastErr = e
-		if !strings.Contains(e.Error(), "HTTP 404") {
-			break
-		}
-	}
-	return "", lastErr
+	seen[raw.ID] = &vulndb.Advisory{ID: raw.ID, Aliases: aliases, Severity: sev, CVSSScore: score, CVSSVector: vector, KEV: len(entries) > 0, Exploited: entries, Affected: affected, Streams: streams(raw)}
+	return true
 }

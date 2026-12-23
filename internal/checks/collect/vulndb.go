@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -24,6 +25,9 @@ type Installed struct {
 	// SourceOnly is set where the feed never uses binary names (dpkg), so a
 	// binary sharing a name with an unrelated source is not compared.
 	SourceOnly bool
+	// BinaryOnly is set where the feed names every binary package with its own
+	// fixed version (Red Hat, SUSE), so Source only groups findings.
+	BinaryOnly bool
 	// Stream is the rpm module stream (nodejs:14) the package was built from.
 	Stream string
 	// Layer names the container image layer an item was read from.
@@ -92,6 +96,9 @@ func ApproximateNote(unparsed []string) (string, []string) {
 // Names returns each name and version this item can be matched under.
 func (i Installed) Names() [][2]string {
 	out := [][2]string{{i.Package, i.Version}}
+	if i.BinaryOnly {
+		return out
+	}
 	if i.Source != "" && i.Source != i.Package {
 		v := i.SourceVersion
 		if v == "" {
@@ -162,6 +169,11 @@ func unsignedKernel(src string) (string, bool) {
 	return "linux-" + rest, true
 }
 
+var releaseNumber = regexp.MustCompile(`^\d+(\.\d+)?$`)
+
+// Ecosystem names the release whose advisories apply to the host an
+// os-release file describes, or "" when that is not certain. ID_LIKE is never
+// used: a distribution that resembles another numbers its packages itself.
 func Ecosystem(m map[string]string) string {
 	v := m["VERSION_ID"]
 	switch m["ID"] {
@@ -182,8 +194,111 @@ func Ecosystem(m map[string]string) string {
 		return "AlmaLinux:" + strings.Split(v, ".")[0]
 	case "rocky":
 		return "Rocky Linux:" + strings.Split(v, ".")[0]
+	case "rhel":
+		// A variant such as CoreOS takes its packages from another product.
+		if releaseNumber.MatchString(v) && m["VARIANT_ID"] == "" {
+			return "Red Hat:enterprise_linux:" + strings.Split(v, ".")[0]
+		}
+	case "sles", "sles_sap", "sled":
+		return suseEcosystem(m)
+	case "sle-micro", "suse-microos":
+		if releaseNumber.MatchString(v) && strings.HasPrefix(v, "5.") {
+			return "SUSE:Linux Enterprise Micro " + v
+		}
+	case "sl-micro":
+		if releaseNumber.MatchString(v) {
+			return "SUSE:Linux Micro " + v
+		}
+	case "opensuse-leap":
+		if releaseNumber.MatchString(v) {
+			return "openSUSE:Leap " + v
+		}
 	}
 	return ""
+}
+
+// suseEcosystem maps SUSE Linux Enterprise. Up to release 15 VERSION_ID is
+// <major>.<service pack>. From release 16 every product, SUSE Linux Micro
+// included, reports the same ID and VERSION_ID, and VARIANT_ID with the
+// SUSE_SUPPORT_PRODUCT fields tells them apart
+// (https://documentation.suse.com/sles/16.0/html/SLE-os-identification/).
+func suseEcosystem(m map[string]string) string {
+	v := m["VERSION_ID"]
+	if !releaseNumber.MatchString(v) {
+		return ""
+	}
+	major, sp, _ := strings.Cut(v, ".")
+	if major == "12" || major == "15" {
+		if sp != "" && sp != "0" {
+			major += " SP" + sp
+		}
+		return "SUSE:Linux Enterprise " + major
+	}
+	switch m["VARIANT_ID"] {
+	case "", "server", "server-sap":
+		if p := m["SUSE_SUPPORT_PRODUCT"]; p == "" || strings.HasPrefix(p, "SUSE Linux Enterprise Server") {
+			return "SUSE:Linux Enterprise " + v
+		}
+	case "transactional":
+		if p := m["SUSE_SUPPORT_PRODUCT_VERSION"]; m["SUSE_SUPPORT_PRODUCT"] == "SUSE Linux Micro" && releaseNumber.MatchString(p) {
+			return "SUSE:Linux Micro " + p
+		}
+	}
+	return ""
+}
+
+// ReleaseGap says in plain words why Ecosystem has no answer for a host, or
+// "" when it has one or the release is unknown.
+func ReleaseGap(m map[string]string) string {
+	if m["ID"] == "" || Ecosystem(m) != "" {
+		return ""
+	}
+	switch m["ID"] {
+	case "centos":
+		return "No advisory feed in the snapshot covers CentOS, and CentOS Stream numbers its packages separately from Red Hat Enterprise Linux, so installed packages were not compared"
+	case "opensuse-tumbleweed":
+		return "openSUSE Tumbleweed changes every day and the snapshot does not cover it, so installed packages were not compared"
+	case "rhel", "sles", "sles_sap", "sled", "sle_hpc", "sle-micro", "suse-microos", "sl-micro":
+		return "The exact Red Hat or SUSE product and release could not be told from /etc/os-release, so installed packages were not compared"
+	}
+	return "The snapshot does not cover this Linux distribution, so installed packages were not compared"
+}
+
+// CoverageNotes are evidence lines on what a comparison for the ecosystem does
+// and does not show. A clean result carries them as well as a finding.
+func CoverageNotes(eco string) []string {
+	switch {
+	case strings.HasPrefix(eco, "Ubuntu:"):
+		return []string{
+			"Compared with the public Ubuntu archive. Fixes that Canonical publishes only through Ubuntu Pro are not in the snapshot, so a package that has one can be listed as unfixed.",
+		}
+	case strings.HasPrefix(eco, "Red Hat:"):
+		return []string{
+			"Compared with the errata of the main Red Hat Enterprise Linux release. A host kept on an older minor release by an extended support subscription can hold a fix under another version, or lack one published only for that subscription: check the erratum.",
+			"Other Red Hat products on this host, such as OpenShift or Fast Datapath, were not compared.",
+		}
+	case strings.HasPrefix(eco, "SUSE:"), strings.HasPrefix(eco, "openSUSE:"):
+		return []string{
+			"Compared with the advisories of every module of this SUSE release, including long term support ones, which can need a subscription.",
+			"SUSE gives no rating in this feed: severity is the highest that other publishers in the snapshot give the same CVE. Advisories nobody rates are counted by HOST-CVE-004 as unrated.",
+		}
+	}
+	return nil
+}
+
+// DpkgInstalled reports whether a dpkg Status line, "want flag status", means
+// that the files of the package are on disk. The first word is only what the
+// administrator asked for: apt-mark hold writes "hold ok installed".
+func DpkgInstalled(status string) bool {
+	f := strings.Fields(status)
+	if len(f) != 3 {
+		return false
+	}
+	switch f[2] {
+	case "installed", "unpacked", "half-configured", "triggers-awaited", "triggers-pending":
+		return true
+	}
+	return false
 }
 
 // parseDpkgStatus lists installed packages from a dpkg status file.
@@ -196,7 +311,7 @@ func parseDpkgStatus(text, eco, path string) []Installed {
 				m[k] = strings.TrimSpace(v)
 			}
 		}
-		if m["Status"] == "install ok installed" && m["Package"] != "" && m["Version"] != "" {
+		if DpkgInstalled(m["Status"]) && m["Package"] != "" && m["Version"] != "" {
 			// Source is "name" or "name (version)", absent when equal to Package.
 			src, ver, _ := strings.Cut(m["Source"], " (")
 			src, ver = strings.TrimSpace(src), strings.TrimSuffix(ver, ")")
@@ -249,7 +364,22 @@ func HostInventory(ctx context.Context, s sys.System) ([]Installed, bool) {
 		out = parseApkInstalled(string(r.Data), eco, "/lib/apk/db/installed")
 		return out, r.Complete && len(out) > 0
 	}
-	if strings.HasPrefix(eco, "AlmaLinux:") || strings.HasPrefix(eco, "Rocky Linux:") {
+	if strings.HasPrefix(eco, "SUSE:") || strings.HasPrefix(eco, "openSUSE:") {
+		// The rpm of SUSE releases 12 and 15 has no module label field and
+		// would refuse the longer query below. Neither extra field is needed.
+		v, e := s.Run(ctx, "rpm", "-qa", "--qf", "%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\n")
+		if e != nil {
+			return nil, false
+		}
+		for _, l := range strings.Split(v, "\n") {
+			if name, version, ok := strings.Cut(l, "\t"); ok && name != "" && version != "" {
+				out = append(out, Installed{Ecosystem: eco, Package: name, Version: version, BinaryOnly: true, Path: "rpm database"})
+			}
+		}
+		return out, len(out) > 0
+	}
+	redHat := strings.HasPrefix(eco, "Red Hat:")
+	if redHat || strings.HasPrefix(eco, "AlmaLinux:") || strings.HasPrefix(eco, "Rocky Linux:") {
 		v, e := s.Run(ctx, "rpm", "-qa", "--qf", "%{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\t%{SOURCERPM}\t%{MODULARITYLABEL}\n")
 		if e != nil {
 			return nil, false
@@ -257,7 +387,7 @@ func HostInventory(ctx context.Context, s sys.System) ([]Installed, bool) {
 		for _, l := range strings.Split(v, "\n") {
 			f := strings.Split(l, "\t")
 			if len(f) >= 2 && f[0] != "" && f[1] != "" {
-				i := Installed{Ecosystem: eco, Package: f[0], Version: f[1], Path: "rpm database"}
+				i := Installed{Ecosystem: eco, Package: f[0], Version: f[1], BinaryOnly: redHat, Path: "rpm database"}
 				if len(f) >= 3 {
 					i.Source, i.SourceVersion = rpmSource(f[2])
 				}
@@ -269,7 +399,9 @@ func HostInventory(ctx context.Context, s sys.System) ([]Installed, bool) {
 				out = append(out, i)
 			}
 		}
-		resolveRPMSources(out)
+		if !redHat {
+			resolveRPMSources(out)
+		}
 		return out, len(out) > 0
 	}
 	return nil, false
@@ -350,23 +482,9 @@ func WebInventory(ctx context.Context, s sys.System) ([]Installed, bool) {
 					out = append(out, Installed{Ecosystem: "Packagist", Package: a.Name, Version: strings.TrimPrefix(a.Version, "v"), Path: p})
 				}
 			case "package-lock.json":
-				var x struct {
-					LockfileVersion int
-					Dependencies    map[string]struct{ Version string }
-					Packages        map[string]struct{ Version string }
-				}
-				if json.Unmarshal(r.Data, &x) != nil || x.LockfileVersion < 1 || x.LockfileVersion > 3 {
-					complete = false
-					continue
-				}
-				for n, a := range x.Dependencies {
-					out = append(out, Installed{Ecosystem: "npm", Package: n, Version: a.Version, Path: p})
-				}
-				for n, a := range x.Packages {
-					if strings.HasPrefix(n, "node_modules/") {
-						out = append(out, Installed{Ecosystem: "npm", Package: strings.TrimPrefix(n, "node_modules/"), Version: a.Version, Path: p})
-					}
-				}
+				items, ok := npmLock(r.Data, p)
+				complete = complete && ok
+				out = append(out, items...)
 			case "version.php":
 				if m := wpVersion.FindSubmatch(r.Data); m != nil {
 					out = append(out, Installed{Ecosystem: "WordPress:Core", Package: "wordpress", Version: string(m[1]), Path: p})
@@ -381,4 +499,69 @@ func WebInventory(ctx context.Context, s sys.System) ([]Installed, bool) {
 		}
 	}
 	return out, complete
+}
+
+// npmDependency is one entry of a version 1 package-lock.json.
+type npmDependency struct {
+	Version      string
+	Dependencies map[string]npmDependency
+}
+
+// npmLock lists every package of a package-lock.json, nested ones included:
+// npm installs a second copy inside the package that needs another version.
+// Each name and version is given once.
+func npmLock(data []byte, path string) ([]Installed, bool) {
+	var x struct {
+		LockfileVersion int
+		Dependencies    map[string]npmDependency
+		Packages        map[string]struct{ Name, Version string }
+	}
+	if json.Unmarshal(data, &x) != nil || x.LockfileVersion < 1 || x.LockfileVersion > 3 {
+		return nil, false
+	}
+	found := map[[2]string]bool{}
+	add := func(name, version string) {
+		// An alias is written as "npm:real-name@1.2.3".
+		if real, ok := strings.CutPrefix(version, "npm:"); ok {
+			if i := strings.LastIndex(real, "@"); i > 0 {
+				name, version = real[:i], real[i+1:]
+			}
+		}
+		if name != "" && version != "" { // a link to a local folder has no version
+			found[[2]string{name, version}] = true
+		}
+	}
+	var walk func(map[string]npmDependency)
+	walk = func(deps map[string]npmDependency) {
+		for n, d := range deps {
+			add(n, d.Version)
+			walk(d.Dependencies)
+		}
+	}
+	if len(x.Packages) == 0 { // version 2 repeats its packages here
+		walk(x.Dependencies)
+	}
+	for at, a := range x.Packages {
+		const dir = "node_modules/"
+		i := strings.LastIndex(at, dir)
+		if i < 0 || i > 0 && at[i-1] != '/' {
+			continue // the project itself or one of its workspaces
+		}
+		name := at[i+len(dir):]
+		if a.Name != "" { // given when the folder name is an alias
+			name = a.Name
+		}
+		add(name, a.Version)
+	}
+	out := make([]Installed, 0, len(found))
+	for nv := range found {
+		out = append(out, Installed{Ecosystem: "npm", Package: nv[0], Version: nv[1], Path: path})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Package != out[j].Package {
+			return out[i].Package < out[j].Package
+		}
+		return out[i].Version < out[j].Version
+	})
+	return out, true
 }

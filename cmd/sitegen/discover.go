@@ -334,6 +334,15 @@ func buildFeed(sc siteChannels) atomFeed {
 		tag := repoURL + "/releases/tag/" + r.Version
 		var c strings.Builder
 		fmt.Fprintf(&c, "OpenVAPT %s was published on the %s channel on %s from commit %s. Decision: %s.", r.Version, name, r.Date, r.Commit, r.Decision)
+		for _, n := range releaseNotes {
+			if n.Version == r.Version {
+				var titles []string
+				for _, h := range n.Highlights {
+					titles = append(titles, h.Title)
+				}
+				c.WriteString(" " + n.Headline + ". New: " + strings.Join(titles, "; ") + ".")
+			}
+		}
 		if len(r.Evidence) > 0 {
 			c.WriteString(" Evidence: " + strings.Join(r.Evidence, "; ") + ".")
 		}

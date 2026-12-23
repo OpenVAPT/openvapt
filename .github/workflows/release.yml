@@ -59,14 +59,14 @@ jobs:
           git fetch --quiet origin "$COMMIT" || true
           git merge-base --is-ancestor "$COMMIT" origin/main || { echo "commit $COMMIT is not on main"; exit 1; }
           git checkout --quiet --detach "$COMMIT"
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           check-latest: false
           cache: false
-      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
-          cosign-release: v3.0.6
+          cosign-release: v3.1.6
       - name: Existing release (re-runs complete the record only when the release is complete)
         id: existing
         env:
@@ -97,7 +97,7 @@ jobs:
           assets=$(gh release view "$TAG" --json assets -q '.assets[].name')
           missing=""
           for a in openvapt_linux_amd64 openvapt_linux_arm64 openvapt_linux_amd64.sigstore.json openvapt_linux_arm64.sigstore.json \
-                   SHA256SUMS SHA256SUMS.sigstore.json sbom.cdx.json sbom.cdx.json.sigstore.json GO_VERSION.txt \
+                   SHA256SUMS SHA256SUMS.sigstore.json sbom.cdx.json sbom.cdx.json.sigstore.json GO_VERSION.txt THIRD_PARTY_NOTICES.md \
                    "openvapt-${TAG}-vulndb-snapshot.json.gz" "openvapt-${TAG}-vulndb-snapshot.json.gz.sigstore.json" "openvapt-${TAG}-source.tar.gz"; do
             echo "$assets" | grep -qxF "$a" || missing="$missing $a"
           done
@@ -117,7 +117,7 @@ jobs:
         if: steps.existing.outputs.exists == 'false'
         run: |
           go run ./cmd/vulndbgen -out internal/vulndb/data/snapshot.json.gz \
-            -ecosystems "Debian:11,Debian:12,Debian:13,Ubuntu:20.04:LTS,Ubuntu:22.04:LTS,Ubuntu:24.04:LTS,AlmaLinux:8,AlmaLinux:9,AlmaLinux:10,Rocky Linux:8,Rocky Linux:9,Rocky Linux:10,Alpine:v3.20,Alpine:v3.21,Alpine:v3.22,Alpine:v3.23,Alpine:v3.24,Alpine:v3.25,Packagist,npm,PyPI,RubyGems,Go,crates.io"
+            -ecosystems "Debian:11,Debian:12,Debian:13,Ubuntu:20.04:LTS,Ubuntu:22.04:LTS,Ubuntu:24.04:LTS,AlmaLinux:8,AlmaLinux:9,AlmaLinux:10,Rocky Linux:8,Rocky Linux:9,Rocky Linux:10,Red Hat:enterprise_linux:8,Red Hat:enterprise_linux:9,Red Hat:enterprise_linux:10,SUSE:Linux Enterprise 12 SP5,SUSE:Linux Enterprise 15 SP4,SUSE:Linux Enterprise 15 SP5,SUSE:Linux Enterprise 15 SP6,SUSE:Linux Enterprise 15 SP7,SUSE:Linux Enterprise 16.0,SUSE:Linux Enterprise 16.1,SUSE:Linux Enterprise Micro 5.4,SUSE:Linux Enterprise Micro 5.5,SUSE:Linux Micro 6.0,SUSE:Linux Micro 6.1,SUSE:Linux Micro 6.2,openSUSE:Leap 15.6,openSUSE:Leap 16.0,openSUSE:Leap 16.1,Alpine:v3.20,Alpine:v3.21,Alpine:v3.22,Alpine:v3.23,Alpine:v3.24,Alpine:v3.25,Packagist,npm,PyPI,RubyGems,Go,crates.io"
           sha256sum internal/vulndb/data/snapshot.json.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.existing.outputs.exists == 'false'
@@ -161,7 +161,7 @@ jobs:
           git fetch --quiet origin "$COMMIT" || true
           git merge-base --is-ancestor "$COMMIT" origin/main || { echo "commit $COMMIT is not on main"; exit 1; }
           git checkout --quiet --detach "$COMMIT"
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           check-latest: false
@@ -216,12 +216,14 @@ jobs:
           print("SBOM ok:", main.get("name"), main.get("version"), "components:", len(bom.get("components", [])))
           PY
           go version > dist/release/GO_VERSION.txt
+          # The licence notices of the advisory data travel beside the snapshot.
+          cp THIRD_PARTY_NOTICES.md dist/release/
           # Release notes: only the [Unreleased] section of CHANGELOG.md, which
           # the record job then renames to this version (keep-a-changelog).
           go run ./cmd/channel notes > dist/release/RELEASE_NOTES.md
           cd dist/release
           rm -f SHA256SUMS
-          sha256sum openvapt_linux_* openvapt-*-source.tar.gz openvapt-*-vulndb-snapshot.json.gz sbom.cdx.json GO_VERSION.txt > SHA256SUMS
+          sha256sum openvapt_linux_* openvapt-*-source.tar.gz openvapt-*-vulndb-snapshot.json.gz sbom.cdx.json GO_VERSION.txt THIRD_PARTY_NOTICES.md > SHA256SUMS
           cat SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -287,13 +289,13 @@ jobs:
           cd dist/release
           sha256sum -c --strict SHA256SUMS
           for f in *; do grep -q "  $f\$" SHA256SUMS || [ "$f" = SHA256SUMS ] || { echo "unexpected file $f"; exit 1; }; done
-      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         # Pin the cosign binary, not only the installer: a future installer
-        # bump must not silently change the signer or bundle format. v3.0.6
-        # writes Sigstore bundle v0.3, verified by cosign v2.4.3, v2.5.2 and v3
-        # in the release path test before this upgrade.
+        # bump must not silently change the signer or bundle format. v3.1.6
+        # has the fix for GHSA-fx35-mq7g-6g98 (3.1.3) and four later security
+        # fixes. The draft below stays private until its own files verify.
         with:
-          cosign-release: v3.0.6
+          cosign-release: v3.1.6
       - name: Sign the binaries, SHA256SUMS, the vulnerability snapshot and the SBOM
         run: |
           set -eu
@@ -342,7 +344,7 @@ jobs:
             echo "Released after every gate passed on commit $COMMIT; evidence: release/channels.json."
             echo "The binaries are that commit plus the vulnerability snapshot built at release time from public OSV and CISA KEV data (sha256 $snap); the full tests and the installer test ran again on exactly these binaries, and two separate builds of the same source produced identical bytes."
             echo
-            echo "Verify before use: \`gh attestation verify openvapt_linux_amd64 --repo $GH_REPO\` (or arm64), \`cosign verify-blob --bundle SHA256SUMS.sigstore.json --certificate-identity-regexp '^https://github.com/$GH_REPO/.github/workflows/release.yml@refs/heads/main$' --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS\`, then \`sha256sum -c SHA256SUMS\`. Sigstore bundles cover both binaries, SHA256SUMS, the SBOM and the vulnerability snapshot."
+            echo "Verify before use: \`gh attestation verify openvapt_linux_amd64 --repo $GH_REPO\` (or arm64), \`cosign verify-blob --bundle SHA256SUMS.sigstore.json --certificate-identity-regexp '^https://github.com/$GH_REPO/.github/workflows/release.yml@refs/heads/main$' --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS\`, then \`sha256sum -c SHA256SUMS\`. Use cosign 3.1.3 or newer, or 2.6.5 or newer in the 2.x series; older versions can accept an old-format bundle without checking who signed it. Sigstore bundles cover both binaries, SHA256SUMS, the SBOM and the vulnerability snapshot."
             echo
             echo "## Changes in $TAG"; echo
             cat RELEASE_NOTES.md
@@ -359,7 +361,7 @@ jobs:
           d="$RUNNER_TEMP/published"; mkdir -p "$d"
           gh release download "$TAG" -D "$d"
           for a in openvapt_linux_amd64 openvapt_linux_arm64 openvapt_linux_amd64.sigstore.json openvapt_linux_arm64.sigstore.json \
-                   SHA256SUMS SHA256SUMS.sigstore.json sbom.cdx.json sbom.cdx.json.sigstore.json GO_VERSION.txt \
+                   SHA256SUMS SHA256SUMS.sigstore.json sbom.cdx.json sbom.cdx.json.sigstore.json GO_VERSION.txt THIRD_PARTY_NOTICES.md \
                    "openvapt-${TAG}-vulndb-snapshot.json.gz" "openvapt-${TAG}-vulndb-snapshot.json.gz.sigstore.json" "openvapt-${TAG}-source.tar.gz"; do
             test -s "$d/$a" || { echo "draft $TAG is missing $a; left as draft"; exit 1; }
           done

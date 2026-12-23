@@ -37,13 +37,13 @@ func TestAlpineCompareUnparsedVersions(t *testing.T) {
 // VersionUnderstood tells a check to report Incomplete instead of Pass.
 func TestApproximateMatchIsLabelled(t *testing.T) {
 	aff := Affected{Ecosystem: "Alpine:v3.20", Package: "busybox", Ranges: []Range{{Type: "ECOSYSTEM", Events: []Event{{Introduced: "0"}, {Fixed: "9.0-r0"}}}}}
-	if how, ok := affectedBy(aff, "10.2.0_Git1-r0"); ok {
+	if how, ok := affectedBy(aff, "10.2.0_Git1-r0", false); ok {
 		t.Errorf("10.2.0_Git1-r0 is above the fix 9.0-r0 and must not match (%s)", how)
 	}
-	if how, ok := affectedBy(aff, "8.1~weird"); !ok || how != MatcherApproximate {
+	if how, ok := affectedBy(aff, "8.1~weird", false); !ok || how != MatcherApproximate {
 		t.Errorf("unreadable version below the fix: got %q %v, want %q", how, ok, MatcherApproximate)
 	}
-	if how, ok := affectedBy(aff, "8.1-r2"); !ok || how != MatcherRange {
+	if how, ok := affectedBy(aff, "8.1-r2", false); !ok || how != MatcherRange {
 		t.Errorf("ordinary version: got %q %v", how, ok)
 	}
 	if VersionUnderstood("Alpine:v3.20", "10.2.0_Git1-r0") || !VersionUnderstood("Debian:12", "anything") || VersionUnderstood("PyPI", "not a version") || !VersionUnderstood("PyPI", "1.0rc1") {

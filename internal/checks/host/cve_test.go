@@ -13,7 +13,7 @@ import (
 // A build that embeds only the test fixture snapshot must say so: Incomplete,
 // never Pass, for every CVE check.
 func TestCVEChecksAreIncompleteOnFixtureSnapshot(t *testing.T) {
-	if s, err := vulndb.Embedded(); err != nil || !s.Header.Fixture {
+	if s, err := vulndb.EmbeddedFor(); err != nil || !s.Header.Fixture {
 		t.Skip("a real snapshot is embedded (release build); this test covers the fixture-only path")
 	}
 	f := lab.Hardened()

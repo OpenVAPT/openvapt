@@ -96,6 +96,32 @@ func (r *Report) WriteAll(dir string, formats []string) ([]string, error) {
 	return r.WriteAllIn(root, clean, formats)
 }
 
+// Formats lists every report format; the first four are written by default.
+var Formats = []string{"html", "json", "sarif", "md", "csv", "junit"}
+
+// Render returns the report in one format and the file name it is saved as.
+func (r *Report) Render(format string) (name string, data []byte, err error) {
+	name = "report." + format
+	switch format {
+	case "json":
+		data, err = r.JSON()
+	case "html":
+		data, err = r.HTML()
+	case "sarif":
+		data, err = r.SARIF()
+	case "md":
+		data = []byte(r.Markdown())
+	case "csv":
+		data, err = r.CSV()
+	case "junit":
+		name = "report.junit.xml"
+		data, err = r.JUnit()
+	default:
+		err = fmt.Errorf("unknown format %q (use %s)", format, strings.Join(Formats, ", "))
+	}
+	return name, data, err
+}
+
 // WriteAllIn writes every format into the open folder root. dir is only the
 // name used in messages and in the returned paths. The folder's owner and
 // mode are read from the open handle, each file is created through it with
@@ -116,22 +142,7 @@ func (r *Report) WriteAllIn(root *os.Root, dir string, formats []string) ([]stri
 	}
 	var written []string
 	for _, f := range formats {
-		var data []byte
-		var err error
-		name := "report." + f
-		switch f {
-		case "json":
-			data, err = r.JSON()
-		case "html":
-			data, err = r.HTML()
-		case "sarif":
-			name = "report.sarif"
-			data, err = r.SARIF()
-		case "md":
-			data = []byte(r.Markdown())
-		default:
-			return written, fmt.Errorf("unknown format %q (use json, html, sarif, md)", f)
-		}
+		name, data, err := r.Render(f)
 		if err != nil {
 			return written, err
 		}
@@ -258,7 +269,7 @@ func (r *Report) Markdown() string {
 	if r.Suppression != nil {
 		fmt.Fprintf(&b, "## Suppressed Findings\n\nThese failed results were accepted in the suppression file. They keep their Fail status and severity; only the --fail-on exit code ignores them.\n\n| ID | Severity | Target | Reason | Expires | Added By |\n|---|---|---|---|---|---|\n")
 		for _, x := range r.SuppressedRows() {
-			fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s |\n", mdTable(x.ID), mdTable(x.Severity), mdTable(x.Target), mdTable(x.Reason), mdTable(x.Expires), mdTable(x.AddedBy))
+			fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s |\n", mdTable(x.ID), mdTable(x.Severity), mdTable(x.Place()), mdTable(x.Reason), mdTable(x.Expires), mdTable(x.AddedBy))
 		}
 		b.WriteString("\n")
 	}

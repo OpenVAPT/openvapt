@@ -48,11 +48,18 @@ var serversDBMail = []Module{
 				"client_max_body_size and limit_req_zone in nginx bound what one client can upload and how fast it can hit a login page. ModSecurity with the OWASP Core Rule Set, or mod_evasive, adds request filtering to Apache. These are informational in OpenVAPT because the right numbers depend on the application; a filter that is never tuned breaks sites, and one that is never deployed blocks nothing.",
 			}},
 			{"Proxy and Parser Pitfalls", []string{
-				"A reverse proxy forwards to servers you chose. A forward proxy fetches whatever the client names, and an open one lets strangers relay traffic through your address. WEB-APA-012 fails Apache with ProxyRequests On and no access limit, and nginx with a proxy_pass target built from the Host header.",
+				"A reverse proxy forwards to servers you chose. A forward proxy fetches whatever the client names, and an open one lets strangers relay traffic through your address. WEB-APA-012 fails Apache with ProxyRequests On and no access limit, and nginx with a proxy_pass target whose host comes from the client. That can be the Host header, an argument, a cookie or a part of the path.",
 				"OpenVAPT reads the nginx configuration as a tree of blocks, so it can apply the inheritance rules nginx applies. A location without a trailing slash, paired with an alias that has one, lets a request step out of the aliased folder. WEB-NGX-008 finds that pattern. WEB-NGX-009 flags return, rewrite and proxy_pass lines built from $uri, because that variable is decoded and can carry a line break into a response header.",
 				"Request smuggling needs two servers that read one request differently. WEB-NGX-010 reports nginx, Apache or HAProxy settings that accept header names or request lines the HTTP standard rejects. No malformed request is sent.",
 				"An add_header line in a nested block replaces the inherited set instead of adding to it. WEB-NGX-012 fails a block that drops a security header set one level up.",
 				"Two TLS conveniences have a cost. Early data can be replayed, so WEB-NGX-011 fails ssl_early_data on when a proxied location does not pass the Early-Data header to the application. Session tickets are encrypted with a key that nginx keeps until it restarts. WEB-NGX-013 asks for tickets off, and notes a ticket key file that could be rotated instead.",
+			}},
+			{"Access Rules, Captures and Logs", []string{
+				"nginx reads allow and deny lines in order and lets in a client that matches none. A list of allowed addresses needs deny all at its end. A return answers before those lines are checked, even when they stand in the server block around it. WEB-NGX-014 reports both.",
+				"A location pattern is matched against the decoded path. A class such as [^/] also matches a line break, and WEB-NGX-015 finds such a capture copied into a header, redirect or proxy target. Name the characters you accept instead.",
+				"The client also writes the Host header. WEB-NGX-016 reports $http_host passed on to an application, where $host is the name nginx itself used to pick the site.",
+				"An incident starts with the access log. WEB-NGX-017 reports a site with its access log off, and an error log that is discarded or left at debug level. WEB-APA-013 reports an Apache site that keeps no access log.",
+				"WEB-NGX-018 is informational. It lists TLS sites that share a port with no marked default server, a Referer test that admits an empty Referer, and a public DNS server used for proxy targets.",
 			}},
 			{"In Summary", []string{
 				"A web server is only as hard as its merged configuration. Hide banners and listings, and disable TRACE. Allow only TLS 1.2 and 1.3 with modern ciphers. Staple OCSP only where the certificate still names a responder, and automate renewal. Keep .htaccess overrides narrow, deny dot files everywhere, and bound request sizes and rates.",

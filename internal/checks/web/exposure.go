@@ -128,6 +128,26 @@ func softHit(base sys.HTTPResponse, ok bool, p probe, resp sys.HTTPResponse) boo
 	return resp.Body == base.Body || p.marker(base)
 }
 
+const cutBodyMsg = "The answer was longer than the 64 KiB the scan reads or broke off, and the part that was read does not decide"
+
+// cutDetection closes the Detection texts of checks that look for a mark in
+// an answer.
+const cutDetection = " An answer without the mark that broke off, or that is longer than the 64 KiB the scan reads and could still hold it, makes the result Incomplete."
+
+// cutBody reports a 200 answer that was not read to its end and whose kind
+// does not already rule it out. The marks of an HTML page stand in its head,
+// so an HTML page that is only longer than the cap is decided.
+func cutBody(r sys.HTTPResponse) bool {
+	return r.Status == 200 && r.Truncated && (!HTML(r) || len(r.Body) < maxPageBody)
+}
+
+// cutAnswer reports whether an answer without the mark of p may still hold
+// it in the part that was not read. The answer for the path that cannot
+// exist is judged as an error page, wherever the mark stands in it.
+func cutAnswer(p probe, r sys.HTTPResponse) bool {
+	return cutBody(r) || p.path == baselinePath && r.Status >= 400 && r.Truncated
+}
+
 // localOnlyNote is the evidence line of a loopback hit that the
 // configuration read does not limit to loopback clients.
 const localOnlyNote = "the web server configuration that could be read does not limit this path to local clients in every server block or virtual host on this port (see the Detection text of this check for what counts); the scan requests from 127.0.0.1, so confirm from another machine"
@@ -250,18 +270,30 @@ func exposureCheck(r exposureRule) *check.Check {
 	{
 		return &check.Check{
 			ID: r.id, Title: r.title, Domain: check.DomainWeb, Severity: r.sev, Category: r.cat, Effort: r.effort, CVSS: r.cvss,
-			Summary: r.summary, Rationale: r.rationale, Detection: r.detection, Fix: r.fix, Verify: r.verify,
+			Summary: r.summary, Rationale: r.rationale, Detection: r.detection + cutDetection, Fix: r.fix, Verify: r.verify,
 			Refs: r.refs, Standards: r.std,
 			Run: func(ctx context.Context, s sys.System) []check.Result {
 				return ForEachSite(ctx, s, func(st Site) check.Result {
-					var hits, paths []string
+					var hits, paths, cut []string
 					for _, p := range r.probes {
 						fetch := st.Get
 						if headOnlyPaths[p.path] {
 							fetch = st.Head
 						}
+						if p.path == baselinePath { // the one answer every check shares
+							fetch = func(ctx context.Context, s sys.System, _ string) (sys.HTTPResponse, error) {
+								r, _ := softBaseline(ctx, s, st)
+								return r, nil
+							}
+						}
 						resp, err := fetch(ctx, s, p.path)
-						if err != nil || !p.marker(resp) {
+						if err != nil {
+							continue
+						}
+						if !p.marker(resp) {
+							if base, ok := softBaseline(ctx, s, st); cutAnswer(p, resp) && !(ok && p.path != baselinePath && base.Status == 200 && resp.Body == base.Body) {
+								cut = append(cut, p.path+" (HTTP "+itoa(resp.Status)+")")
+							}
 							continue
 						}
 						if base, ok := softBaseline(ctx, s, st); softHit(base, ok, p, resp) {
@@ -287,6 +319,9 @@ func exposureCheck(r exposureRule) *check.Check {
 							hits = append(hits, localOnlyNote)
 						}
 						return check.FailR(st.Name, "Exposed: "+strings.Join(hits, ", "), hits...)
+					}
+					if len(cut) > 0 {
+						return check.IncompleteR(st.Name, cutBodyMsg, cut...)
 					}
 					return check.PassR(st.Name, "Not exposed")
 				})

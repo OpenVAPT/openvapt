@@ -2,7 +2,7 @@
 
 OpenVAPT signs reports with a local Ed25519 key. A valid signature proves that the report is unchanged since the holder of that key signed it. The public key embedded in the same report proves only self-consistency. It does not establish who the signer is.
 
-The signature covers `report.json` only. `report.html`, `report.md` and `report.sarif` are not signed. They are convenience views written from the same data, and anyone can edit them without breaking anything. Before relying on one of them, verify `report.json` and compare the view with it.
+The signature covers `report.json` only. `report.html`, `report.md`, `report.sarif`, `report.csv` and `report.junit.xml` are not signed. They are convenience views written from the same data, and anyone can edit them without breaking anything. Before relying on one of them, verify `report.json` and compare the view with it.
 
 To authenticate the signer, obtain the expected key fingerprint through a separate trusted channel and run `openvapt verify report.json --key-id FINGERPRINT`. Back up the private key securely before rotating or reinstalling the machine. Distribute a new key ID through the same trusted channel after rotation.
 

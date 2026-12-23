@@ -6,16 +6,46 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 ### Added
 
+- 12 new checks for the server and its firewall, all from files it already read and commands it was already allowed to run: sudo rules whose command limit can be bypassed (HOST-SUDO-004), accounts in groups that equal root (HOST-USR-011), account records that hide access (HOST-USR-012), empty passwords accepted at login (HOST-PAM-010), secrets in container environment variables (HOST-CTR-016), SSH logins not limited to named users (HOST-SSH-017) and short RSA keys (HOST-SSH-018), a log service open to the network (HOST-LOG-005), network shares without nosuid or nodev (HOST-FS-025), weakened package download checks (HOST-PKG-007), access policy changes not audited (HOST-AUD-014), and a firewall that does not come back after a restart or is managed twice (NET-FW-007).
+- 9 new website checks: nginx access lists that restrict nobody (WEB-NGX-014), captures that can hold a line break (WEB-NGX-015), the raw Host header (WEB-NGX-016), logging (WEB-NGX-017) and default server and resolver review (WEB-NGX-018), Apache sites without an access log (WEB-APA-013), plain HTTP content on an HTTPS home page (WEB-TLS-002), third-party files without an integrity value (WEB-SEC-002), and code from domains reported to have served malware (WEB-SEC-003).
+- Known vulnerability matching for Red Hat Enterprise Linux 8 to 10, SUSE Linux Enterprise, SUSE Linux Micro and openSUSE Leap. A release that the snapshot does not cover is reported Incomplete with the reason.
+- Known exploited findings show when CISA added the CVE, the due date for US federal agencies and whether use in ransomware is known.
+- `--profile accounts|containers|network|updates|web` runs one group of checks, and says how many others do not run.
+- A suppression entry can name one `advisory` (a CVE or advisory id), so accepting one flaw in a package no longer hides the next one. An advisory that stands for several CVEs is accepted only when each of them is.
+- Known-vulnerability results name their advisory in `report.json` and CSV, and `openvapt diff` says which advisories are new and which are gone. A line that sums up several advisories names each of them in `report.json`, so an advisory is called gone only when it is.
+- `openvapt history <folder>` shows how the results of several reports changed over time. It names a change of machine, version, checks or root access instead of comparing across it.
+- `openvapt controls <report>` counts the results by control for CIS Controls v8.1, NIST CSF 2.0, NIST SP 800-53, OWASP Top 10 and OWASP ASVS, and says that this is not a compliance statement.
+- CSV and JUnit XML reports (`--format csv,junit`), and `openvapt export <report>`, which writes a report that already exists in any format. In CSV, text that a spreadsheet would run as a formula is marked as text.
 - Website: a comparison of OpenVAPT with twelve similar tools, free and commercial, read from each maker's own website, with a side-by-side view and the sources.
 
 ### Changed
 
+- HOST-CVE-001 stays readable on a server with an old kernel: up to 25 advisories with a published fix for each package, Critical ones first, then the number of the others. Advisories without a published fix are one line for each package.
+- Debian DSA and DLA notices are matched, with the rating of their CVEs. A flaw that Debian calls unimportant in every release counts as Low.
+- A scan loads only the advisories of the server's own system, of its Docker image layers and of the language packages, so it needs less memory.
+- An nginx include outside the folders that OpenVAPT reads now makes nginx checks that found nothing Incomplete instead of Pass. Servers managed by a control panel will see this most.
+- Website checks report Incomplete instead of Pass when the server's answer was cut off and the missing part could matter.
+- WEB-APA-012 also finds an nginx proxy_pass whose host comes from an argument, a cookie, a header or a path capture. WEB-PHP-001 also looks for PHP error messages on the home page and on a missing page. WEB-DOC-001 and WEB-DOC-003 know more names of secret and leftover files. WEB-HDR-005 also fails `no-referrer-when-downgrade`, and WEB-HDR-007 also reports debug headers and private network addresses. NET-TLS-004 also offers the TLS 1.2 suites that lack forward secrecy.
 - OpenVAPT now says plainly that it is free for personal and business use on your own servers, including production servers, and what is not provided with it: no warranty or guarantee, no service level, no support obligation, no indemnity and no insurance cover. It must not be used on high-risk systems, such as medical, aviation, nuclear, transport control or industrial safety systems. Own use already covered business use; selling it or providing services with it is still not allowed. Legal documents: EULA 2.9, Disclaimer 2.1, Acceptable Use Policy 1.7, acknowledgements 2.0.
+- Legal documents: EULA 2.10 (a sole trader's business counts as an organisation; apt, yum and dnf settings, unsigned CSV and JUnit copies, and the licences of the advisory data are named), with factual notes in Privacy 2.0 and LICENSING.md 2.3. THIRD_PARTY_NOTICES.md now names the licence of every publisher of the advisory data: the snapshot is not under the OpenVAPT licence, and the combined file is offered under CC BY-SA 4.0.
 - Website redesigned: simpler, lighter pages with fewer words, where the details open one click away. The home page chart uses React, self-hosted like every other library.
+
+### Fixed
+
+- HOST-CVE-001 and HOST-CVE-002 said "no version published yet" when one record calls a flaw unfixed and a security notice for the same release names the fix. The result now names the fix.
+- WEB-CVE-001 said that no advisory matched when only Medium or Low ones did. It now lists them, still without failing.
+- A damaged vulnerability snapshot is now designed to be refused instead of loading as an empty or smaller one.
+- A Docker image layer with a dpkg or apk database no longer takes its release from an rpm-based layer.
+- SARIF: two advisories for one package had the same fingerprint, so a dashboard could show them as one alert. Each now has its own. Open alerts of HOST-CVE-001, HOST-CVE-002 and WEB-CVE-001 are listed anew once.
+- HOST-CTR-004 read only the `Binds` field of a Docker container. A path mounted with `--mount`, or with the long form in Docker Compose, is kept in a second field, so a container that mounted the host's root folder that way passed. Both fields are read now. The check also names the containerd, Podman and CRI-O sockets, more host folders and shared mount propagation, and reports Incomplete instead of Pass when a container's configuration cannot be read.
+- HOST-CTR-003 also reports the host UTS and user namespaces, raw disk and memory devices, three more capabilities, and capabilities written with the `CAP_` prefix.
+- Text in a file that is included inside an Apache `<VirtualHost>` or nginx `server` block now counts for that block. Before, such a file with `SSLEngine on` made the Apache main server look like an HTTPS site, and a name in it was taken as the main server's name.
 
 ### Security
 
-- **Known issue in every published release up to v0.2.0, fix planned for the next one:** on Debian 11 to 13, Ubuntu 20.04 to 24.04 LTS and Alpine 3.20 the vulnerability snapshot holds almost no advisories from after October 2024, although it shows a later date. Held Debian and Ubuntu packages, npm packages nested inside another one, and some AlmaLinux and Rocky Linux module packages are not compared. Do not rely on a clean result of HOST-CVE-001, HOST-CVE-002, HOST-CVE-004, HOST-CVE-005 or WEB-CVE-001 from these releases.
+- **Debian, Ubuntu and Alpine 3.20 servers: scan again with this release.** Every release up to v0.2.0 holds almost no vulnerability advisories from after October 2024 for Debian 11 to 13, Ubuntu 20.04 to 24.04 LTS and Alpine 3.20, although the snapshot shows a later date, and marks no Ubuntu advisory as known exploited. HOST-CVE-001, HOST-CVE-002, HOST-CVE-004 and HOST-CVE-005 could therefore pass when they should have failed. The cause: OSV stopped updating its download files for single releases, and OpenVAPT read those. It now reads the files for the whole distribution, and a release build stops when an OSV file has not changed for more than 30 days. A clean result for these systems from an older release should not be relied on.
+- **Known-vulnerability matching missed three kinds of package, in every release up to v0.2.0.** Debian and Ubuntu packages held back with `apt-mark hold` were left out of the inventory. npm packages nested inside another package in `package-lock.json` were never compared. On AlmaLinux and Rocky Linux, a module package was not compared with a fix that starts with another version number, such as podman 3 and 4 in one stream. All three are compared now.
+- A release whose advisories have ended, such as Debian 11, openSUSE Leap 15.6 and Alpine 3.20, is reported Incomplete and never as a clean result, because flaws found later are not in the data.
 - Until 2026-12-23, the OpenVAPT installer passed any signature bundle to the cosign on your machine. cosign up to 3.1.2 and 2.6.4 can accept an old-format bundle without checking who signed it (GHSA-fx35-mq7g-6g98). The installer is now designed to refuse such bundles for every cosign version.
 
 ## [v0.2.0] - 2026-12-23

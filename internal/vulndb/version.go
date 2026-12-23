@@ -178,6 +178,22 @@ func RPMCompare(a, b string) int {
 	}
 	return rpmPart(ar, br)
 }
+
+// SUSECompare is RPMCompare for SUSE advisories, which give no epoch. When one
+// side has none, both are compared without it: otherwise any installed package
+// with an epoch would look newer than every fix, a false clean result.
+func SUSECompare(a, b string) int {
+	_, av, aok := strings.Cut(a, ":")
+	_, bv, bok := strings.Cut(b, ":")
+	if aok != bok {
+		if aok {
+			a = av
+		} else {
+			b = bv
+		}
+	}
+	return RPMCompare(a, b)
+}
 func rpmRelease(s string) (string, string) {
 	i := strings.IndexByte(s, '-')
 	if i < 0 {

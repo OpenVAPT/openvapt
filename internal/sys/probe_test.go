@@ -298,3 +298,30 @@ func TestEveryImplementationRefusesBadTLSPorts(t *testing.T) {
 		t.Errorf("the dry run listed a refused TLS probe as planned:\n%s", b.String())
 	}
 }
+
+// A body that was cut at the cap or broke off is marked, so that not finding
+// something in it is never taken for its absence.
+func TestLiveHTTPDoTruncated(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/exact":
+			_, _ = w.Write(make([]byte, maxHTTPBody))
+		case "/long":
+			_, _ = w.Write(make([]byte, maxHTTPBody+1))
+		case "/broken":
+			w.Header().Set("Content-Length", "1000")
+			_, _ = w.Write([]byte("<html>"))
+		}
+	}))
+	defer srv.Close()
+	port := portOf(t, srv.Listener.Addr().String())
+	for path, want := range map[string]struct {
+		size int
+		cut  bool
+	}{"/exact": {maxHTTPBody, false}, "/long": {maxHTTPBody, true}, "/broken": {6, true}, "/empty": {0, false}} {
+		r, err := NewLive().HTTPDo(context.Background(), HTTPRequest{Scheme: "http", Vhost: "shop.example.test", Port: port, Path: path})
+		if err != nil || len(r.Body) != want.size || r.Truncated != want.cut {
+			t.Errorf("%s: %d bytes, truncated %v, %v", path, len(r.Body), r.Truncated, err)
+		}
+	}
+}

@@ -697,7 +697,7 @@ next_steps() {
 		say "user. With sudo it is the home folder sudo sets (usually root's); when sudo keeps your HOME,"
 		say "the folder is given back to you. Add --out DIR to choose another folder." ;;
 	esac
-	say "Uninstall: rm $DIR/openvapt"
+	say "Uninstall: rm -f $DIR/openvapt $DIR/.openvapt.verified"
 }
 
 # summary_line prints the severity counts from report.json.

@@ -229,12 +229,27 @@ func TestStandardsPageNamesTheReportSchema(t *testing.T) {
 // the documents use, for example "Debian 11 to 13, ..., Go and crates.io".
 func ecosystemSentence(t *testing.T, list string) string {
 	t.Helper()
-	type span struct{ first, last string }
+	// SUSE releases have gaps between them, so each one is named.
+	type span struct{ first, last, listed string }
+	suse := regexp.MustCompile(`^(?:SUSE:|open)(\D+) (\d.*)$`)
 	spans := map[string]*span{}
 	var order, plain []string
 	suffix := map[string]string{}
 	for _, e := range strings.Split(list, ",") {
-		parts := strings.Split(e, ":")
+		if m := suse.FindStringSubmatch(e); m != nil {
+			name := "SUSE " + m[1]
+			if strings.HasPrefix(e, "open") {
+				name = strings.Replace("open"+m[1], ":", " ", 1)
+			}
+			if s := spans[name]; s != nil {
+				s.listed = strings.ReplaceAll(s.listed, " and ", ", ") + " and " + m[2]
+			} else {
+				spans[name] = &span{listed: m[2]}
+				order = append(order, name)
+			}
+			continue
+		}
+		parts := strings.Split(strings.Replace(e, "Red Hat:enterprise_linux:", "Red Hat Enterprise Linux:", 1), ":")
 		if len(parts) == 1 {
 			plain = append(plain, e)
 			continue
@@ -252,6 +267,10 @@ func ecosystemSentence(t *testing.T, list string) string {
 	var out []string
 	for i := 0; i < len(order); i++ {
 		name, s := order[i], spans[order[i]]
+		if s.listed != "" {
+			out = append(out, name+" "+s.listed)
+			continue
+		}
 		label := name
 		// Two distributions with the same range share one clause.
 		if i+1 < len(order) && *spans[order[i+1]] == *s {

@@ -1,11 +1,13 @@
 package vulndb
 
 import (
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"runtime/debug"
 	"slices"
@@ -33,12 +35,44 @@ type Header struct {
 	Fixture   bool
 	Sources   []Source
 	Counts    Counts
+	// Releases tells how current the advisories of each distribution release are.
+	Releases map[string]Release `json:",omitempty"`
+}
+
+// Release describes the advisories of one distribution release.
+type Release struct {
+	Newest      string // publication date of the newest advisory
+	NoticesOnly bool   `json:",omitempty"` // Debian: no record for single CVEs, so a flaw without a notice is absent
+}
+
+// quietDays is how long a release can go without a new advisory before the
+// data counts as ended. Supported releases get several each week.
+const quietDays = 60
+
+// ReleaseEnded says why the advisories of a distribution release no longer
+// give a full answer, or "" when they are current.
+func (h Header) ReleaseEnded(ecosystem string) string {
+	r, ok := h.Releases[ecosystem]
+	if !ok {
+		return ""
+	}
+	made, e1 := time.Parse("2006-01-02", h.Generated)
+	last, e2 := time.Parse("2006-01-02", r.Newest)
+	switch {
+	case e1 != nil || e2 != nil:
+		return "The snapshot does not say how current its advisories for " + ecosystem + " are"
+	case made.Sub(last) > quietDays*24*time.Hour:
+		return "The advisories for " + ecosystem + " stopped on " + r.Newest + ", so newer vulnerabilities are not known here"
+	case r.NoticesOnly:
+		return "The snapshot holds only the security notices for " + ecosystem + ", so a vulnerability without a notice is not known here"
+	}
+	return ""
 }
 
 // Event is one OSV range event. Exactly one field is normally set.
 type Event struct {
-	Introduced   string
-	Fixed        string
+	Introduced   string `json:",omitempty"`
+	Fixed        string `json:",omitempty"`
 	LastAffected string `json:"last_affected,omitempty"`
 	Limit        string `json:"limit,omitempty"`
 }
@@ -50,23 +84,48 @@ type Affected struct {
 	Ecosystem string
 	Package   string
 	Ranges    []Range
-	Versions  []string
+	Versions  []string `json:",omitempty"`
+	// Also names further packages with exactly these ranges: the binary
+	// packages of a Red Hat or SUSE erratum, or the many kernels of Ubuntu.
+	Also []string `json:",omitempty"`
+}
+
+// names reports whether the row is for the package.
+func (a Affected) names(pkg string) bool {
+	return a.Package == pkg || slices.Contains(a.Also, pkg)
+}
+
+// Exploited is one entry of the CISA Known Exploited Vulnerabilities
+// catalogue. Dates are YYYY-MM-DD, or empty when the feed gave none.
+type Exploited struct {
+	CVE        string
+	Added      string `json:",omitempty"`
+	Due        string `json:",omitempty"`
+	Ransomware bool   `json:",omitempty"`
 }
 type Advisory struct {
 	ID         string
-	Aliases    []string
-	Summary    string
+	Aliases    []string `json:",omitempty"`
+	Summary    string   `json:",omitempty"`
 	Severity   string
-	CVSSScore  float64
-	CVSSVector string
-	Published  string
-	Modified   string
-	References []string
-	KEV        bool
+	CVSSScore  float64  `json:",omitempty"`
+	CVSSVector string   `json:",omitempty"`
+	Published  string   `json:",omitempty"`
+	Modified   string   `json:",omitempty"`
+	References []string `json:",omitempty"`
+	KEV        bool     `json:",omitempty"`
 	Affected   []Affected
+	// Exploited holds the catalogue entries behind KEV. A snapshot built
+	// before this field existed has none, even where KEV is true.
+	Exploited []Exploited `json:",omitempty"`
 	// Streams names the module streams (nodejs:14) an erratum is for.
 	Streams []string `json:",omitempty"`
 }
+
+// Unrated is the severity of an advisory whose publisher gives no rating and
+// whose CVEs no other publisher in the snapshot rates.
+const Unrated = "unrated"
+
 type Snapshot struct {
 	Header     Header
 	Advisories []Advisory
@@ -74,7 +133,12 @@ type Snapshot struct {
 	// index maps ecosystem + package to the positions of the advisories
 	// that name it, so Match never scans the whole snapshot. It is built
 	// once by Decode and shared read-only between copies of the Snapshot.
-	index map[string][]int
+	index map[string][]int32
+	// Long lists of further packages repeat across thousands of advisories
+	// (Ubuntu kernels), so they are indexed once: lists gives the list numbers
+	// of an ecosystem + package, byList the advisories that use a list.
+	lists  map[string][]int32
+	byList [][]int32
 }
 
 // Matcher names how a version was matched, in the style of other
@@ -113,43 +177,86 @@ type Match struct {
 	Matcher  string
 }
 
-var (
-	embeddedOnce sync.Once
-	embeddedSnap Snapshot
-	embeddedErr  error
-)
-
-// Embedded returns the snapshot compiled into the binary. It is decoded and
-// indexed once; every CVE check shares the same copy.
-func Embedded() (Snapshot, error) {
-	embeddedOnce.Do(func() {
-		b, e := files.ReadFile("data/snapshot.json.gz")
-		if e != nil {
-			embeddedErr = e
-			return
-		}
-		embeddedSnap, embeddedErr = Decode(bytes.NewReader(b))
-	})
-	return embeddedSnap, embeddedErr
+var embedded struct {
+	sync.Mutex
+	snap  Snapshot
+	err   error
+	ready bool
+	with  map[string]bool // the distribution releases loaded so far
 }
 
-// maxSnapshot caps uncompressed snapshot bytes; a full build is about 105 MiB.
-const maxSnapshot = 256 << 20
+// EmbeddedFor returns the snapshot compiled into the binary, with the
+// advisories of the named distribution releases and of every language
+// ecosystem. Distribution releases hold most of the data and a server needs
+// one of them, so the others stay out of memory. Checks share one copy, which
+// is loaded again when a check names a further release. Covers is false for a
+// release that was not named.
+func EmbeddedFor(ecosystems ...string) (Snapshot, error) {
+	embedded.Lock()
+	defer embedded.Unlock()
+	need := map[string]bool{}
+	for e := range embedded.with {
+		need[e] = true
+	}
+	for _, e := range ecosystems {
+		if e != "" {
+			need[e] = true
+		}
+	}
+	if embedded.ready && len(need) == len(embedded.with) {
+		return embedded.snap, embedded.err
+	}
+	embedded.ready, embedded.with = true, need
+	embedded.snap = Snapshot{} // free the smaller copy first
+	b, e := files.ReadFile("data/snapshot.json.gz")
+	if e != nil {
+		embedded.err = e
+		return embedded.snap, e
+	}
+	embedded.snap, embedded.err = decodeGzip(bytes.NewReader(b), func(eco string) bool { return !distribution(eco) || need[eco] })
+	return embedded.snap, embedded.err
+}
+
+// EmbeddedRelease returns the advisories of one distribution release. A copy
+// that EmbeddedFor already holds is reused; any other is not kept, so a check
+// that goes through many releases needs the memory of one at a time.
+func EmbeddedRelease(ecosystem string) (Snapshot, error) {
+	embedded.Lock() // one load at a time keeps the peak low
+	defer embedded.Unlock()
+	if embedded.ready && (embedded.err != nil || embedded.with[ecosystem]) {
+		return embedded.snap, embedded.err
+	}
+	b, e := files.ReadFile("data/snapshot.json.gz")
+	if e != nil {
+		return Snapshot{}, e
+	}
+	return decodeGzip(bytes.NewReader(b), func(eco string) bool { return eco == ecosystem })
+}
+
+// distribution reports whether an ecosystem is a release of a Linux
+// distribution, which only hosts and image layers of that release need.
+func distribution(ecosystem string) bool {
+	name, _, _ := strings.Cut(ecosystem, ":")
+	switch name {
+	case "Debian", "Ubuntu", "AlmaLinux", "Rocky Linux", "Alpine", "Red Hat", "SUSE", "openSUSE":
+		return true
+	}
+	return false
+}
+
+// maxSnapshot caps uncompressed snapshot bytes.
+const maxSnapshot = 512 << 20
 
 // Decode reads a gzip-compressed JSON snapshot.
-func Decode(r io.Reader) (Snapshot, error) {
+func Decode(r io.Reader) (Snapshot, error) { return decodeGzip(r, nil) }
+
+func decodeGzip(r io.Reader, want func(string) bool) (Snapshot, error) {
 	z, e := gzip.NewReader(r)
 	if e != nil {
 		return Snapshot{}, e
 	}
 	defer z.Close()
-	return DecodeJSON(io.LimitReader(z, maxSnapshot))
-}
-
-// DecodeJSON reads an uncompressed JSON snapshot (the simulated labs carry
-// one in memory) and builds the package index.
-func DecodeJSON(r io.Reader) (Snapshot, error) {
-	s, e := decode(r, false)
+	s, e := decode(z, false, want)
 	if e != nil {
 		return s, e
 	}
@@ -157,14 +264,78 @@ func DecodeJSON(r io.Reader) (Snapshot, error) {
 	return s, nil
 }
 
+// DecodeJSON reads an uncompressed JSON snapshot (the simulated labs carry
+// one in memory) and builds the package index.
+func DecodeJSON(r io.Reader) (Snapshot, error) {
+	s, e := decode(r, false, nil)
+	if e != nil {
+		return s, e
+	}
+	s.buildIndex()
+	return s, nil
+}
+
+// Encode writes a snapshot as JSON with one advisory on each line, so that
+// decode can pass over a line it does not need without parsing it.
+func Encode(w io.Writer, s Snapshot) error {
+	b := bufio.NewWriter(w)
+	put := func(before string, v any) error {
+		j, e := json.Marshal(v)
+		if e == nil {
+			_, _ = b.WriteString(before) // bufio keeps the error for Flush
+			_, e = b.Write(j)
+		}
+		return e
+	}
+	if e := put(`{"Header":`, s.Header); e != nil {
+		return e
+	}
+	_, _ = b.WriteString(linesStart)
+	for i, a := range s.Advisories {
+		before := ""
+		if i > 0 {
+			before = ",\n"
+		}
+		if e := put(before, a); e != nil {
+			return e
+		}
+	}
+	_, _ = b.WriteString("\n" + linesEnd + "\n")
+	return b.Flush()
+}
+
+const (
+	linesStart = `,"Lines":true,"Advisories":[` + "\n" // "Lines" says that each advisory has its own line
+	linesEnd   = "]}"
+)
+
+// wanted reports whether the line of one advisory names an ecosystem to keep.
+func wanted(line []byte, want func(string) bool) bool {
+	const mark = `"Ecosystem":"`
+	for {
+		i := bytes.Index(line, []byte(mark))
+		if i < 0 {
+			return false
+		}
+		line = line[i+len(mark):]
+		end := bytes.IndexByte(line, '"')
+		if end < 0 || want(string(line[:end])) {
+			return true // a line that is not as expected is parsed, and fails there
+		}
+	}
+}
+
 // decode reads advisories one at a time, so the decoder buffers one record
 // and not the whole file: a full snapshot must load on a small server.
-// headerOnly stops at the header, which the generator writes first.
-func decode(r io.Reader, headerOnly bool) (Snapshot, error) {
+// headerOnly stops at the header, which the generator writes first. want
+// chooses the ecosystems to keep; nil keeps all.
+func decode(r io.Reader, headerOnly bool, want func(string) bool) (Snapshot, error) {
 	var s Snapshot
 	// A tighter collector for the load keeps the peak low on small servers.
 	defer debug.SetGCPercent(debug.SetGCPercent(25))
+	read := 0 // advisories in the file, kept or not
 	strs := map[string]string{}
+	lists := map[string][]string{}
 	intern := func(v string) string {
 		if c, ok := strs[v]; ok {
 			return c
@@ -172,7 +343,44 @@ func decode(r io.Reader, headerOnly bool) (Snapshot, error) {
 		strs[v] = v
 		return v
 	}
-	d := json.NewDecoder(io.LimitReader(r, maxSnapshot))
+	// keep shares the strings of an advisory and adds it to the snapshot.
+	keep := func(a Advisory) {
+		read++
+		if want != nil {
+			a.Affected = slices.DeleteFunc(a.Affected, func(x Affected) bool { return !want(x.Ecosystem) })
+			if len(a.Affected) == 0 {
+				return
+			}
+		}
+		for i := range a.Affected { // these repeat across hundreds of thousands of rows
+			x := &a.Affected[i]
+			x.Ecosystem, x.Package = intern(x.Ecosystem), intern(x.Package)
+			for j := range x.Ranges {
+				x.Ranges[j].Type = intern(x.Ranges[j].Type)
+			}
+			if len(x.Also) > 0 {
+				key := strings.Join(x.Also, "\x00")
+				if lists[key] == nil {
+					for j := range x.Also {
+						x.Also[j] = intern(x.Also[j])
+					}
+					lists[key] = slices.Clip(x.Also)
+				}
+				x.Also = lists[key]
+			}
+		}
+		a.Severity = intern(a.Severity)
+		s.Advisories = append(s.Advisories, a)
+	}
+	in := bufio.NewReaderSize(io.LimitReader(r, maxSnapshot), 64<<10)
+	if head, _ := in.Peek(64 << 10); bytes.Contains(head, []byte(linesStart)) {
+		e := decodeLines(in, &s, headerOnly, want, keep, &read)
+		if e == nil && !headerOnly {
+			e = s.Header.complete(read)
+		}
+		return s, e
+	}
+	d := json.NewDecoder(in)
 	if _, e := d.Token(); e != nil {
 		return s, e
 	}
@@ -206,15 +414,7 @@ func decode(r io.Reader, headerOnly bool) (Snapshot, error) {
 				if e = d.Decode(&a); e != nil {
 					return s, unexpected(e)
 				}
-				for i := range a.Affected { // these repeat across hundreds of thousands of rows
-					x := &a.Affected[i]
-					x.Ecosystem, x.Package = intern(x.Ecosystem), intern(x.Package)
-					for j := range x.Ranges {
-						x.Ranges[j].Type = intern(x.Ranges[j].Type)
-					}
-				}
-				a.Severity = intern(a.Severity)
-				s.Advisories = append(s.Advisories, a)
+				keep(a)
 			}
 			if _, e = d.Token(); e != nil { // ]
 				return s, unexpected(e)
@@ -234,7 +434,69 @@ func decode(r io.Reader, headerOnly bool) (Snapshot, error) {
 	if s.Header.Schema != 1 {
 		return s, errors.New("unsupported vulnerability snapshot schema")
 	}
-	return s, nil
+	// Reading to the end lets gzip compare its checksum.
+	if _, e := d.Token(); e != io.EOF {
+		return s, errors.Join(errDamaged, e)
+	}
+	return s, s.Header.complete(read)
+}
+
+var errDamaged = errors.New("vulnerability snapshot: data after the end or a wrong checksum")
+
+// complete compares the number of advisories read with the number the
+// generator wrote. A header without a number is hand-written test data.
+func (h Header) complete(read int) error {
+	if n := h.Counts.Advisories; n != 0 && n != read {
+		return fmt.Errorf("vulnerability snapshot: %d advisories read, %d expected", read, n)
+	}
+	return nil
+}
+
+// decodeLines reads the form Encode writes.
+func decodeLines(in *bufio.Reader, s *Snapshot, headerOnly bool, want func(string) bool, keep func(Advisory), read *int) error {
+	head, e := in.ReadBytes('\n')
+	if e != nil {
+		return unexpected(e)
+	}
+	head, ok := bytes.CutSuffix(head, []byte(linesStart))
+	if !ok {
+		return errors.New("vulnerability snapshot: unexpected first line")
+	}
+	var h struct{ Header Header }
+	if e = json.Unmarshal(append(head, '}'), &h); e != nil {
+		return e
+	}
+	s.Header = h.Header
+	if s.Header.Schema != 1 {
+		return errors.New("unsupported vulnerability snapshot schema")
+	}
+	if headerOnly {
+		return nil
+	}
+	for {
+		line, e := in.ReadBytes('\n')
+		if e != nil { // a cut file never loads as a smaller clean snapshot
+			return unexpected(e)
+		}
+		line = bytes.TrimSpace(line)
+		if string(line) == linesEnd {
+			break
+		}
+		if want != nil && !wanted(line, want) {
+			*read++
+			continue
+		}
+		var a Advisory
+		if e = json.Unmarshal(bytes.TrimSuffix(line, []byte(",")), &a); e != nil {
+			return e
+		}
+		keep(a)
+	}
+	// Reading to the end lets gzip compare its checksum.
+	if n, e := io.Copy(io.Discard, in); e != nil || n != 0 {
+		return errors.Join(errDamaged, e)
+	}
+	return nil
 }
 
 func unexpected(e error) error {
@@ -256,7 +518,7 @@ func EmbeddedHeader() (Header, error) {
 		return Header{}, e
 	}
 	defer z.Close()
-	s, e := decode(z, true)
+	s, e := decode(z, true, nil)
 	return s.Header, e
 }
 
@@ -276,17 +538,48 @@ func (s Snapshot) Covers(ecosystem string) bool {
 }
 
 func (s *Snapshot) buildIndex() {
-	s.index = make(map[string][]int, len(s.Advisories))
+	s.index = make(map[string][]int32, len(s.Advisories))
+	s.lists = map[string][]int32{}
+	numbers := map[string]int32{} // ecosystem and list to the list number
+	add := func(at map[string][]int32, k string, v int32) {
+		if l := at[k]; len(l) == 0 || l[len(l)-1] != v {
+			at[k] = append(l, v)
+		}
+	}
 	for i, a := range s.Advisories {
-		seen := map[string]bool{}
+		n := int32(i) // #nosec G115 -- a snapshot of at most 512 MiB holds far fewer advisories
 		for _, p := range a.Affected {
-			k := indexKey(p.Ecosystem, p.Package)
-			if !seen[k] {
-				seen[k] = true
-				s.index[k] = append(s.index[k], i)
+			add(s.index, indexKey(p.Ecosystem, p.Package), n)
+			if len(p.Also) == 0 {
+				continue
+			}
+			key := indexKey(p.Ecosystem, strings.Join(p.Also, "\x00"))
+			id, ok := numbers[key]
+			if !ok {
+				id = int32(len(s.byList)) // #nosec G115 -- fewer lists than rows
+				numbers[key] = id
+				s.byList = append(s.byList, nil)
+				for _, name := range p.Also {
+					add(s.lists, indexKey(p.Ecosystem, name), id)
+				}
+			}
+			if l := s.byList[id]; len(l) == 0 || l[len(l)-1] != n {
+				s.byList[id] = append(l, n)
 			}
 		}
 	}
+}
+
+// naming returns the positions of the advisories that name the package, in
+// snapshot order.
+func (s Snapshot) naming(ecosystem, pkg string) []int32 {
+	k := indexKey(ecosystem, pkg)
+	out := slices.Clone(s.index[k])
+	for _, id := range s.lists[k] {
+		out = append(out, s.byList[id]...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // HasEcosystem reports whether any advisory in the snapshot names an
@@ -303,6 +596,10 @@ func (s Snapshot) HasEcosystem(prefix string) bool {
 	}
 	return false
 }
+
+// Size is the number of advisories in the whole snapshot, including those
+// EmbeddedFor left out of memory.
+func (s Snapshot) Size() int { return max(s.Header.Counts.Advisories, len(s.Advisories)) }
 
 // AgeDays returns how many days old the snapshot is at now, or -1 when the
 // generation date cannot be parsed.
@@ -331,20 +628,29 @@ func (s Snapshot) Notice() string {
 // Match returns every advisory that applies to the package version, with
 // the matcher that decided it.
 func (s Snapshot) Match(ecosystem, packageName, version string) []Match {
+	return s.MatchStream(ecosystem, packageName, version, "")
+}
+
+// MatchStream is Match for a package built from a module stream: an erratum
+// for another stream does not apply. An empty stream means not known.
+func (s Snapshot) MatchStream(ecosystem, packageName, version, stream string) []Match {
 	var out []Match
 	visit := func(a Advisory) {
+		if stream != "" && len(a.Streams) > 0 && !slices.Contains(a.Streams, stream) {
+			return
+		}
 		for _, p := range a.Affected {
-			if p.Ecosystem != ecosystem || p.Package != packageName {
+			if p.Ecosystem != ecosystem || !p.names(packageName) {
 				continue
 			}
-			if how, ok := affectedBy(p, version); ok {
+			if how, ok := affectedBy(p, version, a.sameStream(stream)); ok {
 				out = append(out, Match{Advisory: a, Matcher: how})
 				break
 			}
 		}
 	}
 	if s.index != nil {
-		for _, i := range s.index[indexKey(ecosystem, packageName)] {
+		for _, i := range s.naming(ecosystem, packageName) {
 			visit(s.Advisories[i])
 		}
 		return out
@@ -355,28 +661,22 @@ func (s Snapshot) Match(ecosystem, packageName, version string) []Match {
 	return out
 }
 
-// MatchStream is Match for a package built from a module stream: an erratum
-// for another stream does not apply. An empty stream means not known.
-func (s Snapshot) MatchStream(ecosystem, packageName, version, stream string) []Match {
-	ms := s.Match(ecosystem, packageName, version)
-	if stream == "" {
-		return ms
-	}
-	out := ms[:0]
-	for _, m := range ms {
-		if len(m.Advisory.Streams) == 0 || slices.Contains(m.Advisory.Streams, stream) {
-			out = append(out, m)
-		}
-	}
-	return out
+// sameStream reports whether every fix in the advisory for the module of an
+// installed stream is a fix for that stream. An erratum that names two streams
+// of one module does not say which fix belongs to which.
+func (a Advisory) sameStream(stream string) bool {
+	module, _, ok := strings.Cut(stream, ":")
+	return ok && slices.Contains(a.Streams, stream) && !slices.ContainsFunc(a.Streams, func(x string) bool {
+		return x != stream && strings.HasPrefix(x, module+":")
+	})
 }
 
 // FixedVersion returns the first fix above version for the package, from the
 // ranges that apply to it, or "" when none is published.
-func FixedVersion(a Advisory, ecosystem, packageName, version string) string {
+func FixedVersion(a Advisory, ecosystem, packageName, version, stream string) string {
 	best := ""
 	for _, p := range a.Affected {
-		if p.Ecosystem != ecosystem || p.Package != packageName {
+		if p.Ecosystem != ecosystem || !p.names(packageName) {
 			continue
 		}
 		for _, r := range p.Ranges {
@@ -384,7 +684,7 @@ func FixedVersion(a Advisory, ecosystem, packageName, version string) string {
 			if cmp == nil {
 				continue
 			}
-			if otherModuleStream(r, version) || !rangeAffects(r.Events, version, cmp) {
+			if otherModuleStream(r, version, a.sameStream(stream)) || !rangeAffects(r.Events, version, cmp) {
 				continue
 			}
 			for _, e := range r.Events {
@@ -410,6 +710,28 @@ func CVEs(a Advisory) []string {
 	return out
 }
 
+// ExploitNotes gives one evidence line per CISA catalogue entry behind an
+// advisory, or none when the snapshot holds no entry details.
+func (a Advisory) ExploitNotes() []string {
+	var out []string
+	for _, x := range a.Exploited {
+		line := x.CVE + ": listed in the CISA Known Exploited Vulnerabilities catalogue"
+		if x.Added != "" {
+			line = x.CVE + ": added to the CISA Known Exploited Vulnerabilities catalogue on " + x.Added
+		}
+		if x.Due != "" {
+			line += "; the due date " + x.Due + " applies to US federal agencies"
+		}
+		if x.Ransomware {
+			line += "; known ransomware use: yes"
+		} else {
+			line += "; known ransomware use: unknown"
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
 // Advisories returns only the advisories of Match.
 func Advisories(ms []Match) []Advisory {
 	out := make([]Advisory, 0, len(ms))
@@ -420,11 +742,13 @@ func Advisories(ms []Match) []Advisory {
 }
 
 func affected(a Affected, v string) bool {
-	_, ok := affectedBy(a, v)
+	_, ok := affectedBy(a, v, false)
 	return ok
 }
 
-func affectedBy(a Affected, v string) (string, bool) {
+// affectedBy says how version v matches. sameStream means that the module
+// stream of the package is known to be the stream of the fix.
+func affectedBy(a Affected, v string, sameStream bool) (string, bool) {
 	for _, x := range a.Versions {
 		if x == v {
 			return MatcherExact, true
@@ -435,7 +759,7 @@ func affectedBy(a Affected, v string) (string, bool) {
 		if cmp == nil {
 			continue
 		}
-		if otherModuleStream(r, v) {
+		if otherModuleStream(r, v, sameStream) {
 			continue
 		}
 		if a.Ecosystem == "Packagist" && strings.HasPrefix(strings.ToLower(v), "dev-") {
@@ -462,16 +786,17 @@ func eventsUnderstood(eco string, events []Event) bool {
 	return true
 }
 
-// eventVersion returns the version an event refers to and its kind.
-// otherModuleStream reports a Rocky or AlmaLinux range fixed by a module build
+// otherModuleStream reports a Red Hat, Rocky or AlmaLinux range fixed by a module build
 // (nodejs:14) that cannot apply to version v: v is not a module build, or has
 // a different leading version number. OSV ranges name no stream, so every
-// older stream would otherwise fall below a newer stream's fix. Streams that
-// share a leading number (php:7.2, php:7.4) are not told apart.
-func otherModuleStream(r Range, v string) bool {
+// older stream would otherwise fall below a newer stream's fix. The number is
+// a guess, used only when the stream is not known: packages can change it
+// inside one stream (podman 3 to 4 in container-tools:rhel8), and streams can
+// share it (php:7.2, php:7.4).
+func otherModuleStream(r Range, v string, sameStream bool) bool {
 	for _, e := range r.Events {
 		if strings.Contains(e.Fixed, ".module") {
-			return !strings.Contains(v, ".module") || leadingNumber(e.Fixed) != leadingNumber(v)
+			return !strings.Contains(v, ".module") || !sameStream && leadingNumber(e.Fixed) != leadingNumber(v)
 		}
 	}
 	return false
@@ -482,10 +807,13 @@ func leadingNumber(v string) string {
 	if _, rest, ok := strings.Cut(v, ":"); ok {
 		v = rest
 	}
-	n, _, _ := strings.Cut(v, ".")
-	return n
+	if i := strings.IndexAny(v, ".-"); i >= 0 {
+		v = v[:i]
+	}
+	return v
 }
 
+// eventVersion returns the version an event refers to and its kind.
 func eventVersion(e Event) (string, string) {
 	switch {
 	case e.Introduced != "":
@@ -571,8 +899,10 @@ func comparator(eco, kind string) func(string, string) int {
 	switch {
 	case strings.HasPrefix(eco, "Debian:"), strings.HasPrefix(eco, "Ubuntu:"):
 		return DebianCompare
-	case strings.HasPrefix(eco, "AlmaLinux:"), strings.HasPrefix(eco, "Rocky Linux:"):
+	case strings.HasPrefix(eco, "AlmaLinux:"), strings.HasPrefix(eco, "Rocky Linux:"), strings.HasPrefix(eco, "Red Hat:"):
 		return RPMCompare
+	case strings.HasPrefix(eco, "SUSE:"), strings.HasPrefix(eco, "openSUSE:"):
+		return SUSECompare
 	case strings.HasPrefix(eco, "Alpine:"):
 		return AlpineCompare
 	case eco == "npm", eco == "Go", eco == "crates.io":

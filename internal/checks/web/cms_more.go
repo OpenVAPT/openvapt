@@ -210,7 +210,7 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N",
 		Summary:   "Checks whether a Joomla site serves its version manifest at /administrator/manifests/files/joomla.xml.",
 		Rationale: "The manifest gives the exact Joomla version, which lets automated tools pick exploits for known vulnerabilities, such as the unauthenticated information disclosure CVE-2023-23752.",
-		Detection: "Sends one GET for /administrator/manifests/files/joomla.xml and fails on a 200 response that contains a <version> element.",
+		Detection: "Sends one GET for /administrator/manifests/files/joomla.xml and fails on a 200 response that contains a <version> element." + cutDetection,
 		Fix:       "Block the folder at the web server (Apache: <Directory \"/path/administrator/manifests\"> Require all denied </Directory>; nginx: location ^~ /administrator/manifests/ { deny all; }) and keep Joomla updated.",
 		Verify:    "curl -s -o /dev/null -w '%{http_code}' https://<site>/administrator/manifests/files/joomla.xml  prints 403 or 404.",
 		Refs:      []check.Ref{{Title: "Joomla Documentation, Security Checklist", URL: "https://docs.joomla.org/Security_Checklist"}, {Title: "NVD, CVE-2023-23752", URL: "https://nvd.nist.gov/vuln/detail/cve-2023-23752"}},
@@ -222,6 +222,9 @@ func init() {
 				if err == nil && r.Status == 200 {
 					if m := ver.FindStringSubmatch(r.Body); m != nil && strings.Contains(r.Body, "oomla") {
 						return check.FailR(st.Name, "Joomla version manifest is public", "version "+m[1])
+					}
+					if cutBody(r) {
+						return check.IncompleteR(st.Name, cutBodyMsg)
 					}
 				}
 				return check.PassR(st.Name, "No Joomla version manifest is served")
@@ -235,18 +238,27 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N",
 		Summary:   "Checks whether a Drupal site serves CHANGELOG.txt, which names the exact Drupal version.",
 		Rationale: "The changelog tells attackers precisely which Drupal security advisories apply, as was used at scale for Drupalgeddon 2 (CVE-2018-7600).",
-		Detection: "Sends one GET each for /CHANGELOG.txt and /core/CHANGELOG.txt and fails on a 200 response that mentions Drupal.",
+		Detection: "Sends one GET each for /CHANGELOG.txt and /core/CHANGELOG.txt and fails on a 200 response that mentions Drupal." + cutDetection,
 		Fix:       "Delete the changelog files after each update, or deny *.txt files in the Drupal root and core folders at the web server, and keep Drupal updated.",
 		Verify:    "curl -s -o /dev/null -w '%{http_code}' https://<site>/core/CHANGELOG.txt  prints 403 or 404.",
 		Refs:      []check.Ref{{Title: "Drupal.org, Security advisories", URL: "https://www.drupal.org/security"}, {Title: "NVD, CVE-2018-7600", URL: "https://nvd.nist.gov/vuln/detail/cve-2018-7600"}},
 		Standards: check.Standards{CWE: []string{"CWE-497"}, OWASP: []string{"A02:2025", "A03:2025"}, WSTG: []string{"WSTG-INFO-08"}, NIST: []string{"SI-11"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			return ForEachSite(ctx, s, func(st Site) check.Result {
+				cut := false
 				for _, p := range []string{"/CHANGELOG.txt", "/core/CHANGELOG.txt"} {
-					if r, err := st.Get(ctx, s, p); err == nil && r.Status == 200 && strings.Contains(r.Body, "Drupal") && !HTML(r) {
+					r, err := st.Get(ctx, s, p)
+					if err != nil {
+						continue
+					}
+					if r.Status == 200 && strings.Contains(r.Body, "Drupal") && !HTML(r) {
 						line := strings.TrimSpace(strings.SplitN(strings.TrimSpace(r.Body), "\n", 2)[0])
 						return check.FailR(st.Name, "Drupal changelog is public", p+": "+line)
 					}
+					cut = cut || cutBody(r)
+				}
+				if cut {
+					return check.IncompleteR(st.Name, cutBodyMsg)
 				}
 				return check.PassR(st.Name, "No Drupal changelog is served")
 			})

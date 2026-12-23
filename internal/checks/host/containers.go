@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -37,9 +38,87 @@ type hostConfig struct {
 	PidMode     string   `json:"PidMode"`
 	NetworkMode string   `json:"NetworkMode"`
 	IpcMode     string   `json:"IpcMode"`
+	UTSMode     string   `json:"UTSMode"`
+	UsernsMode  string   `json:"UsernsMode"`
 	CapAdd      []string `json:"CapAdd"`
-	Binds       []string `json:"Binds"`
+	// Binds holds the mounts given with -v or by Docker Compose's short
+	// form. Mounts holds the ones given with --mount or by its long form;
+	// Docker keeps the two apart, so both must be read.
+	Binds  []string `json:"Binds"`
+	Mounts []struct {
+		Type        string `json:"Type"`
+		Source      string `json:"Source"`
+		Target      string `json:"Target"`
+		BindOptions *struct {
+			Propagation string `json:"Propagation"`
+		} `json:"BindOptions"`
+	} `json:"Mounts"`
+	Devices []struct {
+		PathOnHost string `json:"PathOnHost"`
+	} `json:"Devices"`
 }
+
+// bindMount is one host path mounted into a container.
+type bindMount struct{ source, target, propagation string }
+
+// bindMounts returns every host path a container mounts, from both fields.
+func (hc hostConfig) bindMounts() []bindMount {
+	var out []bindMount
+	for _, b := range hc.Binds {
+		f := strings.Split(b, ":")
+		// A name without a leading slash is a named volume, not a host path.
+		if len(f) < 2 || !strings.HasPrefix(f[0], "/") {
+			continue
+		}
+		m := bindMount{source: filepath.Clean(f[0]), target: f[1]}
+		if len(f) > 2 {
+			for _, o := range strings.Split(f[2], ",") {
+				if o == "shared" || o == "rshared" {
+					m.propagation = o
+				}
+			}
+		}
+		out = append(out, m)
+	}
+	for _, mt := range hc.Mounts {
+		if mt.Type != "bind" || mt.Source == "" {
+			continue
+		}
+		m := bindMount{source: filepath.Clean(mt.Source), target: mt.Target}
+		if mt.BindOptions != nil {
+			m.propagation = mt.BindOptions.Propagation
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+// sensitiveMounts are the host paths that give a container control of the
+// host, or let it read the host's secrets, when mounted. Only these paths
+// count: another file below them, such as /etc/localtime, does not.
+var sensitiveMounts = map[string]bool{
+	"/": true, "/boot": true, "/dev": true, "/etc": true, "/lib": true, "/proc": true,
+	"/root": true, "/run": true, "/sys": true, "/usr": true, "/var": true, "/var/lib": true,
+	"/var/lib/docker": true, "/var/run": true,
+	"/etc/shadow": true, "/etc/sudoers": true, "/etc/sudoers.d": true, "/etc/ssh": true, "/etc/pam.d": true,
+	"/etc/cron.d": true, "/etc/crontab": true, "/etc/systemd": true, "/etc/systemd/system": true, "/etc/kubernetes": true,
+	"/root/.ssh": true, "/bin": true, "/sbin": true, "/usr/bin": true, "/usr/sbin": true, "/usr/lib": true, "/usr/local/bin": true,
+	"/var/spool/cron": true, "/var/lib/containerd": true, "/var/lib/kubelet": true,
+	"/run/docker.sock": true, "/var/run/docker.sock": true,
+	"/run/containerd": true, "/run/containerd/containerd.sock": true, "/var/run/containerd/containerd.sock": true,
+	"/run/podman/podman.sock": true, "/var/run/podman/podman.sock": true,
+	"/run/crio/crio.sock": true, "/var/run/crio/crio.sock": true,
+}
+
+// dangerousCaps are the added capabilities that weaken isolation most.
+var dangerousCaps = map[string]bool{
+	"ALL": true, "SYS_ADMIN": true, "SYS_PTRACE": true, "SYS_MODULE": true, "NET_ADMIN": true,
+	"SYS_RAWIO": true, "DAC_READ_SEARCH": true, "BPF": true,
+}
+
+// rawDevice matches host devices that expose the disk or memory itself, and
+// /dev, which hands over every device.
+var rawDevice = regexp.MustCompile(`^/dev(/(mem|kmem|port|sd[a-z]+\d*|sg\d+|vd[a-z]+\d*|xvd[a-z]+\d*|nvme\d+(n\d+(p\d+)?)?|mmcblk\d+(p\d+|boot\d+)?|md\d+(p\d+)?|md/.+|nbd\d+(p\d+)?|zd\d+(p\d+)?|dm-\d+|mapper/.+|disk(/.+)?))?$`)
 
 // containerConfigs reads every container's hostconfig.json (needs root). The
 // container id is shortened to 12 characters in evidence, like docker ps.
@@ -170,11 +249,11 @@ func init() {
 		ID: "HOST-CTR-003", Title: "Privileged or Host-Namespace Containers", Domain: check.DomainHost,
 		Severity: check.High, Category: check.CatConfig, Effort: check.EffortMedium,
 		CVSS:      "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:C/C:H/I:H/A:H",
-		Summary:   "Looks for containers running privileged, sharing the host's PID, network or IPC namespace, or with dangerous added capabilities.",
+		Summary:   "Looks for containers running privileged, sharing one of the host's namespaces, given a raw host device, or with dangerous added capabilities.",
 		Rationale: "A privileged container, or one with CAP_SYS_ADMIN or host namespaces, has almost no isolation: a compromise of the application inside is a compromise of the host.",
-		Detection: "Reads /var/lib/docker/containers/*/hostconfig.json (needs root) and reports Privileged true, PidMode/NetworkMode/IpcMode host, or CapAdd containing ALL, SYS_ADMIN, SYS_PTRACE, SYS_MODULE or NET_ADMIN.",
-		Fix:       "Recreate each container without --privileged, --pid=host, --net=host and --ipc=host; drop all capabilities and add back only the specific ones needed (--cap-drop=ALL --cap-add=...).",
-		Verify:    "docker inspect --format '{{.Name}} {{.HostConfig.Privileged}} {{.HostConfig.PidMode}} {{.HostConfig.NetworkMode}} {{.HostConfig.CapAdd}}' $(docker ps -aq)",
+		Detection: "Reads /var/lib/docker/containers/*/hostconfig.json (needs root) and reports Privileged true, PidMode, NetworkMode, IpcMode, UTSMode or UsernsMode set to host (UsernsMode only counts when the daemon uses userns-remap, because it has no effect otherwise), a disk or memory device, or all of /dev, in Devices, or CapAdd containing ALL, SYS_ADMIN, SYS_PTRACE, SYS_MODULE, SYS_RAWIO, DAC_READ_SEARCH, BPF or NET_ADMIN, with or without the CAP_ prefix.",
+		Fix:       "Recreate each container without --privileged, --pid=host, --net=host, --ipc=host, --uts=host, --userns=host and raw --device entries; drop all capabilities and add back only the specific ones needed (--cap-drop=ALL --cap-add=...).",
+		Verify:    "docker inspect --format '{{.Name}} {{.HostConfig.Privileged}} {{.HostConfig.PidMode}} {{.HostConfig.NetworkMode}} {{.HostConfig.UTSMode}} {{.HostConfig.Devices}} {{.HostConfig.CapAdd}}' $(docker ps -aq)",
 		Refs:      []check.Ref{refNIST190, refOWASPDock},
 		Standards: check.Standards{CWE: []string{"CWE-250", "CWE-653"}, NIST: []string{"AC-6", "SC-39"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
@@ -185,20 +264,32 @@ func init() {
 				}
 				return []check.Result{check.SkipR("containers", "No Docker containers found")}
 			}
-			danger := map[string]bool{"ALL": true, "SYS_ADMIN": true, "SYS_PTRACE": true, "SYS_MODULE": true, "NET_ADMIN": true, "CAP_SYS_ADMIN": true}
+			remap := false
+			if t, _, ok := readText(ctx, s, "/etc/docker/daemon.json"); ok {
+				var d dockerDaemon
+				remap = json.Unmarshal([]byte(t), &d) == nil && d.UsernsRemap != ""
+			}
 			var bad []string
 			for id, hc := range cfgs {
 				var why []string
 				if hc.Privileged {
 					why = append(why, "privileged")
 				}
-				for name, mode := range map[string]string{"pid": hc.PidMode, "network": hc.NetworkMode, "ipc": hc.IpcMode} {
-					if mode == "host" {
-						why = append(why, name+"=host")
+				for _, ns := range []struct{ name, mode string }{{"pid", hc.PidMode}, {"network", hc.NetworkMode}, {"ipc", hc.IpcMode}, {"uts", hc.UTSMode}} {
+					if ns.mode == "host" {
+						why = append(why, ns.name+"=host")
+					}
+				}
+				if remap && hc.UsernsMode == "host" {
+					why = append(why, "userns=host")
+				}
+				for _, d := range hc.Devices {
+					if rawDevice.MatchString(filepath.Clean(d.PathOnHost)) {
+						why = append(why, "device "+d.PathOnHost)
 					}
 				}
 				for _, c := range hc.CapAdd {
-					if danger[strings.ToUpper(c)] {
+					if dangerousCaps[strings.TrimPrefix(strings.ToUpper(c), "CAP_")] {
 						why = append(why, "cap-add "+c)
 					}
 				}
@@ -206,6 +297,7 @@ func init() {
 					bad = append(bad, id+": "+strings.Join(why, ", "))
 				}
 			}
+			sort.Strings(bad)
 			if len(bad) > 0 {
 				return []check.Result{check.FailR("containers", "Containers with weak isolation", bad...)}
 			}
@@ -220,11 +312,11 @@ func init() {
 		ID: "HOST-CTR-004", Title: "Containers Mount the Docker Socket or Host Root", Domain: check.DomainHost,
 		Severity: check.High, Category: check.CatAccess, Effort: check.EffortMedium,
 		CVSS:      "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:C/C:H/I:H/A:H",
-		Summary:   "Looks for containers that bind-mount the Docker socket, the host root filesystem or sensitive host paths.",
-		Rationale: "A container with /var/run/docker.sock can control Docker and therefore the host. Mounting / or /etc gives direct write access to host configuration.",
-		Detection: "Reads Binds from /var/lib/docker/containers/*/hostconfig.json (needs root) and reports mounts of /var/run/docker.sock, /run/docker.sock, /, /etc, /root, /proc or /sys from the host.",
+		Summary:   "Looks for containers that mount the Docker socket, the host root filesystem or other sensitive host paths, or that share mounts back to the host.",
+		Rationale: "A container with /var/run/docker.sock can control Docker and therefore the host. Mounting / or /etc gives direct access to host configuration and secrets. A mount with shared propagation lets the container add mounts that appear on the host.",
+		Detection: "Reads Binds and Mounts from /var/lib/docker/containers/*/hostconfig.json (needs root), which hold the -v and --mount forms, and reports mounts of the Docker, containerd, Podman or CRI-O socket, of /, /boot, /dev, /etc, /lib, /proc, /root, /run, /sys, /usr, /var, /var/lib or /var/lib/docker from the host, of the folders below them that hold programs, services, scheduled jobs, SSH keys, sudo and login rules or container data, of /etc/shadow, and any mount with shared propagation. Another path below these, such as /etc/localtime or a data folder in /var/lib, is not reported.",
 		Fix:       "Remove these mounts. If a tool genuinely needs the Docker API, use a restricted socket proxy that allows only the required read-only calls.",
-		Verify:    "docker inspect --format '{{.Name}} {{.HostConfig.Binds}}' $(docker ps -aq)",
+		Verify:    "docker inspect --format '{{.Name}} {{.HostConfig.Binds}} {{json .HostConfig.Mounts}}' $(docker ps -aq)",
 		Refs:      []check.Ref{refDockerSock, refNIST190},
 		Standards: check.Standards{CWE: []string{"CWE-250", "CWE-732"}, NIST: []string{"AC-6", "SC-39"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
@@ -235,18 +327,23 @@ func init() {
 				}
 				return []check.Result{check.SkipR("containers", "No Docker containers found")}
 			}
-			sensitive := map[string]bool{"/var/run/docker.sock": true, "/run/docker.sock": true, "/": true, "/etc": true, "/root": true, "/proc": true, "/sys": true}
 			var bad []string
 			for id, hc := range cfgs {
-				for _, b := range hc.Binds {
-					src := strings.SplitN(b, ":", 2)[0]
-					if sensitive[filepath.Clean(src)] {
-						bad = append(bad, id+": "+b)
+				for _, m := range hc.bindMounts() {
+					switch {
+					case sensitiveMounts[m.source]:
+						bad = append(bad, id+": "+m.source+" mounted at "+m.target)
+					case m.propagation == "shared" || m.propagation == "rshared":
+						bad = append(bad, id+": "+m.source+" mounted at "+m.target+" with "+m.propagation+" propagation")
 					}
 				}
 			}
+			sort.Strings(bad)
 			if len(bad) > 0 {
 				return []check.Result{check.FailR("containers", "Containers mount the Docker socket or sensitive host paths", bad...)}
+			}
+			if !complete {
+				return []check.Result{check.IncompleteR("containers", "Some container configurations could not be read")}
 			}
 			return []check.Result{check.PassR("containers", "No containers mount the Docker socket or host root")}
 		},

@@ -164,7 +164,7 @@ func init() {
 }
 
 func registerLegacy(r legacyRule) {
-	detect := "Reads installed packages from /var/lib/dpkg/status (only entries marked 'install ok installed'; /var/lib/dpkg/info/*.list is a fallback used only when the status file cannot be read) and the allow-listed rpm -qa, and looks for " + strings.Join(r.pkgs, ", ") +
+	detect := "Reads installed packages from /var/lib/dpkg/status (only entries whose status says that the package is installed; /var/lib/dpkg/info/*.list is a fallback used only when the status file cannot be read) and the allow-listed rpm -qa, and looks for " + strings.Join(r.pkgs, ", ") +
 		". Reads the *.wants links under /etc/systemd/system (and asks the allow-listed systemctl is-enabled) for " + strings.Join(r.units, ", ") +
 		". Either an installed package or an enabled unit fails. Incomplete when no package database and no systemd unit directory could be read."
 	cwe := r.cwe

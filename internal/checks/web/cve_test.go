@@ -27,7 +27,7 @@ func TestWebCVEWordPressAndFixture(t *testing.T) {
 	rs = check.Get("WEB-CVE-001").Run(context.Background(), f)
 	// Only the fixture has nothing to match; a shipped snapshot finds real
 	// advisories for the lab's lockfiles.
-	if db, e := vulndb.Embedded(); e != nil {
+	if db, e := vulndb.EmbeddedFor(); e != nil {
 		t.Fatal(e)
 	} else if db.Header.Fixture && (len(rs) != 1 || rs[0].Status != check.Incomplete) {
 		t.Errorf("fixture snapshot must give Incomplete, got %+v", rs)

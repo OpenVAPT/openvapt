@@ -131,7 +131,7 @@ td:first-child code,td:first-child a{white-space:nowrap}
 {{if .Suppression}}<h2>Suppressed Findings</h2>
 <p>These failed results were accepted in the suppression file. They keep their Fail status and severity; only the --fail-on exit code ignores them.</p>
 <table><tr><th>ID</th><th>Severity</th><th>Target</th><th>Reason</th><th>Expires</th><th>Added By</th></tr>
-{{range .SuppressedRows}}<tr><td><code>{{.ID}}</code></td><td><span class="{{.Severity}}">{{title .Severity}}</span></td><td>{{.Target}}</td><td>{{.Reason}}</td><td>{{.Expires}}</td><td>{{.AddedBy}}</td></tr>{{end}}
+{{range .SuppressedRows}}<tr><td><code>{{.ID}}</code></td><td><span class="{{.Severity}}">{{title .Severity}}</span></td><td>{{.Place}}</td><td>{{.Reason}}</td><td>{{.Expires}}</td><td>{{.AddedBy}}</td></tr>{{end}}
 </table>
 {{end}}
 <h2 id="gaps">Coverage Gaps</h2>

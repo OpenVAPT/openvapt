@@ -25,6 +25,7 @@ import (
 	"os/signal"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"time"
 
@@ -88,10 +89,11 @@ func main() {
 }
 
 func cmdVulndb() error {
-	db, err := vulndb.Embedded()
+	h, err := vulndb.EmbeddedHeader()
 	if err != nil {
 		return err
 	}
+	db := vulndb.Snapshot{Header: h}
 	fmt.Println(db.Notice())
 	fmt.Printf("Fixture: %t\nAdvisories: %d\nAffected: %d\n", db.Header.Fixture, db.Header.Counts.Advisories, db.Header.Counts.Affected)
 	for _, src := range db.Header.Sources {
@@ -168,6 +170,7 @@ func splitList(s string) []string {
 
 type scanFlags struct {
 	out, formats, only, skip, baseline  string
+	profile                             string
 	suppress                            string
 	failOn                              string
 	dryRun, accept, noSign, quiet, demo bool
@@ -226,10 +229,12 @@ func exitCode(r *report.Report, failAt check.Severity) (int, string) {
 
 // engineOptions turns the flags into engine options.
 func (f *scanFlags) engineOptions() engine.Options {
-	return engine.Options{Only: splitList(f.only), Skip: splitList(f.skip), Parallel: f.parallel, Deadline: f.timeout}
+	only := splitList(f.only)
+	if p := findProfile(f.profile); p != nil {
+		only = p.Only
+	}
+	return engine.Options{Only: only, Skip: splitList(f.skip), Parallel: f.parallel, Deadline: f.timeout}
 }
-
-var knownFormats = map[string]bool{"html": true, "json": true, "sarif": true, "md": true}
 
 // parseFormats validates --format: trims, lower-cases and de-duplicates the
 // list, and rejects unknown or empty values as a usage error (exit 2).
@@ -241,8 +246,8 @@ func parseFormats(s string) ([]string, error) {
 		if f == "" {
 			continue
 		}
-		if !knownFormats[f] {
-			return nil, usageErr("unknown report format %q (use html, json, sarif, md)", f)
+		if !slices.Contains(report.Formats, f) {
+			return nil, usageErr("unknown report format %q (use %s)", f, strings.Join(report.Formats, ", "))
 		}
 		if !seen[f] {
 			seen[f] = true
@@ -250,7 +255,7 @@ func parseFormats(s string) ([]string, error) {
 		}
 	}
 	if len(out) == 0 {
-		return nil, usageErr("--format needs at least one of html, json, sarif, md")
+		return nil, usageErr("--format needs at least one of %s", strings.Join(report.Formats, ", "))
 	}
 	return out, nil
 }
@@ -276,6 +281,14 @@ func (f *scanFlags) prepare() error {
 	}
 	if f.timeout < 0 {
 		return usageErr("--timeout must be a positive duration such as 30m")
+	}
+	if f.profile != "" {
+		if findProfile(f.profile) == nil {
+			return usageErr("unknown --profile %q (use %s)", f.profile, profileNames())
+		}
+		if f.only != "" {
+			return usageErr("use --profile or --only, not both")
+		}
 	}
 	opts := f.engineOptions()
 	if bad := engine.Unmatched(opts.Only); len(bad) > 0 {
@@ -324,9 +337,10 @@ func defaultOutDir(prefix string) (string, error) {
 func addScanFlags(fs *flag.FlagSet, f *scanFlags, defOut string) {
 	fs.StringVar(&f.out, "out", defOut, "directory to write the report into (scan default: a new folder ~/openvapt-reports/<UTC time>, given back to the sudo user when sudo keeps HOME; demo default: a new folder in the current directory)")
 	fs.BoolVar(&f.open, "open", false, "after writing, open report.html with /usr/bin/xdg-open, only in a desktop session (DISPLAY or WAYLAND_DISPLAY set) and never as root")
-	fs.StringVar(&f.formats, "format", "html,json,sarif,md", "comma-separated report formats: html,json,sarif,md")
+	fs.StringVar(&f.formats, "format", "html,json,sarif,md", "comma-separated report formats: html, json, sarif, md, csv (one row for each result) and junit (for build systems)")
 	fs.StringVar(&f.only, "only", "", "run only these check ids or prefixes (e.g. WEB-,HOST-SSH-001)")
 	fs.StringVar(&f.skip, "skip", "", "skip these check ids or prefixes")
+	fs.StringVar(&f.profile, "profile", "", "run one group of checks: "+profileNames())
 	fs.StringVar(&f.baseline, "baseline", "", "previous report.json, or its folder, to compare against; what changed is printed and written into the new report")
 	fs.BoolVar(&f.noSign, "no-sign", false, "do not sign the report")
 	fs.BoolVar(&f.quiet, "quiet", false, "print less")
@@ -500,6 +514,9 @@ func cmdScan(ctx context.Context, args []string) error {
 		fmt.Println("Note: not running as root. Checks that need protected files will be skipped.")
 	}
 	fmt.Printf("Scanning this machine with %d checks (read-only, local only)...\n", len(engine.Select(opts)))
+	if left := len(check.All()) - len(engine.Select(opts)); f.profile != "" && left > 0 {
+		fmt.Printf("Profile %s: the other %d checks do not run, so this report says nothing about them.\n", f.profile, left)
+	}
 	if os.Getenv("GOGC") == "" {
 		// Most memory is the advisory list, which stays for the whole scan.
 		// Collect earlier so a small server does not pay for it twice.
@@ -802,7 +819,7 @@ func cmdVerify(args []string) error {
 // keptValues are flags whose values are check ids, formats or numbers and
 // are copied into the report's command line; every other value (paths,
 // seeds) is replaced with a placeholder.
-var keptValues = map[string]bool{"only": true, "skip": true, "format": true, "fail-on": true, "lab": true, "parallel": true, "timeout": true}
+var keptValues = map[string]bool{"only": true, "profile": true, "skip": true, "format": true, "fail-on": true, "lab": true, "parallel": true, "timeout": true}
 
 // safeCommandLine rebuilds the command line for the report without file
 // paths, seeds or any free text.

@@ -11,3 +11,12 @@ func TestMarkdownKeepsListNumbers(t *testing.T) {
 		t.Errorf("got %q\nwant %q", got, want)
 	}
 }
+
+// A list item may be wrapped over several indented lines.
+func TestMarkdownKeepsWrappedListItems(t *testing.T) {
+	got := markdown("- a\n  b <c>\n- d\n")
+	want := "<ul>\n<li>a b &lt;c&gt;</li>\n<li>d</li>\n</ul>\n"
+	if got != want {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+}

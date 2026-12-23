@@ -16,15 +16,25 @@ const LabSnapshotPath = "/run/openvapt/lab-snapshot.json"
 
 // VulnDB returns the vulnerability snapshot a scan should match against:
 // the lab's own snapshot on a Fake that carries one, otherwise the snapshot
-// embedded in the binary.
-func VulnDB(ctx context.Context, s sys.System) (vulndb.Snapshot, error) {
+// embedded in the binary. ecosystems names the distribution releases to match
+// against; language ecosystems are always there.
+func VulnDB(ctx context.Context, s sys.System, ecosystems ...string) (vulndb.Snapshot, error) {
 	if f, ok := s.(*sys.Fake); ok {
 		if data := f.Files[LabSnapshotPath]; data != "" {
 			return vulndb.DecodeJSON(strings.NewReader(data))
 		}
 	}
 	_ = ctx
-	return vulndb.Embedded()
+	return vulndb.EmbeddedFor(ecosystems...)
+}
+
+// ReleaseDB returns the advisories of one distribution release only, for a
+// check that goes through several and keeps none of them.
+func ReleaseDB(s sys.System, ecosystem string) (vulndb.Snapshot, error) {
+	if f, ok := s.(*sys.Fake); ok && f.Files[LabSnapshotPath] != "" {
+		return vulndb.DecodeJSON(strings.NewReader(f.Files[LabSnapshotPath]))
+	}
+	return vulndb.EmbeddedRelease(ecosystem)
 }
 
 // FixtureNotice is the evidence line CVE checks give when the compiled-in

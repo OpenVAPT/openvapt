@@ -534,7 +534,7 @@ func packageVersion(ctx context.Context, s sys.System, name string) string {
 					m[strings.TrimSpace(k)] = strings.TrimSpace(v)
 				}
 			}
-			if m["Package"] == name && m["Status"] == "install ok installed" {
+			if m["Package"] == name && collect.DpkgInstalled(m["Status"]) {
 				return m["Version"]
 			}
 		}

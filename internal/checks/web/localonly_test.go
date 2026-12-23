@@ -273,13 +273,13 @@ func TestLocalOnlyEveryBlockOnThePort(t *testing.T) {
 		t.Error("Apache, file limit reached: the configuration must not count as complete")
 	}
 	n := &sys.Fake{Files: map[string]string{"/etc/nginx/nginx.conf": "http {\n include /opt/app/tuning.conf;\n server_tokens off;\n}\n"}}
-	// An include outside the folders read: local-only goes undecided, other
-	// checks carry on.
+	// An include outside the folders read may override any setting: every
+	// nginx check that finds nothing is undecided, not only local-only.
 	if c := readServerConf(context.Background(), n, nginxKind); !c.Outside || !c.Complete {
 		t.Errorf("nginx, include outside the folders read: want Outside and Complete, got %v %v", c.Outside, c.Complete)
 	}
-	if r := one(t, "WEB-NGX-001", n); r.Status != check.Pass {
-		t.Errorf("WEB-NGX-001 with an include outside the folders read: want pass, got %+v", r)
+	if r := one(t, "WEB-NGX-001", n); r.Status != check.Incomplete {
+		t.Errorf("WEB-NGX-001 with an include outside the folders read: want incomplete, got %+v", r)
 	}
 }
 

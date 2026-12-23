@@ -27,10 +27,12 @@ const hardDaemonJSON = `{"hosts": ["unix:///var/run/docker.sock"], "no-new-privi
  "default-ulimits": {"nofile": {"Name": "nofile", "Hard": 65536, "Soft": 32768}, "nproc": {"Name": "nproc", "Hard": 4096, "Soft": 2048}}}`
 
 const vulnHostConfig = `{"Privileged": true, "PidMode": "host", "NetworkMode": "host", "CapAdd": ["SYS_ADMIN"],
- "Binds": ["/var/run/docker.sock:/var/run/docker.sock", "/:/host"], "SecurityOpt": ["seccomp=unconfined", "apparmor=unconfined"],
+ "Binds": ["/var/run/docker.sock:/var/run/docker.sock", "/:/host"],
+ "Mounts": [{"Type": "bind", "Source": "/etc", "Target": "/host-etc"}], "Devices": [{"PathOnHost": "/dev/sda"}], "UTSMode": "host", "SecurityOpt": ["seccomp=unconfined", "apparmor=unconfined"],
  "ReadonlyRootfs": false, "Memory": 0, "PidsLimit": 0, "LogConfig": {"Type": "json-file", "Config": {}}}`
 
 const hardHostConfig = `{"Privileged": false, "PidMode": "", "NetworkMode": "bridge", "CapAdd": null, "Binds": ["/srv/app/data:/data:ro"],
+ "Mounts": [{"Type": "bind", "Source": "/etc/localtime", "Target": "/etc/localtime", "ReadOnly": true}, {"Type": "volume", "Source": "shop-data", "Target": "/var/lib/mysql"}],
  "SecurityOpt": ["no-new-privileges"], "ReadonlyRootfs": true, "Memory": 536870912, "PidsLimit": 256,
  "LogConfig": {"Type": "json-file", "Config": {"max-size": "10m", "max-file": "3"}}}`
 

@@ -70,10 +70,6 @@ func init() {
 			},
 		})
 	}
-	iniRule("WEB-PHP-001", "PHP Displays Errors to Visitors", "display_errors",
-		"Checks whether PHP prints error messages into web pages.",
-		"Error messages reveal file paths, SQL queries and code structure, and can leak data. They help attackers turn a small bug into a working exploit.",
-		"In php.ini set  display_errors = Off  and  log_errors = On , then restart PHP-FPM or the web server.", check.Medium, "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N", check.Standards{CWE: []string{"CWE-209"}, OWASP: []string{"A02:2025"}, ASVS: []string{"13.4.2", "16.5.1"}, WSTG: []string{"WSTG-ERRH-01"}, NIST: []string{"SI-11", "CM-6"}}, on)
 	iniRule("WEB-PHP-002", "PHP Version Exposed in Headers", "expose_php",
 		"Checks whether PHP adds an X-Powered-By header with its version.",
 		"The header advertises the exact PHP version to every visitor and scanner.",

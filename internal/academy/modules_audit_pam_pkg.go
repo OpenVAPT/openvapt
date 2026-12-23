@@ -28,17 +28,19 @@ var auditPamPkg = []Module{
 			}},
 			{"Protecting the Evidence", []string{
 				"Whoever gains root can delete the rules (auditctl -D) unless the rule set ends with -e 2, which locks it until reboot (HOST-AUD-007). The audit log directory and files hold command lines, file names and sometimes secrets, so they must be root-only (HOST-AUD-008). And auditd must be told what to do when the disk fills: with max_log_file_action set to ignore or suspend an attacker switches auditing off by filling the disk (HOST-AUD-009). NIST SP 800-53 calls this AU-9, protection of audit information, and AU-5, response to logging failures.",
+				"The rules should also cover the protections themselves. HOST-AUD-014 asks for a watch on the AppArmor or SELinux policy, and for a record of chcon, setfacl and usermod. Loosening one of these is a quiet way to widen access.",
 			}},
 			{"journald and Remote Copies", []string{
 				"systemd-journald keeps the journal in memory unless Storage=persistent (or auto with /var/log/journal present); a reboot or a crash then erases it. Compression keeps a persistent journal small enough to retain for weeks (HOST-AUD-010).",
 				"Every local log can be edited by root. A copy that already left the machine, through rsyslog forwarding, syslog-ng or systemd-journal-upload, is the record an investigation can trust (HOST-AUD-011). Forward over TLS so the logs are not readable in transit. This is AU-9(2), storing audit records on a separate system, and CIS Controls v8.1 safeguard 8.9.",
+				"The receiving side matters as well. Plain syslog has no login, so a log service that listens on the network takes entries from whoever can reach it (HOST-LOG-005). A server that is not the collector should not listen. The collector should ask each sender for a certificate.",
 			}},
 			{"In Summary", []string{
 				"Running auditd is not the same as recording. Load rules for identity files, logins, time changes, modules and privileged commands, and lock the configuration. Protect the log directory and make the daemon act when the disk fills. Keep the journal persistent and send a copy somewhere an attacker cannot reach.",
 			}},
 		},
 		KeyTerms:      []string{"Audit Rule", "Audit Trail", "Immutable Audit Configuration", "Log Forwarding", "Persistent Journal"},
-		RelatedChecks: []string{"HOST-AUD-001", "HOST-AUD-002", "HOST-AUD-003", "HOST-AUD-004", "HOST-AUD-005", "HOST-AUD-006", "HOST-AUD-007", "HOST-AUD-008", "HOST-AUD-009", "HOST-AUD-010", "HOST-AUD-011"},
+		RelatedChecks: []string{"HOST-AUD-001", "HOST-AUD-002", "HOST-AUD-003", "HOST-AUD-004", "HOST-AUD-005", "HOST-AUD-006", "HOST-AUD-007", "HOST-AUD-008", "HOST-AUD-009", "HOST-AUD-010", "HOST-AUD-011", "HOST-AUD-014", "HOST-LOG-005"},
 		Lab: []string{
 			"Run: openvapt demo --only HOST-AUD- --out p21",
 			"Open internal/lab/fixtures_audit_pam_pkg.go and compare the vulnerable audit.rules (four housekeeping lines) with the hardened 50-lab.rules. For each failed HOST-AUD check, find the rule line that makes it pass.",
@@ -72,7 +74,7 @@ var auditPamPkg = []Module{
 		Sections: []Section{
 			{"PAM: Where Password Rules Are Enforced", []string{
 				"Linux checks passwords through Pluggable Authentication Modules. A setting in pwquality.conf does nothing unless the password stack (/etc/pam.d/common-password or system-auth) calls pam_pwquality (HOST-PAM-001). NIST SP 800-63B-4 asks verifiers to reject dictionary words and known-breached passwords rather than impose composition rules. So the check looks at the module and its dictionary and user-name checks, not at character classes.",
-				"pam_faillock counts failures (HOST-PWD-004); its unlock_time decides how long the lock lasts. The default of 600 seconds lets guessing resume every ten minutes; 900 or more, or 0 for a manual unlock, makes online guessing impractical (HOST-PAM-002). pam_pwhistory or pam_unix remember= stops a user who was told to change a compromised password from setting it straight back (HOST-PAM-004). pam_wheel restricts su to an administrative group so a compromised service account cannot sit and guess the root password (HOST-PAM-003).",
+				"pam_faillock counts failures (HOST-PWD-004); its unlock_time decides how long the lock lasts. The default of 600 seconds lets guessing resume every ten minutes; 900 or more, or 0 for a manual unlock, makes online guessing impractical (HOST-PAM-002). pam_pwhistory or pam_unix remember= stops a user who was told to change a compromised password from setting it straight back (HOST-PAM-004). pam_wheel restricts su to an administrative group so a compromised service account cannot sit and guess the root password (HOST-PAM-003). The nullok option of pam_unix lets an account with an empty password log in. Removing it means that one careless or planted account cannot be used (HOST-PAM-010).",
 			}},
 			{"login.defs and Account Lifecycle", []string{
 				"/etc/login.defs sets the defaults new accounts inherit. PASS_MIN_DAYS 1 stops a user cycling through several changes to defeat history (HOST-PAM-005). PASS_WARN_AGE 7 gives notice before an expiry, where expiry is used at all; HOST-PWD-005 explains why NIST no longer recommends routine expiry, so this one is informational (HOST-PAM-006). INACTIVE in /etc/default/useradd makes accounts lock themselves a fixed number of days after their password expires, so accounts of people who left do not stay usable for years (HOST-PAM-007). These map to CIS Controls v8.1 safeguards 5.2 and 5.3 and to NIST SP 800-53 IA-5 and AC-2(3).",
@@ -81,7 +83,7 @@ var auditPamPkg = []Module{
 				"When root's PATH contains . or an empty element, typing ls in a directory an attacker controls runs the attacker's ls as root. A world-writable directory on the PATH has the same effect for any command name not found earlier. HOST-PAM-008 reads root's shell start-up files for these entries; MITRE ATT&CK calls the technique path interception. TMOUT (HOST-PAM-009) closes an idle shell so a root session left on an unattended terminal is not free privilege for the next person.",
 			}},
 			{"How Packages Arrive", []string{
-				"Package installation runs as root, so each repository is a supplier trusted with the whole machine. apt and dnf verify a signature over the repository index before trusting any package. trusted=yes, AllowUnauthenticated or gpgcheck=0 switches that off. Then a mirror operator or anyone on the network path can deliver modified packages (HOST-PKG-002). Third-party repositories are not wrong in themselves, but each needs an owner and a reason (HOST-PKG-003); NIST SP 800-161 treats this as supply chain risk.",
+				"Package installation runs as root, so each repository is a supplier trusted with the whole machine. apt and dnf verify a signature over the repository index before trusting any package. trusted=yes, AllowUnauthenticated or gpgcheck=0 switches that off. Then a mirror operator or anyone on the network path can deliver modified packages (HOST-PKG-002). Third-party repositories are not wrong in themselves, but each needs an owner and a reason (HOST-PKG-003); NIST SP 800-161 treats this as supply chain risk. A signature proves who made a package list, not that it is current. apt therefore refuses lists past their valid-until date, and HOST-PKG-007 reports settings that turn this or the TLS check off.",
 				"Updates only help once they are in effect. Repository metadata must be refreshed on a schedule or no tool can see pending updates (HOST-PKG-006). A kernel update protects nothing until the machine boots into it (HOST-PKG-005). Every old kernel left installed stays bootable with every vulnerability it had (HOST-PKG-004). NIST SP 800-40 Rev. 4 covers this lifecycle. The checks map to CIS Controls v8.1 safeguard 7.3, automated operating system patch management. Safeguard 7.4 is the matching safeguard for application patching.",
 			}},
 			{"Services That Came Along", []string{
@@ -92,8 +94,8 @@ var auditPamPkg = []Module{
 			}},
 		},
 		KeyTerms: []string{"PAM", "Password History", "Path Interception", "Repository Signing", "Legacy Service", "Idle Timeout"},
-		RelatedChecks: []string{"HOST-PAM-001", "HOST-PAM-002", "HOST-PAM-003", "HOST-PAM-004", "HOST-PAM-005", "HOST-PAM-006", "HOST-PAM-007", "HOST-PAM-008", "HOST-PAM-009",
-			"HOST-PKG-002", "HOST-PKG-003", "HOST-PKG-004", "HOST-PKG-005", "HOST-PKG-006",
+		RelatedChecks: []string{"HOST-PAM-001", "HOST-PAM-002", "HOST-PAM-003", "HOST-PAM-004", "HOST-PAM-005", "HOST-PAM-006", "HOST-PAM-007", "HOST-PAM-008", "HOST-PAM-009", "HOST-PAM-010",
+			"HOST-PKG-002", "HOST-PKG-003", "HOST-PKG-004", "HOST-PKG-005", "HOST-PKG-006", "HOST-PKG-007",
 			"HOST-SVC-002", "HOST-SVC-003", "HOST-SVC-004", "HOST-SVC-005", "HOST-SVC-006", "HOST-SVC-007", "HOST-SVC-008", "HOST-SVC-009", "HOST-SVC-010", "HOST-SVC-011", "HOST-SVC-012"},
 		Lab: []string{
 			"Run: openvapt demo --only HOST-PAM- --out p22a  and read the common-password stacks in internal/lab/fixtures_audit_pam_pkg.go side by side.",

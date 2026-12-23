@@ -11,8 +11,12 @@ import (
 )
 
 func targetsOf(conf string) string {
+	return targetsIn(&sys.Fake{Files: map[string]string{"/etc/nginx/conf.d/a.conf": conf}})
+}
+
+func targetsIn(s sys.System) string {
 	var out []string
-	for _, t := range WebTargets(&sys.Fake{Files: map[string]string{"/etc/nginx/conf.d/a.conf": conf}}) {
+	for _, t := range WebTargets(s) {
 		s := t.Name + " " + t.Scheme + ":" + t.Port
 		if t.OffLoopback {
 			s += " off"
@@ -291,6 +295,62 @@ func TestApacheMainFile(t *testing.T) {
 		if s := strings.Join(got, ", "); s != x.want || len(WebGaps(f)) != x.gaps {
 			t.Errorf("%s: got %q, gaps %q; want %q", x.name, s, WebGaps(f), x.want)
 		}
+	}
+}
+
+// What a file included inside a block says belongs to that block, never to
+// the main server or to a site of its own.
+func TestIncludeInsideABlock(t *testing.T) {
+	const deb, rhel, ngx = "/etc/apache2/apache2.conf", "/etc/httpd/conf/httpd.conf", "/etc/nginx/nginx.conf"
+	vh := func(addr, more string) string { return "<VirtualHost " + addr + ">\n" + more + "\n</VirtualHost>\n" }
+	for _, x := range []struct {
+		name  string
+		files map[string]string
+		want  string
+		gaps  int
+	}{
+		{"TLS lines", map[string]string{rhel: "ServerName www.test\nListen 80\n" + vh("*:443", "Include tls.inc"), "/etc/httpd/tls.inc": "SSLEngine on\n"}, "www.test http:80, www.test https:443", 0},
+		{"TLS lines on another port", map[string]string{rhel: "ServerName www.test\nListen 80\n" + vh("*:8443", "ServerName a.test\nInclude tls.inc"), "/etc/httpd/tls.inc": "\tSSLEngine \"on\" # all sites\n"}, "a.test https:8443, www.test http:80", 0},
+		{"two files deep", map[string]string{rhel: "ServerName www.test\nListen 80\n" + vh("*:8443", "ServerName a.test\nInclude one.inc"), "/etc/httpd/one.inc": "Include two.inc\n", "/etc/httpd/two.inc": "SSLEngine on\n"}, "a.test https:8443, www.test http:80", 0},
+		{"the last of repeated lines in an included file counts", map[string]string{rhel: "ServerName www.test\nListen 80\n" + vh("*:8443", "ServerName a.test\nInclude tls.inc"), "/etc/httpd/tls.inc": "SSLEngine on\nSSLEngine off\nSSLEngine on\n"}, "a.test https:8443, www.test http:80", 0},
+		{"the last SSLEngine line counts", map[string]string{rhel: "ServerName www.test\nListen 80\n" + vh("*:8080", "ServerName a.test\nInclude tls.inc\nSSLEngine off"), "/etc/httpd/tls.inc": "SSLEngine on\n"}, "a.test http:8080, www.test http:80", 0},
+		{"names", map[string]string{deb: "Listen 80\nListen 81\n" + vh("*:80", "Include name.inc"), "/etc/apache2/name.inc": "ServerName a.test\nServerAlias b.test\nDocumentRoot /data/a\n"}, "a.test http:80, b.test http:80", 0},
+		{"inside and outside, block first", map[string]string{rhel: "ServerName www.test\nListen 8080\n" + vh("*:8443", "ServerName a.test\nInclude tls.inc") + "Include tls.inc\n", "/etc/httpd/tls.inc": "SSLEngine on\n"}, "a.test https:8443, www.test https:8080", 0},
+		{"inside and outside, block last", map[string]string{rhel: "ServerName www.test\nListen 8080\nInclude tls.inc\n" + vh("*:8443", "ServerName a.test\nInclude tls.inc"), "/etc/httpd/tls.inc": "SSLEngine on\n"}, "a.test https:8443, www.test https:8080", 0},
+		{"found by its folder first", map[string]string{deb: "ServerName www.test\nListen 80\nIncludeOptional sites-enabled/*.conf\n", "/etc/apache2/sites-enabled/a.conf": vh("*:8443", "Include sites-enabled/a.inc"), "/etc/apache2/sites-enabled/a.inc": "ServerName a.test\nInclude tls.inc\n", "/etc/apache2/tls.inc": "SSLEngine on\n"}, "a.test https:8443, www.test http:80", 0},
+		{"found by its folder and included outside", map[string]string{rhel: "ServerName www.test\nListen 8080\nIncludeOptional conf.d/*.conf\n", "/etc/httpd/conf.d/a.conf": vh("*:8443", "ServerName a.test\nInclude conf.d/tls.conf"), "/etc/httpd/conf.d/tls.conf": "SSLEngine on\n"}, "a.test https:8443, www.test https:8080", 0},
+		{"a loop ends", map[string]string{deb: vh("*:80", "ServerName a.test\nInclude l.inc"), "/etc/apache2/l.inc": "Include l.inc\nServerAlias b.test\n"}, "a.test http:80, b.test http:80", 0},
+		{"nginx, one shared file", map[string]string{ngx: "http {\nserver { include tls.inc; server_name a.test; }\nserver { listen 80; server_name b.test; }\nserver { include tls.inc; server_name c.test; }\n}", "/etc/nginx/tls.inc": "listen 192.0.2.1:8443 ssl; ssl_certificate /a.pem;\n"}, "a.test https:8443 off, b.test http:80, c.test https:8443 off", 0},
+		{"nginx, old ssl on", map[string]string{ngx: "server { listen 8443; server_name a.test; include on.inc; }\nserver { listen 81; server_name b.test; }", "/etc/nginx/on.inc": "ssl on;\n"}, "a.test https:8443, b.test http:81", 0},
+		{"nginx, names found by their folder first", map[string]string{"/etc/nginx/conf.d/z.conf": "server { listen 81; include conf.d/names.conf; }", "/etc/nginx/conf.d/names.conf": "server_name\n a.test b.test;\nlocation / { return 200 'listen 82;'; }"}, "a.test http:81, b.test http:81", 0},
+		{"nginx, a file that says nothing about TLS", map[string]string{ngx: "server { listen 443; server_name a.test; include php.inc; }", "/etc/nginx/php.inc": "location / { include other.inc; }"}, "a.test http:443", 0},
+		{"nginx, a file two deep that is not read", map[string]string{ngx: "server { listen 443; server_name a.test; include x.inc; }", "/etc/nginx/x.inc": "include /srv/tls.conf;"}, "a.test https:443", 0},
+	} {
+		f := &sys.Fake{Files: x.files}
+		if got := targetsIn(f); got != x.want || len(WebGaps(f)) != x.gaps {
+			t.Errorf("%s: got %q, gaps %q; want %q", x.name, got, WebGaps(f), x.want)
+		}
+	}
+	// The document roots of such a file still count, and a file that cannot
+	// be read completely is said once, however many blocks include it.
+	f := &sys.Fake{Files: map[string]string{
+		deb:                    vh("*:80", "ServerName a.test\nInclude r.inc\nInclude cut.inc") + vh("*:81", "ServerName b.test\nInclude cut.inc") + "Include cut.inc\n",
+		"/etc/apache2/r.inc":   "DocumentRoot /data/a\n",
+		"/etc/apache2/cut.inc": "SSLEngine on\n",
+	}, IncompleteFiles: map[string]bool{"/etc/apache2/cut.inc": true}}
+	if got := DocRoots(context.Background(), f); !slices.Equal(got, []string{"/data/a"}) {
+		t.Errorf("roots %v", got)
+	}
+	if g := WebGaps(f); len(g) != 1 || !strings.Contains(g[0], "cut.inc could not be read completely") {
+		t.Errorf("gaps %q", g)
+	}
+	// Port 443 stays TLS when the file that may switch it on is incomplete.
+	f = &sys.Fake{Files: map[string]string{
+		ngx:                  "server { listen 443; server_name a.test; include cut.inc; }",
+		"/etc/nginx/cut.inc": "root /data/a;\n",
+	}, IncompleteFiles: map[string]bool{"/etc/nginx/cut.inc": true}}
+	if got := targetsIn(f); got != "a.test https:443" || len(WebGaps(f)) != 1 {
+		t.Errorf("incomplete include: got %q, gaps %q", got, WebGaps(f))
 	}
 }
 
