@@ -40,6 +40,13 @@ type serverConf struct {
 	tree *ngxNode
 }
 
+// unread reports whether a part of the configuration was not seen, so that
+// not finding a setting proves nothing. Apache rules judge an include that
+// points outside the folders one by one (see their incomplete hooks).
+func (c serverConf) unread() bool {
+	return !c.Complete || c.Outside && c.kind.name == nginxKind.name
+}
+
 type confLine struct {
 	Key   string // lower-case directive name
 	Value string // the rest of the line, trimmed, without a trailing ';'
@@ -385,7 +392,7 @@ func registerServerRule(r serverRule) {
 			if bad {
 				return []check.Result{check.FailR(target, r.summary, ev...)}
 			}
-			if !c.Complete {
+			if c.unread() {
 				return []check.Result{check.IncompleteR(target, "Configuration input was truncated or could not be parsed, or an include was not followed (outside the folders this check reads, unreadable or past the limit); the setting could not be confirmed")}
 			}
 			if r.incomplete != nil {

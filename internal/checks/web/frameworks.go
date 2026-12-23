@@ -312,7 +312,7 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
 		Summary:   "Checks Spring Boot application properties for management.endpoints.web.exposure.include=* and probes the local site for an open /actuator/env.",
 		Rationale: "Actuator's env, configprops, heapdump and threaddump endpoints print environment variables, configuration (including credentials) and process memory. Exposing them all over HTTP without authentication is one of the most common Java application leaks.",
-		Detection: "Reads application.properties, application.yml and their -prod variants in the project folders for exposure.include set to * (or a list containing env, heapdump or configprops) with no management.server.port moving them off the public port. Also requests /actuator/env on each local site and fails on a JSON reply containing propertySources.",
+		Detection: "Reads application.properties, application.yml and their -prod variants in the project folders for exposure.include set to * (or a list containing env, heapdump or configprops) with no management.server.port moving them off the public port. Also requests /actuator/env on each local site and fails on a JSON reply containing propertySources. Where Spring Boot properties were found, a reply that broke off or is longer than the 64 KiB the scan reads is Incomplete.",
 		Fix:       "Set management.endpoints.web.exposure.include=health,info (and exclude env,heapdump,configprops), move management.server.port to a port that is not published, and require authentication for every actuator endpoint with Spring Security.",
 		Verify:    "curl -s -o /dev/null -w '%{http_code}' https://<site>/actuator/env  prints 401, 403 or 404.",
 		Refs:      []check.Ref{refSpringAct, {Title: "Spring Boot documentation, Securing HTTP endpoints", URL: "https://docs.spring.io/spring-boot/reference/actuator/endpoints.html#actuator.endpoints.security"}, refWSTGConf02},
@@ -349,6 +349,8 @@ func init() {
 					sites = append(sites, check.IncompleteR(st.Name, "/actuator/env could not be requested"))
 				} else if r.Status == 200 && !HTML(r) && strings.Contains(r.Body, "propertySources") {
 					sites = append(sites, check.FailR(st.Name, "/actuator/env answers without authentication"))
+				} else if spring && cutBody(r) {
+					sites = append(sites, check.IncompleteR(st.Name, "/actuator/env: "+cutBodyMsg))
 				}
 			}
 			if len(sites) > 0 {

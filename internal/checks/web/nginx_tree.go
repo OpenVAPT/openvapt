@@ -41,6 +41,22 @@ func (n *ngxNode) raw() string {
 	return b.String()
 }
 
+// evidence is raw for a directive that may hold an address with a query
+// string. That part can carry a key, so it never reaches the report.
+func (n *ngxNode) evidence() string {
+	c := *n
+	c.Args = append([]string(nil), n.Args...)
+	for i, a := range c.Args {
+		if n.Name == "rewrite" && i == 0 {
+			continue // a pattern, where ? is an operator
+		}
+		if q := strings.IndexByte(a, '?'); q >= 0 {
+			c.Args[i] = a[:q] + "?..."
+		}
+	}
+	return c.raw()
+}
+
 // ngxDataBlocks hold table entries (a MIME type, a map key), not directives,
 // so rules never look inside them.
 var ngxDataBlocks = map[string]bool{"types": true, "map": true, "geo": true, "charset_map": true, "split_clients": true}
@@ -153,8 +169,8 @@ type ngxParser struct {
 // the configuration was not seen: the include depth or file limit was
 // reached, a file exists but cannot be read, or a file is truncated or
 // malformed (an unterminated quote or unbalanced braces). An include that
-// points outside the nginx configuration folders clears it too (see
-// include).
+// points outside the nginx configuration folders sets c.Outside instead
+// (see include), and rules answer Incomplete for that too.
 func (p *ngxParser) parseFile(path string, parent *ngxNode, depth int) {
 	if depth > 16 || p.stack[path] || p.files >= 200 {
 		p.c.Complete = false

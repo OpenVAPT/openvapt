@@ -285,7 +285,25 @@ var versionHeaders = []string{"X-Powered-By", "X-AspNet-Version", "X-AspNetMvc-V
 // Chrome Logger and ChromePhp libraries, whose value is a log of the server.
 var debugHeaders = []string{"X-Debug-Token", "X-Debug-Token-Link", "X-Chromelogger-Data", "X-Chromephp-Data"}
 
-var dottedQuad = regexp.MustCompile(`(^|[^0-9A-Za-z._-])(\d{1,3}(?:\.\d{1,3}){3})($|[^0-9A-Za-z._-]|[._-](?:$|[^0-9]))`)
+var dottedQuad = regexp.MustCompile(`\d{1,3}(?:\.\d{1,3}){3}`)
+
+// nameByte reports a character that makes a number part of a longer name or
+// version.
+func nameByte(c byte) bool {
+	return asciiLetter(c) || c >= '0' && c <= '9' || c == '.' || c == '_' || c == '-'
+}
+
+// standsAlone reports whether v[i:j] is not part of a longer name. A dot,
+// dash or underscore after it that no digit follows is punctuation.
+func standsAlone(v string, i, j int) bool {
+	if i > 0 && nameByte(v[i-1]) {
+		return false
+	}
+	if j == len(v) || !nameByte(v[j]) {
+		return true
+	}
+	return (v[j] == '.' || v[j] == '_' || v[j] == '-') && (j+1 == len(v) || v[j+1] < '0' || v[j+1] > '9')
+}
 
 // privateAddresses lists headers whose value names an RFC 1918 address. The
 // site's own name is not a disclosure, a cookie value is not looked at, and
@@ -297,8 +315,11 @@ func privateAddresses(st Site) []string {
 			continue
 		}
 		for _, v := range st.Home.Header[name] {
-			for _, m := range dottedQuad.FindAllStringSubmatchIndex(v, -1) {
-				ip, before := v[m[4]:m[5]], v[:m[4]]
+			for _, m := range dottedQuad.FindAllStringIndex(v, -1) {
+				if !standsAlone(v, m[0], m[1]) {
+					continue
+				}
+				ip, before := v[m[0]:m[1]], v[:m[0]]
 				if n := len(before); n > 1 && before[n-1] == '/' && before[n-2] != '/' && before[n-2] != ' ' {
 					continue
 				}

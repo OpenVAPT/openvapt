@@ -333,7 +333,7 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:N",
 		Summary:   "Checks whether each site publishes /.well-known/security.txt (RFC 9116).",
 		Rationale: "security.txt tells researchers how to report a vulnerability. Without it, reports may go unheard or be disclosed publicly instead.",
-		Detection: "Requests /.well-known/security.txt and looks for a line that starts with Contact: in a response that is not an HTML page and differs from the site's answer for a path that cannot exist. This is informational and does not affect the risk summary.",
+		Detection: "Requests /.well-known/security.txt and looks for a line that starts with Contact: in a response that is not an HTML page and differs from the site's answer for a path that cannot exist. This is informational and does not affect the risk summary." + cutDetection,
 		Fix:       "Publish /.well-known/security.txt with at least Contact: and Expires: fields (see securitytxt.org).",
 		Verify:    "curl -s https://<site>/.well-known/security.txt",
 		Refs:      []check.Ref{{Title: "RFC 9116, A File Format to Aid in Security Vulnerability Disclosure", URL: "https://www.rfc-editor.org/rfc/rfc9116.html"}},
@@ -346,6 +346,9 @@ func init() {
 					if base, ok := softBaseline(ctx, s, st); !softHit(base, ok, p, r) {
 						return check.PassR(st.Name, "security.txt is published")
 					}
+				}
+				if err == nil && cutBody(r) {
+					return check.IncompleteR(st.Name, cutBodyMsg)
 				}
 				return check.FailR(st.Name, "No /.well-known/security.txt with a Contact field")
 			})
