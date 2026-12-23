@@ -7,6 +7,7 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"runtime/debug"
 	"slices"
@@ -34,6 +35,38 @@ type Header struct {
 	Fixture   bool
 	Sources   []Source
 	Counts    Counts
+	// Releases tells how current the advisories of each distribution release are.
+	Releases map[string]Release `json:",omitempty"`
+}
+
+// Release describes the advisories of one distribution release.
+type Release struct {
+	Newest      string // publication date of the newest advisory
+	NoticesOnly bool   `json:",omitempty"` // Debian: no record for single CVEs, so a flaw without a notice is absent
+}
+
+// quietDays is how long a release can go without a new advisory before the
+// data counts as ended. Supported releases get several each week.
+const quietDays = 60
+
+// ReleaseEnded says why the advisories of a distribution release no longer
+// give a full answer, or "" when they are current.
+func (h Header) ReleaseEnded(ecosystem string) string {
+	r, ok := h.Releases[ecosystem]
+	if !ok {
+		return ""
+	}
+	made, e1 := time.Parse("2006-01-02", h.Generated)
+	last, e2 := time.Parse("2006-01-02", r.Newest)
+	switch {
+	case e1 != nil || e2 != nil:
+		return "The snapshot does not say how current its advisories for " + ecosystem + " are"
+	case made.Sub(last) > quietDays*24*time.Hour:
+		return "The advisories for " + ecosystem + " stopped on " + r.Newest + ", so newer vulnerabilities are not known here"
+	case r.NoticesOnly:
+		return "The snapshot holds only the security notices for " + ecosystem + ", so a vulnerability without a notice is not known here"
+	}
+	return ""
 }
 
 // Event is one OSV range event. Exactly one field is normally set.
@@ -184,6 +217,22 @@ func EmbeddedFor(ecosystems ...string) (Snapshot, error) {
 	return embedded.snap, embedded.err
 }
 
+// EmbeddedRelease returns the advisories of one distribution release. A copy
+// that EmbeddedFor already holds is reused; any other is not kept, so a check
+// that goes through many releases needs the memory of one at a time.
+func EmbeddedRelease(ecosystem string) (Snapshot, error) {
+	embedded.Lock() // one load at a time keeps the peak low
+	defer embedded.Unlock()
+	if embedded.ready && (embedded.err != nil || embedded.with[ecosystem]) {
+		return embedded.snap, embedded.err
+	}
+	b, e := files.ReadFile("data/snapshot.json.gz")
+	if e != nil {
+		return Snapshot{}, e
+	}
+	return decodeGzip(bytes.NewReader(b), func(eco string) bool { return eco == ecosystem })
+}
+
 // distribution reports whether an ecosystem is a release of a Linux
 // distribution, which only hosts and image layers of that release need.
 func distribution(ecosystem string) bool {
@@ -284,6 +333,7 @@ func decode(r io.Reader, headerOnly bool, want func(string) bool) (Snapshot, err
 	var s Snapshot
 	// A tighter collector for the load keeps the peak low on small servers.
 	defer debug.SetGCPercent(debug.SetGCPercent(25))
+	read := 0 // advisories in the file, kept or not
 	strs := map[string]string{}
 	lists := map[string][]string{}
 	intern := func(v string) string {
@@ -295,6 +345,7 @@ func decode(r io.Reader, headerOnly bool, want func(string) bool) (Snapshot, err
 	}
 	// keep shares the strings of an advisory and adds it to the snapshot.
 	keep := func(a Advisory) {
+		read++
 		if want != nil {
 			a.Affected = slices.DeleteFunc(a.Affected, func(x Affected) bool { return !want(x.Ecosystem) })
 			if len(a.Affected) == 0 {
@@ -323,7 +374,10 @@ func decode(r io.Reader, headerOnly bool, want func(string) bool) (Snapshot, err
 	}
 	in := bufio.NewReaderSize(io.LimitReader(r, maxSnapshot), 64<<10)
 	if head, _ := in.Peek(64 << 10); bytes.Contains(head, []byte(linesStart)) {
-		e := decodeLines(in, &s, headerOnly, want, keep)
+		e := decodeLines(in, &s, headerOnly, want, keep, &read)
+		if e == nil && !headerOnly {
+			e = s.Header.complete(read)
+		}
 		return s, e
 	}
 	d := json.NewDecoder(in)
@@ -380,11 +434,26 @@ func decode(r io.Reader, headerOnly bool, want func(string) bool) (Snapshot, err
 	if s.Header.Schema != 1 {
 		return s, errors.New("unsupported vulnerability snapshot schema")
 	}
-	return s, nil
+	// Reading to the end lets gzip compare its checksum.
+	if _, e := d.Token(); e != io.EOF {
+		return s, errors.Join(errDamaged, e)
+	}
+	return s, s.Header.complete(read)
+}
+
+var errDamaged = errors.New("vulnerability snapshot: data after the end or a wrong checksum")
+
+// complete compares the number of advisories read with the number the
+// generator wrote. A header without a number is hand-written test data.
+func (h Header) complete(read int) error {
+	if n := h.Counts.Advisories; n != 0 && n != read {
+		return fmt.Errorf("vulnerability snapshot: %d advisories read, %d expected", read, n)
+	}
+	return nil
 }
 
 // decodeLines reads the form Encode writes.
-func decodeLines(in *bufio.Reader, s *Snapshot, headerOnly bool, want func(string) bool, keep func(Advisory)) error {
+func decodeLines(in *bufio.Reader, s *Snapshot, headerOnly bool, want func(string) bool, keep func(Advisory), read *int) error {
 	head, e := in.ReadBytes('\n')
 	if e != nil {
 		return unexpected(e)
@@ -414,6 +483,7 @@ func decodeLines(in *bufio.Reader, s *Snapshot, headerOnly bool, want func(strin
 			break
 		}
 		if want != nil && !wanted(line, want) {
+			*read++
 			continue
 		}
 		var a Advisory
@@ -424,7 +494,7 @@ func decodeLines(in *bufio.Reader, s *Snapshot, headerOnly bool, want func(strin
 	}
 	// Reading to the end lets gzip compare its checksum.
 	if n, e := io.Copy(io.Discard, in); e != nil || n != 0 {
-		return errors.Join(errors.New("vulnerability snapshot: data after the end or a wrong checksum"), e)
+		return errors.Join(errDamaged, e)
 	}
 	return nil
 }
@@ -558,13 +628,22 @@ func (s Snapshot) Notice() string {
 // Match returns every advisory that applies to the package version, with
 // the matcher that decided it.
 func (s Snapshot) Match(ecosystem, packageName, version string) []Match {
+	return s.MatchStream(ecosystem, packageName, version, "")
+}
+
+// MatchStream is Match for a package built from a module stream: an erratum
+// for another stream does not apply. An empty stream means not known.
+func (s Snapshot) MatchStream(ecosystem, packageName, version, stream string) []Match {
 	var out []Match
 	visit := func(a Advisory) {
+		if stream != "" && len(a.Streams) > 0 && !slices.Contains(a.Streams, stream) {
+			return
+		}
 		for _, p := range a.Affected {
 			if p.Ecosystem != ecosystem || !p.names(packageName) {
 				continue
 			}
-			if how, ok := affectedBy(p, version); ok {
+			if how, ok := affectedBy(p, version, a.sameStream(stream)); ok {
 				out = append(out, Match{Advisory: a, Matcher: how})
 				break
 			}
@@ -582,25 +661,19 @@ func (s Snapshot) Match(ecosystem, packageName, version string) []Match {
 	return out
 }
 
-// MatchStream is Match for a package built from a module stream: an erratum
-// for another stream does not apply. An empty stream means not known.
-func (s Snapshot) MatchStream(ecosystem, packageName, version, stream string) []Match {
-	ms := s.Match(ecosystem, packageName, version)
-	if stream == "" {
-		return ms
-	}
-	out := ms[:0]
-	for _, m := range ms {
-		if len(m.Advisory.Streams) == 0 || slices.Contains(m.Advisory.Streams, stream) {
-			out = append(out, m)
-		}
-	}
-	return out
+// sameStream reports whether every fix in the advisory for the module of an
+// installed stream is a fix for that stream. An erratum that names two streams
+// of one module does not say which fix belongs to which.
+func (a Advisory) sameStream(stream string) bool {
+	module, _, ok := strings.Cut(stream, ":")
+	return ok && slices.Contains(a.Streams, stream) && !slices.ContainsFunc(a.Streams, func(x string) bool {
+		return x != stream && strings.HasPrefix(x, module+":")
+	})
 }
 
 // FixedVersion returns the first fix above version for the package, from the
 // ranges that apply to it, or "" when none is published.
-func FixedVersion(a Advisory, ecosystem, packageName, version string) string {
+func FixedVersion(a Advisory, ecosystem, packageName, version, stream string) string {
 	best := ""
 	for _, p := range a.Affected {
 		if p.Ecosystem != ecosystem || !p.names(packageName) {
@@ -611,7 +684,7 @@ func FixedVersion(a Advisory, ecosystem, packageName, version string) string {
 			if cmp == nil {
 				continue
 			}
-			if otherModuleStream(r, version) || !rangeAffects(r.Events, version, cmp) {
+			if otherModuleStream(r, version, a.sameStream(stream)) || !rangeAffects(r.Events, version, cmp) {
 				continue
 			}
 			for _, e := range r.Events {
@@ -669,11 +742,13 @@ func Advisories(ms []Match) []Advisory {
 }
 
 func affected(a Affected, v string) bool {
-	_, ok := affectedBy(a, v)
+	_, ok := affectedBy(a, v, false)
 	return ok
 }
 
-func affectedBy(a Affected, v string) (string, bool) {
+// affectedBy says how version v matches. sameStream means that the module
+// stream of the package is known to be the stream of the fix.
+func affectedBy(a Affected, v string, sameStream bool) (string, bool) {
 	for _, x := range a.Versions {
 		if x == v {
 			return MatcherExact, true
@@ -684,7 +759,7 @@ func affectedBy(a Affected, v string) (string, bool) {
 		if cmp == nil {
 			continue
 		}
-		if otherModuleStream(r, v) {
+		if otherModuleStream(r, v, sameStream) {
 			continue
 		}
 		if a.Ecosystem == "Packagist" && strings.HasPrefix(strings.ToLower(v), "dev-") {
@@ -711,16 +786,17 @@ func eventsUnderstood(eco string, events []Event) bool {
 	return true
 }
 
-// eventVersion returns the version an event refers to and its kind.
 // otherModuleStream reports a Red Hat, Rocky or AlmaLinux range fixed by a module build
 // (nodejs:14) that cannot apply to version v: v is not a module build, or has
 // a different leading version number. OSV ranges name no stream, so every
-// older stream would otherwise fall below a newer stream's fix. Streams that
-// share a leading number (php:7.2, php:7.4) are not told apart.
-func otherModuleStream(r Range, v string) bool {
+// older stream would otherwise fall below a newer stream's fix. The number is
+// a guess, used only when the stream is not known: packages can change it
+// inside one stream (podman 3 to 4 in container-tools:rhel8), and streams can
+// share it (php:7.2, php:7.4).
+func otherModuleStream(r Range, v string, sameStream bool) bool {
 	for _, e := range r.Events {
 		if strings.Contains(e.Fixed, ".module") {
-			return !strings.Contains(v, ".module") || leadingNumber(e.Fixed) != leadingNumber(v)
+			return !strings.Contains(v, ".module") || !sameStream && leadingNumber(e.Fixed) != leadingNumber(v)
 		}
 	}
 	return false
@@ -731,10 +807,13 @@ func leadingNumber(v string) string {
 	if _, rest, ok := strings.Cut(v, ":"); ok {
 		v = rest
 	}
-	n, _, _ := strings.Cut(v, ".")
-	return n
+	if i := strings.IndexAny(v, ".-"); i >= 0 {
+		v = v[:i]
+	}
+	return v
 }
 
+// eventVersion returns the version an event refers to and its kind.
 func eventVersion(e Event) (string, string) {
 	switch {
 	case e.Introduced != "":

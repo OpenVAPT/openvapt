@@ -12,11 +12,11 @@ func TestOtherModuleStream(t *testing.T) {
 		"14.15.0-1.el8":              true,  // not a module build
 		"1:14.15.0-1.module+el8.3.0": false, // same stream
 	} {
-		if got := otherModuleStream(r, v); got != want {
+		if got := otherModuleStream(r, v, false); got != want {
 			t.Errorf("%s: got %v", v, got)
 		}
 	}
-	if otherModuleStream(Range{Events: []Event{{Fixed: "1.2-3.el9"}}}, "1.1-1.el9") {
+	if otherModuleStream(Range{Events: []Event{{Fixed: "1.2-3.el9"}}}, "1.1-1.el9", false) {
 		t.Error("a plain fix is never a stream mismatch")
 	}
 }

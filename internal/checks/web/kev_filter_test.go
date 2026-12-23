@@ -34,6 +34,12 @@ func TestWebCVEKeepsMediumKEV(t *testing.T) {
 		f.Files[collect.LabSnapshotPath] = string(changed)
 		var b strings.Builder
 		for _, r := range check.Get("WEB-CVE-001").Run(context.Background(), f) {
+			if r.Target == "Medium and Low advisories" {
+				if kev || r.Status != check.Pass || !strings.Contains(strings.Join(r.Evidence, " "), "flask") {
+					t.Errorf("a plain Medium advisory must be listed without failing: %+v", r)
+				}
+				continue
+			}
 			b.WriteString(r.Message + "\n")
 		}
 		return b.String()

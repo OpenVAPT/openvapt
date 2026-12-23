@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/openvapt/openvapt/internal/checks/collect"
 	"github.com/openvapt/openvapt/internal/sys"
 )
 
@@ -132,7 +133,7 @@ func installedPackages(ctx context.Context, s sys.System) ([]pkg, bool) {
 					m[k] = strings.TrimSpace(v)
 				}
 			}
-			if m["Status"] == "install ok installed" && m["Package"] != "" {
+			if collect.DpkgInstalled(m["Status"]) && m["Package"] != "" {
 				add(m["Package"], m["Version"])
 			}
 		}

@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -267,6 +268,10 @@ func ReleaseGap(m map[string]string) string {
 // and does not show. A clean result carries them as well as a finding.
 func CoverageNotes(eco string) []string {
 	switch {
+	case strings.HasPrefix(eco, "Ubuntu:"):
+		return []string{
+			"Compared with the public Ubuntu archive. Fixes that Canonical publishes only through Ubuntu Pro are not in the snapshot, so a package that has one can be listed as unfixed.",
+		}
 	case strings.HasPrefix(eco, "Red Hat:"):
 		return []string{
 			"Compared with the errata of the main Red Hat Enterprise Linux release. A host kept on an older minor release by an extended support subscription can hold a fix under another version, or lack one published only for that subscription: check the erratum.",
@@ -281,6 +286,21 @@ func CoverageNotes(eco string) []string {
 	return nil
 }
 
+// DpkgInstalled reports whether a dpkg Status line, "want flag status", means
+// that the files of the package are on disk. The first word is only what the
+// administrator asked for: apt-mark hold writes "hold ok installed".
+func DpkgInstalled(status string) bool {
+	f := strings.Fields(status)
+	if len(f) != 3 {
+		return false
+	}
+	switch f[2] {
+	case "installed", "unpacked", "half-configured", "triggers-awaited", "triggers-pending":
+		return true
+	}
+	return false
+}
+
 // parseDpkgStatus lists installed packages from a dpkg status file.
 func parseDpkgStatus(text, eco, path string) []Installed {
 	var out []Installed
@@ -291,7 +311,7 @@ func parseDpkgStatus(text, eco, path string) []Installed {
 				m[k] = strings.TrimSpace(v)
 			}
 		}
-		if m["Status"] == "install ok installed" && m["Package"] != "" && m["Version"] != "" {
+		if DpkgInstalled(m["Status"]) && m["Package"] != "" && m["Version"] != "" {
 			// Source is "name" or "name (version)", absent when equal to Package.
 			src, ver, _ := strings.Cut(m["Source"], " (")
 			src, ver = strings.TrimSpace(src), strings.TrimSuffix(ver, ")")
@@ -462,23 +482,9 @@ func WebInventory(ctx context.Context, s sys.System) ([]Installed, bool) {
 					out = append(out, Installed{Ecosystem: "Packagist", Package: a.Name, Version: strings.TrimPrefix(a.Version, "v"), Path: p})
 				}
 			case "package-lock.json":
-				var x struct {
-					LockfileVersion int
-					Dependencies    map[string]struct{ Version string }
-					Packages        map[string]struct{ Version string }
-				}
-				if json.Unmarshal(r.Data, &x) != nil || x.LockfileVersion < 1 || x.LockfileVersion > 3 {
-					complete = false
-					continue
-				}
-				for n, a := range x.Dependencies {
-					out = append(out, Installed{Ecosystem: "npm", Package: n, Version: a.Version, Path: p})
-				}
-				for n, a := range x.Packages {
-					if strings.HasPrefix(n, "node_modules/") {
-						out = append(out, Installed{Ecosystem: "npm", Package: strings.TrimPrefix(n, "node_modules/"), Version: a.Version, Path: p})
-					}
-				}
+				items, ok := npmLock(r.Data, p)
+				complete = complete && ok
+				out = append(out, items...)
 			case "version.php":
 				if m := wpVersion.FindSubmatch(r.Data); m != nil {
 					out = append(out, Installed{Ecosystem: "WordPress:Core", Package: "wordpress", Version: string(m[1]), Path: p})
@@ -493,4 +499,69 @@ func WebInventory(ctx context.Context, s sys.System) ([]Installed, bool) {
 		}
 	}
 	return out, complete
+}
+
+// npmDependency is one entry of a version 1 package-lock.json.
+type npmDependency struct {
+	Version      string
+	Dependencies map[string]npmDependency
+}
+
+// npmLock lists every package of a package-lock.json, nested ones included:
+// npm installs a second copy inside the package that needs another version.
+// Each name and version is given once.
+func npmLock(data []byte, path string) ([]Installed, bool) {
+	var x struct {
+		LockfileVersion int
+		Dependencies    map[string]npmDependency
+		Packages        map[string]struct{ Name, Version string }
+	}
+	if json.Unmarshal(data, &x) != nil || x.LockfileVersion < 1 || x.LockfileVersion > 3 {
+		return nil, false
+	}
+	found := map[[2]string]bool{}
+	add := func(name, version string) {
+		// An alias is written as "npm:real-name@1.2.3".
+		if real, ok := strings.CutPrefix(version, "npm:"); ok {
+			if i := strings.LastIndex(real, "@"); i > 0 {
+				name, version = real[:i], real[i+1:]
+			}
+		}
+		if name != "" && version != "" { // a link to a local folder has no version
+			found[[2]string{name, version}] = true
+		}
+	}
+	var walk func(map[string]npmDependency)
+	walk = func(deps map[string]npmDependency) {
+		for n, d := range deps {
+			add(n, d.Version)
+			walk(d.Dependencies)
+		}
+	}
+	if len(x.Packages) == 0 { // version 2 repeats its packages here
+		walk(x.Dependencies)
+	}
+	for at, a := range x.Packages {
+		const dir = "node_modules/"
+		i := strings.LastIndex(at, dir)
+		if i < 0 || i > 0 && at[i-1] != '/' {
+			continue // the project itself or one of its workspaces
+		}
+		name := at[i+len(dir):]
+		if a.Name != "" { // given when the folder name is an alias
+			name = a.Name
+		}
+		add(name, a.Version)
+	}
+	out := make([]Installed, 0, len(found))
+	for nv := range found {
+		out = append(out, Installed{Ecosystem: "npm", Package: nv[0], Version: nv[1], Path: path})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Package != out[j].Package {
+			return out[i].Package < out[j].Package
+		}
+		return out[i].Version < out[j].Version
+	})
+	return out, true
 }

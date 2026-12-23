@@ -120,6 +120,9 @@ type Result struct {
 	// Advisories names the one advisory a known-vulnerability result is about:
 	// its own id first, then its other names (CVE, GHSA). Empty for other results.
 	Advisories []string `json:"advisories,omitempty"`
+	// Further names the advisories that a result sums up in one line, so that
+	// two reports can be compared.
+	Further []string `json:"further_advisories,omitempty"`
 }
 
 // Advisory is the id of the advisory this result is about, or "".

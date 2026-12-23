@@ -28,6 +28,15 @@ func VulnDB(ctx context.Context, s sys.System, ecosystems ...string) (vulndb.Sna
 	return vulndb.EmbeddedFor(ecosystems...)
 }
 
+// ReleaseDB returns the advisories of one distribution release only, for a
+// check that goes through several and keeps none of them.
+func ReleaseDB(s sys.System, ecosystem string) (vulndb.Snapshot, error) {
+	if f, ok := s.(*sys.Fake); ok && f.Files[LabSnapshotPath] != "" {
+		return vulndb.DecodeJSON(strings.NewReader(f.Files[LabSnapshotPath]))
+	}
+	return vulndb.EmbeddedRelease(ecosystem)
+}
+
 // FixtureNotice is the evidence line CVE checks give when the compiled-in
 // snapshot is test fixture data rather than a generated release snapshot.
 const FixtureNotice = "The embedded vulnerability snapshot is test fixture data, not advisory data: no CVE matching was possible. Build the real snapshot with 'make vulndb' (cmd/vulndbgen) or use a release build."

@@ -39,6 +39,9 @@ func TestCondenseCountsEveryAdvisory(t *testing.T) {
 	if out[listed].Target == out[listed+1].Target {
 		t.Error("the two sums need their own names, so an accepted one does not hide the other")
 	}
+	if got := len(out[listed+1].Further); got != 900 {
+		t.Errorf("the summed result names %d advisories, want 900", got)
+	}
 	if len(condense(nil, "", nil)) != 0 {
 		t.Error("nothing found must stay nothing")
 	}

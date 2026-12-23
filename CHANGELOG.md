@@ -12,7 +12,7 @@ All notable changes are documented here. This project follows Semantic Versionin
 - Known exploited findings show when CISA added the CVE, the due date for US federal agencies and whether use in ransomware is known.
 - `--profile accounts|containers|network|updates|web` runs one group of checks, and says how many others do not run.
 - A suppression entry can name one `advisory` (a CVE or advisory id), so accepting one flaw in a package no longer hides the next one. An advisory that stands for several CVEs is accepted only when each of them is.
-- Known-vulnerability results name their advisory in `report.json` and CSV, and `openvapt diff` says which advisories are new and which are gone.
+- Known-vulnerability results name their advisory in `report.json` and CSV, and `openvapt diff` says which advisories are new and which are gone. A line that sums up several advisories names each of them in `report.json`, so an advisory is called gone only when it is.
 - `openvapt history <folder>` shows how the results of several reports changed over time. It names a change of machine, version, checks or root access instead of comparing across it.
 - `openvapt controls <report>` counts the results by control for CIS Controls v8.1, NIST CSF 2.0, NIST SP 800-53, OWASP Top 10 and OWASP ASVS, and says that this is not a compliance statement.
 - CSV and JUnit XML reports (`--format csv,junit`), and `openvapt export <report>`, which writes a report that already exists in any format. In CSV, text that a spreadsheet would run as a formula is marked as text.
@@ -32,6 +32,9 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 ### Fixed
 
+- HOST-CVE-001 and HOST-CVE-002 said "no version published yet" when one record calls a flaw unfixed and a security notice for the same release names the fix. The result now names the fix.
+- WEB-CVE-001 said that no advisory matched when only Medium or Low ones did. It now lists them, still without failing.
+- A damaged vulnerability snapshot can no longer load as an empty or smaller one.
 - A Docker image layer with a dpkg or apk database no longer takes its release from an rpm-based layer.
 - SARIF: two advisories for one package had the same fingerprint, so a dashboard could show them as one alert. Each now has its own. Open alerts of HOST-CVE-001, HOST-CVE-002 and WEB-CVE-001 are listed anew once.
 - HOST-CTR-004 read only the `Binds` field of a Docker container. A path mounted with `--mount`, or with the long form in Docker Compose, is kept in a second field, so a container that mounted the host's root folder that way passed. Both fields are read now. The check also names the containerd, Podman and CRI-O sockets, more host folders and shared mount propagation, and reports Incomplete instead of Pass when a container's configuration cannot be read.
@@ -41,6 +44,8 @@ All notable changes are documented here. This project follows Semantic Versionin
 ### Security
 
 - **Debian, Ubuntu and Alpine 3.20 servers: scan again with this release.** Every release up to v0.2.0 holds almost no vulnerability advisories from after October 2024 for Debian 11 to 13, Ubuntu 20.04 to 24.04 LTS and Alpine 3.20, although the snapshot shows a later date, and marks no Ubuntu advisory as known exploited. HOST-CVE-001, HOST-CVE-002, HOST-CVE-004 and HOST-CVE-005 could therefore pass when they should have failed. The cause: OSV stopped updating its download files for single releases, and OpenVAPT read those. It now reads the files for the whole distribution, and a release build stops when an OSV file has not changed for more than 30 days. A clean result for these systems from an older release should not be relied on.
+- **Known-vulnerability matching missed three kinds of package, in every release up to v0.2.0.** Debian and Ubuntu packages held back with `apt-mark hold` were left out of the inventory. npm packages nested inside another package in `package-lock.json` were never compared. On Red Hat, AlmaLinux and Rocky Linux, a module package was not compared with a fix that starts with another version number, such as podman 3 and 4 in one stream. All three are compared now.
+- A release whose advisories have ended, such as Debian 11, is reported Incomplete and never as a clean result, because flaws found later are not in the data.
 - Until 2026-12-23, the OpenVAPT installer passed any signature bundle to the cosign on your machine. cosign up to 3.1.2 and 2.6.4 can accept an old-format bundle without checking who signed it (GHSA-fx35-mq7g-6g98). The installer is now designed to refuse such bundles for every cosign version.
 
 ## [v0.2.0] - 2026-12-23

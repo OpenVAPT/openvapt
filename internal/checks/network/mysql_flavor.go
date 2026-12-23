@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/openvapt/openvapt/internal/checks/collect"
 	"github.com/openvapt/openvapt/internal/sys"
 )
 
@@ -77,7 +78,7 @@ func detectMySQLFlavor(ctx context.Context, s sys.System) mysqlFlavor {
 					m[strings.TrimSpace(k)] = strings.TrimSpace(v)
 				}
 			}
-			if m["Status"] != "install ok installed" {
+			if !collect.DpkgInstalled(m["Status"]) {
 				continue
 			}
 			if f, ok := flavorFromPackage(m["Package"], m["Version"], "dpkg status"); ok {

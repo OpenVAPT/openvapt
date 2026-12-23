@@ -79,6 +79,12 @@ func TestAdvisoriesInDiffAndSARIF(t *testing.T) {
 	if c = report.Compare(cveReport(check.FailR("openssl", "a")), cveReport(two)); c.Open[0].Note != "" {
 		t.Errorf("a report without advisory names cannot say what is new: %+v", c.Open)
 	}
+	// An advisory that only moved into a summed result is not gone.
+	rest := check.FailR("openssl (further advisories)", "c")
+	rest.Further = []string{"DEBIAN-CVE-2026-1"}
+	if c = report.Compare(cveReport(one, rest), cveReport(two, rest)); strings.Contains(c.Open[0].Note, "gone") || !strings.Contains(c.Open[0].Note, "new advisory: DEBIAN-CVE-2026-2") {
+		t.Errorf("diff with a summed result: %+v", c.Open)
+	}
 	b, err := cveReport(one, two).SARIF()
 	if err != nil {
 		t.Fatal(err)

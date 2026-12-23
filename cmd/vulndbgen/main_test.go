@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/openvapt/openvapt/internal/vulndb"
 )
 
 // file writes b to a temporary file, as fetch would, and returns its path.
@@ -281,5 +284,20 @@ func TestEmptyEcosystemFails(t *testing.T) {
 	_, err := build([]string{"Debian:12"}, nil, getter(t, `{"vulnerabilities":[]}`, rec("LOW", nil, nil)))
 	if err == nil || !strings.Contains(err.Error(), "no advisories") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestNoteRelease(t *testing.T) {
+	releases := map[string]vulndb.Release{}
+	for _, r := range [][3]string{
+		{"Debian:11", "DLA-1", "2026-08-31T10:00:00Z"}, {"Debian:11", "DLA-2", "2026-08-01T10:00:00Z"}, {"Debian:11", "DLA-3", "2999-01-01T00:00:00Z"},
+		{"Debian:12", "DSA-1", "2026-12-01T10:00:00Z"}, {"Debian:12", "DEBIAN-CVE-2026-1", "2026-12-20T10:00:00Z"},
+		{"Alpine:v3.22", "ALPINE-CVE-2026-1", "2026-12-20T10:00:00Z"}, {"npm", "GHSA-1", "2026-12-20T10:00:00Z"},
+	} {
+		noteRelease(releases, r[0], osvRecord{ID: r[1], Published: r[2]})
+	}
+	want := map[string]vulndb.Release{"Debian:11": {Newest: "2026-08-31", NoticesOnly: true}, "Debian:12": {Newest: "2026-12-20"}, "Alpine:v3.22": {Newest: "2026-12-20"}}
+	if !maps.Equal(releases, want) {
+		t.Errorf("got %+v, want %+v", releases, want)
 	}
 }

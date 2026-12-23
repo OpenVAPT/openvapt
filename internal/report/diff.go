@@ -167,12 +167,20 @@ func noLongerListed(p, f Finding) string {
 	return ""
 }
 
-// advisories lists the advisories that f fails for, in order.
+// advisories lists the advisories that f fails for, in order, including those
+// that a result only sums up.
 func advisories(f Finding) []string {
 	var out []string
+	seen := map[string]bool{"": true}
 	for _, r := range f.Results {
-		if a := termText(r.Advisory()); r.Status == check.Fail && a != "" && !slices.Contains(out, a) {
-			out = append(out, a)
+		if r.Status != check.Fail {
+			continue
+		}
+		for _, a := range append([]string{r.Advisory()}, r.Further...) {
+			if a = termText(a); !seen[a] {
+				seen[a] = true
+				out = append(out, a)
+			}
 		}
 	}
 	return out

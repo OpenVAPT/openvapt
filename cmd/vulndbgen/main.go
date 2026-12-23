@@ -388,6 +388,7 @@ func build(ecos []string, allow map[string]bool, get func(string) (string, error
 	}
 	ratings := map[string]string{}
 	seen := map[string]*vulndb.Advisory{}
+	releases := map[string]vulndb.Release{}
 	// One export at a time: each is streamed to a temporary file, read once for
 	// every configured release in it, and removed before the next.
 	byExport := map[string][]string{}
@@ -399,7 +400,7 @@ func build(ecos []string, allow map[string]bool, get func(string) (string, error
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(byExport)) {
-		if e := buildExport(name, byExport[name], allow, kev, ratings, seen, get); e != nil {
+		if e := buildExport(name, byExport[name], allow, kev, ratings, seen, releases, get); e != nil {
 			return s, e
 		}
 	}
@@ -427,6 +428,7 @@ func build(ecos []string, allow map[string]bool, get func(string) (string, error
 	}
 	sort.Slice(s.Advisories, func(i, j int) bool { return s.Advisories[i].ID < s.Advisories[j].ID })
 	s.Header.Counts.Advisories = len(s.Advisories)
+	s.Header.Releases = releases
 	return s, nil
 }
 
@@ -440,7 +442,7 @@ func parentOf(eco string) string {
 // stopped updating those in October 2024, so only the export named after the
 // ecosystem without its release is used. Records are filtered by their own
 // ecosystem, so releases never mix.
-func buildExport(eco string, ecos []string, allow map[string]bool, kev map[string]vulndb.Exploited, ratings map[string]string, seen map[string]*vulndb.Advisory, get func(string) (string, error)) error {
+func buildExport(eco string, ecos []string, allow map[string]bool, kev map[string]vulndb.Exploited, ratings map[string]string, seen map[string]*vulndb.Advisory, releases map[string]vulndb.Release, get func(string) (string, error)) error {
 	path, e := get("https://osv-vulnerabilities.storage.googleapis.com/" + url.PathEscape(eco) + "/all.zip")
 	if e != nil {
 		return e
@@ -488,11 +490,13 @@ func buildExport(eco string, ecos []string, allow map[string]bool, kev map[strin
 			continue
 		}
 		noteRating(raw, ratings)
-		if t, e := time.Parse(time.RFC3339, raw.Modified); e == nil && t.After(newest) {
+		if t, e := time.Parse(time.RFC3339, raw.Modified); e == nil && t.After(newest) && t.Before(time.Now().Add(24*time.Hour)) { // a wrong future date must not hide a stopped feed
 			newest = t
 		}
 		for _, x := range ecos {
-			add(raw, x, allow, kev, seen)
+			if add(raw, x, allow, kev, seen) {
+				noteRelease(releases, x, raw)
+			}
 		}
 	}
 	if failed > 0 {
@@ -685,14 +689,36 @@ func binaryRows(raw osvRecord, eco string, allow map[string]bool) []vulndb.Affec
 	return rows
 }
 
-func add(raw osvRecord, eco string, allow map[string]bool, kev map[string]vulndb.Exploited, seen map[string]*vulndb.Advisory) {
-	if raw.Withdrawn != "" {
+// noteRelease records how current a distribution release is: the publication
+// date of its newest advisory, and whether Debian still gives it records for
+// single CVEs besides its notices.
+func noteRelease(releases map[string]vulndb.Release, eco string, raw osvRecord) {
+	if !osEcosystem(eco) {
 		return
+	}
+	r, ok := releases[eco]
+	if !ok {
+		r.NoticesOnly = strings.HasPrefix(eco, "Debian:")
+	}
+	if strings.HasPrefix(raw.ID, "DEBIAN-CVE-") {
+		r.NoticesOnly = false
+	}
+	if t, e := time.Parse(time.RFC3339, raw.Published); e == nil && t.Before(time.Now().Add(24*time.Hour)) {
+		r.Newest = max(r.Newest, t.UTC().Format("2006-01-02"))
+	}
+	releases[eco] = r
+}
+
+// add keeps the parts of a record that affect ecosystem eco, and reports
+// whether there were any.
+func add(raw osvRecord, eco string, allow map[string]bool, kev map[string]vulndb.Exploited, seen map[string]*vulndb.Advisory) bool {
+	if raw.Withdrawn != "" {
+		return false
 	}
 	entries := exploited(raw, kev)
 	sev, score, vector := rate(raw)
 	if sev == "" && len(entries) == 0 && !keepsUnrated(raw, eco) {
-		return
+		return false
 	}
 	if len(entries) == 0 && unimportant(raw) {
 		sev = "low"
@@ -729,11 +755,11 @@ func add(raw osvRecord, eco string, allow map[string]bool, kev map[string]vulndb
 		}
 	}
 	if len(affected) == 0 {
-		return
+		return false
 	}
 	if old := seen[raw.ID]; old != nil {
 		old.Affected = append(old.Affected, affected...)
-		return
+		return true
 	}
 	var aliases []string
 	names := slices.Concat(raw.Aliases, raw.Upstream) // AlmaLinux and Rocky name their CVEs only in Upstream
@@ -747,4 +773,5 @@ func add(raw osvRecord, eco string, allow map[string]bool, kev map[string]vulndb
 	// Text fields stay out: scans print only ids and severity, and a smaller
 	// snapshot keeps the binary and its memory use within reach of small servers.
 	seen[raw.ID] = &vulndb.Advisory{ID: raw.ID, Aliases: aliases, Severity: sev, CVSSScore: score, CVSSVector: vector, KEV: len(entries) > 0, Exploited: entries, Affected: affected, Streams: streams(raw)}
+	return true
 }

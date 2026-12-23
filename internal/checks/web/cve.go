@@ -3,6 +3,8 @@ package web
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/openvapt/openvapt/internal/check"
@@ -21,7 +23,7 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
 		Summary:   "Matches local web library versions against offline OSV advisories; WordPress core is inventoried and reported Incomplete because OSV publishes no WordPress feed.",
 		Rationale: "Unpatched web libraries can expose users and server data to known vulnerabilities.",
-		Detection: "Reads lockfiles (Packagist composer.lock, npm package-lock.json, PyPI poetry.lock, Pipfile.lock and exact pins in requirements.txt, RubyGems Gemfile.lock, Go go.mod and crates.io Cargo.lock; only package names and versions are kept), wp-includes/version.php (inventoried as WordPress:Core; OSV publishes no WordPress export, so a real snapshot has no data for it) and jQuery file headers under configured document roots, and matches them against the snapshot. Each match names its matcher: exact version, range, or heuristic for a version read from a file header. A match in the CISA Known Exploited Vulnerabilities catalogue shows its dates and ransomware flag; the due date applies to US federal agencies. Inventory the snapshot has no advisory data for (for example WordPress core, for which OSV publishes no feed, or the test fixture snapshot of a source build) is reported Incomplete, never Pass.",
+		Detection: "Reads lockfiles (Packagist composer.lock, npm package-lock.json, PyPI poetry.lock, Pipfile.lock and exact pins in requirements.txt, RubyGems Gemfile.lock, Go go.mod and crates.io Cargo.lock; only package names and versions are kept), wp-includes/version.php (inventoried as WordPress:Core; OSV publishes no WordPress export, so a real snapshot has no data for it) and jQuery file headers under configured document roots, and matches them against the snapshot. Medium and Low advisories are listed without failing the check. Each match names its matcher: exact version, range, or heuristic for a version read from a file header. A match in the CISA Known Exploited Vulnerabilities catalogue shows its dates and ransomware flag; the due date applies to US federal agencies. Inventory the snapshot has no advisory data for (for example WordPress core, for which OSV publishes no feed, or the test fixture snapshot of a source build) is reported Incomplete, never Pass.",
 		Fix:       "Update the affected library or WordPress core and deploy a refreshed lockfile or asset. For a source build, run 'make vulndb' to embed a generated snapshot.",
 		Verify:    "Re-run OpenVAPT and verify that the vulnerable version is no longer deployed.",
 		Refs:      []check.Ref{{Title: "OSV", URL: "https://osv.dev/"}, {Title: "OSV schema, defined ecosystems (WordPress)", URL: "https://ossf.github.io/osv-schema/"}, {Title: "NVD", URL: "https://nvd.nist.gov/"}},
@@ -44,6 +46,7 @@ func init() {
 			var out []check.Result
 			uncovered := map[string]bool{}
 			var matched []collect.Installed
+			lesser := map[string][]string{} // Medium and Low advisories, which do not fail this check
 			for _, p := range items {
 				eco := strings.SplitN(p.Ecosystem, ":", 2)[0]
 				if !db.HasEcosystem(eco) {
@@ -54,6 +57,9 @@ func init() {
 				for _, m := range db.Match(p.Ecosystem, p.Package, p.Version) {
 					a := m.Advisory
 					if !a.KEV && (a.Severity == "medium" || a.Severity == "low") {
+						if n := p.Package + " " + p.Version; !slices.Contains(lesser[n], a.ID) {
+							lesser[n] = append(lesser[n], a.ID)
+						}
 						continue
 					}
 					ev := append([]string{"matcher: " + p.Matcher(m.Matcher), "source: " + p.Path}, a.ExploitNotes()...)
@@ -69,6 +75,18 @@ func init() {
 			}
 			if !ok { // one big or unreadable folder must not hide what was found elsewhere
 				out = append(out, check.IncompleteR("web inventory", "Web libraries could not be fully inventoried", db.Notice()))
+			}
+			if len(lesser) > 0 {
+				var ev []string
+				for _, n := range slices.Sorted(maps.Keys(lesser)) {
+					if len(ev) == 20 {
+						ev = append(ev, fmt.Sprintf("and %d further packages", len(lesser)-20))
+						break
+					}
+					ids := lesser[n]
+					ev = append(ev, fmt.Sprintf("%s: %d, including %s", n, len(ids), strings.Join(ids[:min(5, len(ids))], ", ")))
+				}
+				out = append(out, check.PassR("Medium and Low advisories", fmt.Sprintf("Medium or Low advisories match %d library versions and do not fail this check", len(lesser)), append(ev, db.Notice())...))
 			}
 			if len(out) == 0 {
 				return []check.Result{check.PassR("web inventory", "No matching advisories in the embedded snapshot", db.Notice())}
