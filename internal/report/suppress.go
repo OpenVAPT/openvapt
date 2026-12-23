@@ -10,6 +10,7 @@ import (
 	"io"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,12 +28,17 @@ const MaxSuppressDays = 365
 // SuppressEntry is one line of a suppression file, in the spirit of the
 // Grype and Trivy ignore files, but with a reason and an expiry required.
 type SuppressEntry struct {
-	ID      string `json:"id"`                 // check id, required
-	Target  string `json:"target,omitempty"`   // exact target or glob; empty means every target
-	Reason  string `json:"reason"`             // required, non-empty
-	Expires string `json:"expires"`            // required, YYYY-MM-DD, inclusive
-	AddedBy string `json:"added_by,omitempty"` // optional
+	ID       string `json:"id"`                 // check id, required
+	Target   string `json:"target,omitempty"`   // exact target or glob; empty means every target
+	Advisory string `json:"advisory,omitempty"` // one CVE or advisory id; empty means every one, also later ones
+	Reason   string `json:"reason"`             // required, non-empty
+	Expires  string `json:"expires"`            // required, YYYY-MM-DD, inclusive
+	AddedBy  string `json:"added_by,omitempty"` // optional
 }
+
+// advisoryChecks are the checks that report each advisory on its own line, so
+// an entry can accept one of them.
+var advisoryChecks = []string{"HOST-CVE-001", "HOST-CVE-002", "WEB-CVE-001"}
 
 // Suppressions is a validated suppression file.
 type Suppressions struct {
@@ -55,10 +61,11 @@ type SuppressionInfo struct {
 // Suppressed records why one failed result of a finding was suppressed.
 // The result keeps its original status; nothing is dropped.
 type Suppressed struct {
-	Target  string `json:"target"`
-	Reason  string `json:"reason"`
-	Expires string `json:"expires"`
-	AddedBy string `json:"added_by,omitempty"`
+	Target   string `json:"target"`
+	Advisory string `json:"advisory,omitempty"` // for a known-vulnerability result, the advisory it is about
+	Reason   string `json:"reason"`
+	Expires  string `json:"expires"`
+	AddedBy  string `json:"added_by,omitempty"`
 }
 
 // LoadSuppressions reads and validates a suppression file with the same
@@ -119,6 +126,9 @@ func ParseSuppressions(name string, b []byte, now time.Time) (*Suppressions, err
 				return nil, fmt.Errorf("%s entry %d (%s): target %q is not a valid pattern", name, n, e.ID, e.Target)
 			}
 		}
+		if e.Advisory != "" && !slices.Contains(advisoryChecks, e.ID) {
+			return nil, fmt.Errorf("%s entry %d (%s): advisory works only with %s", name, n, e.ID, strings.Join(advisoryChecks, ", "))
+		}
 		if exp.Before(today) {
 			s.Expired = append(s.Expired, e)
 			continue
@@ -128,21 +138,54 @@ func ParseSuppressions(name string, b []byte, now time.Time) (*Suppressions, err
 	return s, nil
 }
 
-// match returns the first active entry that covers a failed result.
-func (s *Suppressions) match(id, target string) *SuppressEntry {
+// match returns the entry that covers a failed result. An entry without an
+// advisory covers every one. An entry that names an advisory covers that one.
+// When an advisory stands for several CVEs, naming some of them is not enough:
+// each needs an entry, and the one that expires first is returned.
+func (s *Suppressions) match(id string, res check.Result) *SuppressEntry {
+	named := map[string]*SuppressEntry{}
 	for i := range s.Active {
 		e := &s.Active[i]
 		if e.ID != id {
 			continue
 		}
-		if e.Target == "" || e.Target == target {
+		if ok, _ := path.Match(e.Target, res.Target); !ok && e.Target != "" && e.Target != res.Target {
+			continue
+		}
+		if e.Advisory == "" {
 			return e
 		}
-		if ok, _ := path.Match(e.Target, target); ok {
-			return e
+		key := strings.ToUpper(strings.TrimSpace(e.Advisory))
+		if old := named[key]; old == nil || old.Expires < e.Expires {
+			named[key] = e
 		}
 	}
-	return nil
+	if len(named) == 0 || len(res.Advisories) == 0 {
+		return nil
+	}
+	var first *SuppressEntry
+	missing := false
+	for _, a := range res.Advisories {
+		a = strings.ToUpper(a)
+		i := strings.Index(a, "CVE-")
+		if e := named[a]; e != nil && (i != 0 || a == strings.ToUpper(res.Advisory())) {
+			return e // the advisory itself, by its own id
+		}
+		if i < 0 {
+			continue
+		}
+		e := named[a[i:]]
+		switch {
+		case e == nil:
+			missing = true
+		case first == nil || e.Expires < first.Expires:
+			first = e
+		}
+	}
+	if missing {
+		return nil
+	}
+	return first
 }
 
 // ApplySuppressions marks matching failed results as suppressed and states
@@ -163,8 +206,8 @@ func (r *Report) ApplySuppressions(s *Suppressions) {
 			if res.Status != check.Fail {
 				continue
 			}
-			if e := s.match(f.ID, res.Target); e != nil {
-				f.Suppressed = append(f.Suppressed, Suppressed{Target: res.Target, Reason: e.Reason, Expires: e.Expires, AddedBy: e.AddedBy})
+			if e := s.match(f.ID, res); e != nil {
+				f.Suppressed = append(f.Suppressed, Suppressed{Target: res.Target, Advisory: res.Advisory(), Reason: e.Reason, Expires: e.Expires, AddedBy: e.AddedBy})
 				info.Suppressed++
 			}
 		}
@@ -178,7 +221,7 @@ func (f Finding) SuppressionFor(res check.Result) *Suppressed {
 		return nil
 	}
 	for i := range f.Suppressed {
-		if f.Suppressed[i].Target == res.Target {
+		if f.Suppressed[i].Target == res.Target && f.Suppressed[i].Advisory == res.Advisory() {
 			return &f.Suppressed[i]
 		}
 	}
@@ -203,6 +246,14 @@ func (f Finding) FullySuppressed() bool {
 type SuppressedRow struct {
 	ID, Title, Severity string
 	Suppressed
+}
+
+// Place names what was accepted, with the advisory when there is one.
+func (s Suppressed) Place() string {
+	if s.Advisory == "" {
+		return s.Target
+	}
+	return s.Target + " (" + s.Advisory + ")"
 }
 
 // SuppressedRows lists every suppressed result for the report sections.

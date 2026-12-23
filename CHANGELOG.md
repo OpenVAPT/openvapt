@@ -8,6 +8,8 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 - 12 new checks for the server and its firewall, all from files and commands that OpenVAPT already read: sudo rules whose command limit can be bypassed (HOST-SUDO-004), accounts in groups that equal root (HOST-USR-011), account records that hide access (HOST-USR-012), empty passwords accepted at login (HOST-PAM-010), secrets in container environment variables (HOST-CTR-016), SSH logins not limited to named users (HOST-SSH-017) and short RSA keys (HOST-SSH-018), a log service open to the network (HOST-LOG-005), network shares without nosuid or nodev (HOST-FS-025), weakened package download checks (HOST-PKG-007), access policy changes not audited (HOST-AUD-014), and a firewall that does not come back after a restart or is managed twice (NET-FW-007).
 - `--profile accounts|containers|network|updates|web` runs one group of checks, and says how many others do not run.
+- A suppression entry can name one `advisory` (a CVE or advisory id), so accepting one flaw in a package no longer hides the next one. An advisory that stands for several CVEs is accepted only when each of them is.
+- Known-vulnerability results name their advisory in `report.json` and CSV, and `openvapt diff` says which advisories are new and which are gone.
 - `openvapt history <folder>` shows how the results of several reports changed over time. It names a change of machine, version, checks or root access instead of comparing across it.
 - `openvapt controls <report>` counts the results by control for CIS Controls v8.1, NIST CSF 2.0, NIST SP 800-53, OWASP Top 10 and OWASP ASVS, and says that this is not a compliance statement.
 - CSV and JUnit XML reports (`--format csv,junit`), and `openvapt export <report>`, which writes a report that already exists in any format. In CSV, text that a spreadsheet would run as a formula is marked as text.
@@ -20,6 +22,7 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 ### Fixed
 
+- SARIF: two advisories for one package had the same fingerprint, so a dashboard could show them as one alert. Each now has its own. Open alerts of HOST-CVE-001, HOST-CVE-002 and WEB-CVE-001 are listed anew once.
 - HOST-CTR-004 read only the `Binds` field of a Docker container. A path mounted with `--mount`, or with the long form in Docker Compose, is kept in a second field, so a container that mounted the host's root folder that way passed. Both fields are read now. The check also names the containerd, Podman and CRI-O sockets, more host folders and shared mount propagation, and reports Incomplete instead of Pass when a container's configuration cannot be read.
 - HOST-CTR-003 also reports the host UTS and user namespaces, raw disk and memory devices, three more capabilities, and capabilities written with the `CAP_` prefix.
 - Text in a file that is included inside an Apache `<VirtualHost>` or nginx `server` block now counts for that block. Before, such a file with `SSLEngine on` made the Apache main server look like an HTTPS site, and a name in it was taken as the main server's name.

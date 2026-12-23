@@ -64,7 +64,7 @@ func (r *Report) SARIF() ([]byte, error) {
 				level = "warning"
 			}
 			out := result{RuleID: f.ID, Level: level, Message: msg{capitalise(string(res.Status)) + ": " + res.Message},
-				PartialFingerprints: map[string]string{"openvaptTarget/v1": Fingerprint(f.ID, res.Target)},
+				PartialFingerprints: map[string]string{"openvaptTarget/v1": resultFingerprint(f.ID, res)},
 				Properties:          map[string]any{"confidence": f.Confidence}}
 			if uri, ok := fileURI(res.Target); ok {
 				out.Locations = []location{{PhysicalLocation: map[string]any{"artifactLocation": map[string]string{"uri": uri}}}}
@@ -149,6 +149,15 @@ func fileURI(p string) (string, bool) {
 func Fingerprint(id, target string) string {
 	sum := sha256.Sum256([]byte(id + "\x00" + target))
 	return hex.EncodeToString(sum[:16])
+}
+
+// resultFingerprint keeps two advisories for one package apart. Dashboards
+// treat results with the same fingerprint as one alert.
+func resultFingerprint(id string, res check.Result) string {
+	if a := res.Advisory(); a != "" {
+		return Fingerprint(id, res.Target+"\x00"+a)
+	}
+	return Fingerprint(id, res.Target)
 }
 
 // invocation describes the run for SARIF: success, times and the command

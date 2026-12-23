@@ -167,6 +167,17 @@ func noLongerListed(p, f Finding) string {
 	return ""
 }
 
+// advisories lists the advisories that f fails for, in order.
+func advisories(f Finding) []string {
+	var out []string
+	for _, r := range f.Results {
+		if a := termText(r.Advisory()); r.Status == check.Fail && a != "" && !slices.Contains(out, a) {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
 // openNote says what changed inside a check that still fails.
 func openNote(p, f Finding) string {
 	var notes []string
@@ -176,6 +187,15 @@ func openNote(p, f Finding) string {
 	}
 	if x := without(was, is); len(x) > 0 {
 		notes = append(notes, "no longer failing: "+few(x))
+	}
+	// A report from before v0.3.0 names no advisories, so there is nothing to compare.
+	if old, cur := advisories(p), advisories(f); len(old) > 0 && len(cur) > 0 {
+		if x := without(cur, old); len(x) > 0 {
+			notes = append(notes, "new advisory: "+few(x))
+		}
+		if x := without(old, cur); len(x) > 0 {
+			notes = append(notes, "advisory gone: "+few(x))
+		}
 	}
 	if p.Severity != f.Severity {
 		notes = append(notes, "severity was "+termText(p.Severity))

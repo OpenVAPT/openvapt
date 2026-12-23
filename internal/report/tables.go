@@ -12,7 +12,7 @@ import (
 // csvHeader names the columns of report.csv. New columns go at the end, so a
 // script that reads by position keeps working.
 var csvHeader = []string{"check_id", "title", "area", "category", "severity", "status", "target", "message", "evidence",
-	"fix", "effort", "confidence", "cvss", "cwe", "owasp", "cis_v8", "csf_2", "nist_800_53", "accepted_reason", "accepted_until", "url"}
+	"fix", "effort", "confidence", "cvss", "cwe", "owasp", "cis_v8", "csf_2", "nist_800_53", "accepted_reason", "accepted_until", "url", "advisories"}
 
 // CSV writes one row for every result, for spreadsheets and scripts (RFC 4180).
 func (r *Report) CSV() ([]byte, error) {
@@ -33,7 +33,7 @@ func (r *Report) CSV() ([]byte, error) {
 			rows = append(rows, []string{f.ID, f.Title, f.Domain, string(f.Category), f.Severity, string(res.Status), res.Target, res.Message,
 				strings.Join(res.Evidence, "\n"), f.Fix, string(f.Effort), f.Confidence, f.CVSS, strings.Join(f.Standards.CWE, " "),
 				strings.Join(f.Standards.OWASP, " "), strings.Join(f.Standards.CIS, " "), strings.Join(f.Standards.CSF, " "),
-				strings.Join(f.Standards.NIST, " "), reason, until, "https://openvapt.com/checks/" + f.ID + ".html"})
+				strings.Join(f.Standards.NIST, " "), reason, until, "https://openvapt.com/checks/" + f.ID + ".html", strings.Join(res.Advisories, " ")})
 		}
 	}
 	for i, row := range rows {

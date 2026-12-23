@@ -117,6 +117,23 @@ type Result struct {
 	Target   string   `json:"target"`             // what was looked at (file, port, vhost)
 	Message  string   `json:"message"`            // one-line outcome
 	Evidence []string `json:"evidence,omitempty"` // redacted lines that support the outcome
+	// Advisories names the one advisory a known-vulnerability result is about:
+	// its own id first, then its other names (CVE, GHSA). Empty for other results.
+	Advisories []string `json:"advisories,omitempty"`
+}
+
+// Advisory is the id of the advisory this result is about, or "".
+func (r Result) Advisory() string {
+	if len(r.Advisories) == 0 {
+		return ""
+	}
+	return r.Advisories[0]
+}
+
+// About names the advisory that a result is about.
+func (r Result) About(id string, aliases []string) Result {
+	r.Advisories = append([]string{id}, aliases...)
+	return r
 }
 
 var (

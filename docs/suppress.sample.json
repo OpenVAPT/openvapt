@@ -7,6 +7,13 @@
     "added_by": "ops team"
   },
   {
+    "id": "HOST-CVE-001",
+    "target": "openssl",
+    "advisory": "CVE-2026-0001",
+    "reason": "Example: this server does not use the affected function; other openssl advisories stay visible",
+    "expires": "2027-01-31"
+  },
+  {
     "id": "WEB-HDR-001",
     "target": "http://*.internal.example/*",
     "reason": "Internal test vhosts only, not reachable from outside; review at next quarter",

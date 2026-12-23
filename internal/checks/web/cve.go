@@ -56,7 +56,7 @@ func init() {
 					if !a.KEV && (a.Severity == "medium" || a.Severity == "low") {
 						continue
 					}
-					out = append(out, check.FailR(p.Package, fmt.Sprintf("%s %s: %s (%s), severity %s", p.Package, p.Version, a.ID, strings.Join(a.Aliases, ", "), a.Severity), "matcher: "+p.Matcher(m.Matcher), "source: "+p.Path, db.Notice()))
+					out = append(out, check.FailR(p.Package, fmt.Sprintf("%s %s: %s (%s), severity %s", p.Package, p.Version, a.ID, strings.Join(a.Aliases, ", "), a.Severity), "matcher: "+p.Matcher(m.Matcher), "source: "+p.Path, db.Notice()).About(a.ID, a.Aliases))
 				}
 			}
 			for eco := range uncovered {

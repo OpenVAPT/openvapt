@@ -187,7 +187,7 @@ func init() {
 							if fixed == "" {
 								fixed = "not specified"
 							}
-							out = append(out, check.FailR(name, fmt.Sprintf("%s %s: %s (%s), fixed in %s, severity %s", name, version, a.ID, strings.Join(a.Aliases, ", "), fixed, a.Severity), "matcher: "+p.Matcher(m.Matcher), "installed package: "+p.Package, db.Notice()))
+							out = append(out, check.FailR(name, fmt.Sprintf("%s %s: %s (%s), fixed in %s, severity %s", name, version, a.ID, strings.Join(a.Aliases, ", "), fixed, a.Severity), "matcher: "+p.Matcher(m.Matcher), "installed package: "+p.Package, db.Notice()).About(a.ID, a.Aliases))
 						}
 					}
 				}

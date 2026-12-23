@@ -269,7 +269,7 @@ func (r *Report) Markdown() string {
 	if r.Suppression != nil {
 		fmt.Fprintf(&b, "## Suppressed Findings\n\nThese failed results were accepted in the suppression file. They keep their Fail status and severity; only the --fail-on exit code ignores them.\n\n| ID | Severity | Target | Reason | Expires | Added By |\n|---|---|---|---|---|---|\n")
 		for _, x := range r.SuppressedRows() {
-			fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s |\n", mdTable(x.ID), mdTable(x.Severity), mdTable(x.Target), mdTable(x.Reason), mdTable(x.Expires), mdTable(x.AddedBy))
+			fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s |\n", mdTable(x.ID), mdTable(x.Severity), mdTable(x.Place()), mdTable(x.Reason), mdTable(x.Expires), mdTable(x.AddedBy))
 		}
 		b.WriteString("\n")
 	}
