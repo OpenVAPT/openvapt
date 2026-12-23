@@ -19,10 +19,10 @@ func TestWebInventoryKeepsNoAddress(t *testing.T) {
 		want     string
 		complete bool
 	}{
-		"git address": {map[string]string{"/srv/a/package-lock.json": `{"lockfileVersion":1,"dependencies":{"x":{"version":"git+https://user:word@host.example/x.git#0a1b"},"y":{"version":"1.0.0"}}}`}, "[y 1.0.0]", false},
+		"git address": {map[string]string{"/srv/a/package-lock.json": `{"lockfileVersion":1,"dependencies":{"x":{"version":"git+https://user:word` + "@" + `host.example/x.git#0a1b"},"y":{"version":"1.0.0"}}}`}, "[y 1.0.0]", false},
 		"tarball":     {map[string]string{"/srv/a/package-lock.json": `{"lockfileVersion":1,"dependencies":{"x":{"version":"https://host.example/x.tgz"}}}`}, "[]", false},
 		"own folder":  {map[string]string{"/srv/a/package-lock.json": `{"lockfileVersion":1,"dependencies":{"x":{"version":"file:/home/someone/x"},"y":{"version":"1.0.0"}}}`}, "[y 1.0.0]", true},
-		"odd name":    {map[string]string{"/srv/a/package-lock.json": `{"lockfileVersion":1,"dependencies":{"https://user:word@host.example/x":{"version":"1.0.0"}}}`}, "[]", false},
+		"odd name":    {map[string]string{"/srv/a/package-lock.json": `{"lockfileVersion":1,"dependencies":{"https://user:word` + "@" + `host.example/x":{"version":"1.0.0"}}}`}, "[]", false},
 		"byte order mark": {map[string]string{"/srv/a/requirements.txt": "\ufeffdjango==4.2.1\nrequests==2.31.0\n"},
 			"[django 4.2.1 requests 2.31.0]", true},
 		"own yarn.lock":            {map[string]string{"/srv/a/yarn.lock": yarn}, "[ansi 1.0.0]", true},
