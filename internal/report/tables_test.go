@@ -74,3 +74,11 @@ func TestJUnit(t *testing.T) {
 		t.Errorf("unsafe text kept:\n%s", b)
 	}
 }
+
+func TestCSVCellAfterSemicolon(t *testing.T) {
+	for in, want := range map[string]string{"a;=1+1": "a;'=1+1", "a; @x;b": "a; '@x;b", "a;b-c": "a;b-c", "=1;-2": "'=1;'-2"} {
+		if got := csvCell(in); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+}

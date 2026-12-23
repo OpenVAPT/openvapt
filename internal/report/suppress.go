@@ -138,12 +138,27 @@ func ParseSuppressions(name string, b []byte, now time.Time) (*Suppressions, err
 	return s, nil
 }
 
+// cveName cuts the source from names such as DEBIAN-CVE-2026-1, so that one
+// flaw has one name. It returns "" for an id that is not a CVE.
+func cveName(id string) string {
+	if i := strings.Index(id, "CVE-"); i >= 0 {
+		return id[i:]
+	}
+	return ""
+}
+
 // match returns the entry that covers a failed result. An entry without an
 // advisory covers every one. An entry that names an advisory covers that one.
 // When an advisory stands for several CVEs, naming some of them is not enough:
-// each needs an entry, and the one that expires first is returned.
+// either the advisory itself is named, or each CVE has an entry, and then the
+// one that expires first is returned.
 func (s *Suppressions) match(id string, res check.Result) *SuppressEntry {
 	named := map[string]*SuppressEntry{}
+	name := func(key string, e *SuppressEntry) {
+		if old := named[key]; old == nil || old.Expires < e.Expires {
+			named[key] = e
+		}
+	}
 	for i := range s.Active {
 		e := &s.Active[i]
 		if e.ID != id {
@@ -156,34 +171,40 @@ func (s *Suppressions) match(id string, res check.Result) *SuppressEntry {
 			return e
 		}
 		key := strings.ToUpper(strings.TrimSpace(e.Advisory))
-		if old := named[key]; old == nil || old.Expires < e.Expires {
-			named[key] = e
+		name(key, e)
+		if c := cveName(key); c != "" {
+			name(c, e)
 		}
 	}
 	if len(named) == 0 || len(res.Advisories) == 0 {
 		return nil
 	}
-	var first *SuppressEntry
-	missing := false
+	cves := map[string]bool{}
 	for _, a := range res.Advisories {
-		a = strings.ToUpper(a)
-		i := strings.Index(a, "CVE-")
-		if e := named[a]; e != nil && (i != 0 || a == strings.ToUpper(res.Advisory())) {
-			return e // the advisory itself, by its own id
-		}
-		if i < 0 {
-			continue
-		}
-		e := named[a[i:]]
-		switch {
-		case e == nil:
-			missing = true
-		case first == nil || e.Expires < first.Expires:
-			first = e
+		if c := cveName(strings.ToUpper(a)); c != "" {
+			cves[c] = true
 		}
 	}
-	if missing {
-		return nil
+	// Its own id names the whole advisory, unless that id is one CVE of several.
+	if own := strings.ToUpper(res.Advisory()); named[own] != nil && (cveName(own) == "" || len(cves) == 1) {
+		return named[own]
+	}
+	if len(cves) <= 1 { // then every other name, such as a GHSA id, means the same flaw
+		for _, a := range res.Advisories {
+			if e := named[strings.ToUpper(a)]; e != nil {
+				return e
+			}
+		}
+	}
+	var first *SuppressEntry
+	for c := range cves {
+		e := named[c]
+		if e == nil {
+			return nil
+		}
+		if first == nil || e.Expires < first.Expires {
+			first = e
+		}
 	}
 	return first
 }

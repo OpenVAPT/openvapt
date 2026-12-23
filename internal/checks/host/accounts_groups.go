@@ -3,6 +3,8 @@ package host
 import (
 	"context"
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,6 +32,27 @@ var rootEquivalentGroups = []struct{ name, why string }{
 	{"libvirt", "can start a virtual machine with a host disk attached"},
 }
 
+// groupSources matches the group line of /etc/nsswitch.conf.
+var groupSources = regexp.MustCompile(`(?m)^\s*group:([^#\n]*)`)
+
+// localGroupsOnly reports whether every group is in /etc/group or made by
+// systemd for its own services, so a missing one is really missing.
+func localGroupsOnly(ctx context.Context, s sys.System) bool {
+	text, _, _ := readText(ctx, s, "/etc/nsswitch.conf")
+	m := groupSources.FindStringSubmatch(text)
+	if m == nil {
+		return true
+	}
+	for _, src := range strings.Fields(m[1]) {
+		switch {
+		case strings.HasPrefix(src, "["), src == "files", src == "compat", src == "db", src == "systemd":
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // gidZeroExempt are accounts some distributions ship with group 0. They have
 // no login shell and no password.
 var gidZeroExempt = nameSet("root sync shutdown halt operator")
@@ -41,19 +64,26 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
 		Summary:   "Lists accounts in groups whose members can become root without sudo: disk, kmem, shadow, lxd, incus-admin and libvirt.",
 		Rationale: "Some groups are as strong as root but do not look like it. A member of disk can read and change any file through the disk device, a member of lxd or libvirt can attach the host's disk to a container or virtual machine, and a member of shadow can take the password hashes away to guess them. None of this asks for a password or leaves a sudo log.",
-		Detection: "Reads /etc/group and /etc/passwd and lists every member of the groups disk, kmem, shadow, lxd, incus-admin and libvirt, including accounts that have one of them as their primary group. root is not counted. The docker group is covered by HOST-CTR-008, and sudo and wheel are left out because they ask for a password and are logged.",
+		Detection: "Reads /etc/group and /etc/passwd and lists every member of the groups disk, kmem, shadow, lxd, incus-admin and libvirt, including accounts that have one of them as their primary group. root is not counted, and neither is an account whose own sudo rule already gives it everything without a password, as on many cloud images, because the group adds nothing to that. The docker group is covered by HOST-CTR-008, and sudo and wheel are left out because they ask for a password and are logged.",
 		Fix:       "Remove each account that does not need it:  gpasswd -d <user> <group> . The change takes effect at the next login. Give the few people who manage disks, containers or virtual machines a named sudo rule instead.",
-		Verify:    "getent group disk kmem shadow lxd incus-admin libvirt  shows no names after the last colon.",
+		Verify:    "getent group disk kmem shadow lxd incus-admin libvirt  shows no names after the last colon, other than root.",
 		Refs: []check.Ref{{Title: "Debian Wiki, SystemGroups", URL: "https://wiki.debian.org/SystemGroups"},
 			{Title: "LXD documentation, Security (access to the LXD daemon)", URL: "https://documentation.ubuntu.com/lxd/latest/explanation/security/"}, refNIST80053},
 		Standards: check.Standards{CWE: []string{"CWE-250", "CWE-266"}, NIST: []string{"AC-2", "AC-6"}, CISTopic: "Restrict administrator privileges (CIS Controls v8.1 5.4)"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
+			already := map[string]bool{}
+			for _, r := range readSudoers(ctx, s).sudoRules() {
+				if r.Command == "ALL" && r.AsRoot && r.NoPasswd {
+					already[r.Who] = !r.Negated
+				}
+			}
 			var bad []string
 			for _, g := range rootEquivalentGroups {
 				members, ok := groupMembers(ctx, s, g.name)
 				if !ok {
 					return []check.Result{check.SkipR("/etc/group", "Not readable")}
 				}
+				members = slices.DeleteFunc(members, func(m string) bool { return already[m] })
 				if len(members) > 0 {
 					bad = append(bad, fmt.Sprintf("%s: %s (%s)", g.name, strings.Join(members, ", "), g.why))
 				}
@@ -61,7 +91,7 @@ func init() {
 			if len(bad) > 0 {
 				return []check.Result{check.FailR("/etc/group", "Accounts can become root through a group", bad...)}
 			}
-			return []check.Result{check.PassR("/etc/group", "No account is in a root-equivalent group")}
+			return []check.Result{check.PassR("/etc/group", "No account gains root through one of these groups")}
 		},
 	})
 
@@ -82,7 +112,7 @@ func init() {
 				return []check.Result{check.IncompleteR("/etc/passwd", "Could not be read fully")}
 			}
 			gt, complete, gok := readText(ctx, s, "/etc/group")
-			gok = gok && complete && len(nssRemoteSources(ctx, s)) == 0
+			gok = gok && complete && localGroupsOnly(ctx, s)
 			gids := map[string]bool{}
 			for _, line := range strings.Split(gt, "\n") {
 				if f := strings.Split(line, ":"); len(f) >= 3 {
@@ -120,6 +150,9 @@ func init() {
 			if !shadowOK {
 				return []check.Result{check.IncompleteR("/etc/shadow", "Password change dates could not be read (run as root); the group records are in order")}
 			}
+			if !gok {
+				return []check.Result{check.PassR("/etc/passwd", "No ordinary account has group 0, and password change dates are in order. Whether every main group exists was not judged, because groups also come from a directory service or /etc/group could not be read")}
+			}
 			return []check.Result{check.PassR("/etc/passwd", "Main groups and password change dates are in order")}
 		},
 	})
@@ -130,18 +163,18 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:L/I:L/A:N",
 		Summary:   "Checks whether the PAM login stack lets an account with an empty password log in (the nullok option).",
 		Rationale: "With nullok, an account whose password field is empty needs no password at all. Several distributions ship it. HOST-USR-002 finds such accounts today; removing nullok makes sure that one created tomorrow, by a mistake or by an intruder, cannot be used.",
-		Detection: "Reads /etc/pam.d/common-auth, system-auth and password-auth and reports an active auth line of pam_unix.so that has the nullok option.",
-		Fix:       "Debian and Ubuntu: remove nullok from /etc/pam.d/common-auth (run pam-auth-update afterwards if it manages the file). RHEL family:  authselect enable-feature without-nullok . First confirm with HOST-USR-002 that no account depends on it, and keep a root session open while you test.",
-		Verify:    "grep -E '^auth.*nullok' /etc/pam.d/common-auth /etc/pam.d/system-auth /etc/pam.d/password-auth  prints nothing.",
+		Detection: "Reads /etc/pam.d/common-auth, system-auth, password-auth and base-auth and reports an active auth line of pam_unix.so that has the nullok option, or nullok_secure, the form of older Debian releases that accepts an empty password on the terminals in /etc/securetty.",
+		Fix:       "Debian and Ubuntu: remove nullok (or nullok_secure) from /etc/pam.d/common-auth (run pam-auth-update afterwards if it manages the file). RHEL family:  authselect enable-feature without-nullok . First confirm with HOST-USR-002 that no account depends on it, and keep a root session open while you test.",
+		Verify:    "grep -E '^auth.*nullok' /etc/pam.d/common-auth /etc/pam.d/system-auth /etc/pam.d/password-auth /etc/pam.d/base-auth  prints nothing.",
 		Refs:      []check.Ref{{Title: "pam_unix(8), Linux man-pages", URL: "https://man7.org/linux/man-pages/man8/pam_unix.8.html"}},
 		Standards: check.Standards{CWE: []string{"CWE-258", "CWE-521"}, NIST: []string{"IA-5"}, CISTopic: "PAM: pam_unix does not include nullok"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
-			files, unreadable := pamStacks(ctx, s, authStacks)
+			files, unreadable := pamStacks(ctx, s, append(slices.Clone(authStacks), "/etc/pam.d/base-auth"))
 			var bad []string
 			for _, f := range files {
 				for _, l := range activeLines(f.Text) {
 					w := strings.Fields(l)
-					if strings.TrimPrefix(w[0], "-") == "auth" && strings.Contains(l, "pam_unix.so") && strings.Contains(" "+strings.Join(w, " ")+" ", " nullok ") {
+					if strings.TrimPrefix(w[0], "-") == "auth" && strings.Contains(l, "pam_unix.so") && (slices.Contains(w, "nullok") || slices.Contains(w, "nullok_secure")) {
 						bad = append(bad, f.Path+": "+strings.Join(w, " "))
 					}
 				}

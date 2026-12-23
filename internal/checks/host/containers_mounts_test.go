@@ -23,6 +23,10 @@ func TestContainerMountsFromBothFields(t *testing.T) {
 		{"shared propagation in Mounts", `{"Mounts": [{"Type": "bind", "Source": "/srv/data", "Target": "/data", "BindOptions": {"Propagation": "shared"}}]}`, check.Fail, "shared"},
 		{"private propagation", `{"Mounts": [{"Type": "bind", "Source": "/srv/data", "Target": "/data", "BindOptions": {"Propagation": "rprivate"}}]}`, check.Pass, ""},
 		{"one file under /etc", `{"Binds": ["/etc/localtime:/etc/localtime:ro"]}`, check.Pass, ""},
+		{"password hashes", `{"Binds": ["/etc/shadow:/s:ro"]}`, check.Fail, "/etc/shadow"},
+		{"root's SSH keys", `{"Binds": ["/root/.ssh:/k:ro"]}`, check.Fail, "/root/.ssh"},
+		{"system programs", `{"Binds": ["/usr/bin:/b"]}`, check.Fail, "/usr/bin"},
+		{"certificates", `{"Binds": ["/etc/ssl/certs:/etc/ssl/certs:ro"]}`, check.Pass, ""},
 		{"named volume called etc", `{"Binds": ["etc:/etc/app"], "Mounts": [{"Type": "volume", "Source": "root", "Target": "/data"}]}`, check.Pass, ""},
 	} {
 		got := run(t, "HOST-CTR-004", dockerFake("{}", tc.hostcfg, "{}"))
@@ -42,6 +46,11 @@ func TestContainerIsolationFields(t *testing.T) {
 		{"ordinary capability", "{}", `{"CapAdd": ["NET_BIND_SERVICE"]}`, check.Pass},
 		{"host UTS namespace", "{}", `{"UTSMode": "host"}`, check.Fail},
 		{"raw disk", "{}", `{"Devices": [{"PathOnHost": "/dev/nvme0n1p1"}]}`, check.Fail},
+		{"every device", "{}", `{"Devices": [{"PathOnHost": "/dev/"}]}`, check.Fail},
+		{"memory card", "{}", `{"Devices": [{"PathOnHost": "/dev/mmcblk0"}]}`, check.Fail},
+		{"software RAID", "{}", `{"Devices": [{"PathOnHost": "/dev/md0"}]}`, check.Fail},
+		{"disk by its id", "{}", `{"Devices": [{"PathOnHost": "/dev/disk/by-id/x"}]}`, check.Fail},
+		{"graphics card", "{}", `{"Devices": [{"PathOnHost": "/dev/dri"}]}`, check.Pass},
 		{"sound card", "{}", `{"Devices": [{"PathOnHost": "/dev/snd"}]}`, check.Pass},
 		{"userns host under userns-remap", `{"userns-remap": "default"}`, `{"UsernsMode": "host"}`, check.Fail},
 		{"userns host without userns-remap changes nothing", "{}", `{"UsernsMode": "host"}`, check.Pass},

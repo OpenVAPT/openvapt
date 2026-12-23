@@ -280,6 +280,7 @@ var notOperations = map[string]string{
 	"/usr/bin/false": "install target matched in modprobe configuration", "/usr/bin/true": "install target matched in modprobe configuration",
 	"/bin/kmod": "program path matched in audit rules", "/usr/bin/kmod": "program path matched in audit rules",
 	"/sbin/insmod": "program path matched in audit rules", "/sbin/modprobe": "program path matched in audit rules", "/usr/sbin/modprobe": "program path matched in audit rules",
+	"/usr/local/bin": "host path matched in container mounts", "/var/lib/containerd": "host path matched in container mounts",
 	"/dev/null": "value matched in unit and login settings",
 	"/dev/shm/": "folder prefix matched against unit program paths", "/tmp/": "folder prefix matched against unit program paths", "/var/tmp/": "folder prefix matched against unit program paths",
 	"/etc/hostname": "mount point matched in /proc/self/mountinfo", "/etc/hosts": "mount point matched in /proc/self/mountinfo and watch target matched in audit rules", "/etc/resolv.conf": "mount point matched in /proc/self/mountinfo",

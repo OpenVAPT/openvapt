@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 )
 
 // MaxHistory caps how many reports one history reads, newest folders first.
@@ -21,6 +22,8 @@ type historyRow struct {
 	Scan   Scan
 	Tool   string
 	Sum    Summary
+	Checks string // the ids of the checks that ran
+	DB     string // date of the vulnerability snapshot
 }
 
 // History is a list of reports in time order.
@@ -59,7 +62,16 @@ func ReadHistory(dir string) (*History, error) {
 			h.Skipped = append(h.Skipped, filepath.Base(d))
 			continue
 		}
-		h.Rows = append(h.Rows, historyRow{Folder: filepath.Base(d), Scan: r.Scan, Tool: r.Tool.Version, Sum: r.Summary})
+		ids := make([]string, len(r.Findings))
+		for i, f := range r.Findings {
+			ids[i] = f.ID
+		}
+		sort.Strings(ids)
+		row := historyRow{Folder: filepath.Base(d), Scan: r.Scan, Tool: r.Tool.Version, Sum: r.Summary, Checks: strings.Join(ids, " ")}
+		if r.Scan.VulnDB != nil {
+			row.DB = r.Scan.VulnDB.Generated
+		}
+		h.Rows = append(h.Rows, row)
 	}
 	if len(h.Rows) == 0 {
 		return nil, fmt.Errorf("no report.json that can be read in %s or in the folders directly inside it", dir)
@@ -81,8 +93,10 @@ func (r historyRow) differs(p historyRow) string {
 		return "one scan ran as root, the other did not"
 	case r.Tool != p.Tool:
 		return "another OpenVAPT version"
-	case r.Scan.Checks != p.Scan.Checks:
+	case r.Scan.Checks != p.Scan.Checks || r.Checks != p.Checks:
 		return "another set of checks"
+	case r.DB != p.DB:
+		return "another vulnerability snapshot"
 	}
 	return ""
 }

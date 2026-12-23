@@ -20,23 +20,23 @@ import (
 // sudoRule is one command entry of a sudoers user specification, with the
 // aliases resolved and the run-as list and tags that apply to it.
 type sudoRule struct {
-	File    string
-	Who     string // the user or group as written, one entry per rule
-	Command string // "ALL", or a path with its arguments
-	Negated bool
-	AsRoot  bool // the rule lets the command run as root
-	NoExec  bool
-	SetEnv  bool
-	list    int // identifies the command list the entry came from
+	File     string
+	Who      string // the user or group as written, one entry per rule
+	Command  string // "ALL", or a path with its arguments
+	Negated  bool
+	AsRoot   bool // the rule lets the command run as root
+	NoExec   bool
+	SetEnv   bool
+	NoPasswd bool // the rule asks for no password
 }
 
 var (
 	sudoAliasLine = regexp.MustCompile(`^(User_Alias|Runas_Alias|Host_Alias|Cmnd_Alias|Cmd_Alias)\s+(.*)$`)
 	sudoAliasName = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
-	sudoTag       = regexp.MustCompile(`^(NO)?(PASSWD|EXEC|SETENV|LOG_INPUT|LOG_OUTPUT|MAIL|FOLLOW|INTERCEPT):\s*`)
+	sudoTag       = regexp.MustCompile(`^(NO)?(PASSWD|EXEC|SETENV|LOG_INPUT|LOG_OUTPUT|MAIL|FOLLOW|INTERCEPT)\s*:\s*`)
 	sudoOption    = regexp.MustCompile(`^(ROLE|TYPE|APPARMOR_PROFILE|PRIVS|LIMITPRIVS|NOTBEFORE|NOTAFTER|TIMEOUT|CWD|CHROOT)=("[^"]*"|\S+)\s*`)
 	sudoDigest    = regexp.MustCompile(`^sha\d+:\S+\s+`)
-	sudoNextSpec  = regexp.MustCompile(`\s:\s+`)
+	sudoTagName   = regexp.MustCompile(`^((NO)?(PASSWD|EXEC|SETENV|LOG_INPUT|LOG_OUTPUT|MAIL|FOLLOW|INTERCEPT)|sha\d+|%)$`)
 	progVersion   = regexp.MustCompile(`^([A-Za-z_+-]+?)[0-9.]*(\.(basic|tiny|nox|gtk3|athena))?$`)
 )
 
@@ -64,6 +64,37 @@ func splitSudoers(s string, sep byte) []string {
 	return append(out, strings.TrimSpace(s[start:]))
 }
 
+// splitSudoSpecs splits a line at the colons that start the next host list or
+// alias definition. A colon inside parentheses, after a tag such as NOPASSWD,
+// after a digest name or in an address does not do that.
+func splitSudoSpecs(s string) []string {
+	var out []string
+	depth, start, quoted := 0, 0, false
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case c == '\\':
+			i++
+		case c == '"':
+			quoted = !quoted
+		case quoted:
+		case c == '(':
+			depth++
+		case c == ')' && depth > 0:
+			depth--
+		case c == ':' && depth == 0:
+			before := strings.TrimRight(s[start:i], " \t")
+			word := before[strings.LastIndexAny(before, " \t,=")+1:]
+			spaced := len(before) < i-start || i+1 < len(s) && (s[i+1] == ' ' || s[i+1] == '\t')
+			if sudoTagName.MatchString(word) || !spaced && !strings.HasPrefix(word, "/") {
+				continue
+			}
+			out = append(out, before)
+			start = i + 1
+		}
+	}
+	return append(out, strings.TrimSpace(s[start:]))
+}
+
 // sudoAliases collects the alias definitions of every file. sudo resolves
 // them after reading everything, so order does not matter.
 func sudoAliases(lines []sudoLine) map[string][]string {
@@ -74,7 +105,7 @@ func sudoAliases(lines []sudoLine) map[string][]string {
 			continue
 		}
 		kind := strings.Replace(m[1], "Cmd_", "Cmnd_", 1)
-		for _, def := range sudoNextSpec.Split(m[2], -1) {
+		for _, def := range splitSudoSpecs(m[2]) {
 			name, list, ok := strings.Cut(def, "=")
 			if ok {
 				out[kind+" "+strings.TrimSpace(name)] = splitSudoers(list, ',')
@@ -84,10 +115,16 @@ func sudoAliases(lines []sudoLine) map[string][]string {
 	return out
 }
 
+// maxSudoExpansion bounds a list whose aliases contain each other many times.
+const maxSudoExpansion = 5000
+
 // expandSudo replaces alias names in a list, keeping negation.
 func expandSudo(items []string, kind string, aliases map[string][]string, depth int) []string {
 	var out []string
 	for _, it := range items {
+		if len(out) > maxSudoExpansion {
+			break
+		}
 		neg := strings.HasPrefix(it, "!")
 		name := strings.TrimSpace(strings.TrimLeft(it, "!"))
 		members, ok := aliases[kind+" "+name]
@@ -112,13 +149,12 @@ func expandSudo(items []string, kind string, aliases map[string][]string, depth 
 func (v sudoersView) sudoRules() []sudoRule {
 	aliases := sudoAliases(v.Lines)
 	var out []sudoRule
-	list := 0
 	for _, l := range v.Lines {
 		if strings.HasPrefix(l.Text, "Defaults") || sudoAliasLine.MatchString(l.Text) {
 			continue
 		}
 		var who []string
-		for _, spec := range sudoNextSpec.Split(l.Text, -1) {
+		for _, spec := range splitSudoSpecs(l.Text) {
 			parts := splitSudoers(spec, '=')
 			if len(parts) < 2 {
 				continue
@@ -133,8 +169,7 @@ func (v sudoersView) sudoRules() []sudoRule {
 				}
 				who = expandSudo(strings.Split(f[0], ","), "User_Alias", aliases, 0)
 			}
-			list++
-			base := sudoRule{File: l.File, AsRoot: true, list: list}
+			base := sudoRule{File: l.File, AsRoot: true}
 			for _, item := range splitSudoers(strings.TrimSpace(spec[strings.Index(spec, "=")+1:]), ',') {
 				if strings.HasPrefix(item, "(") {
 					if end := strings.Index(item, ")"); end > 0 {
@@ -151,15 +186,19 @@ func (v sudoersView) sudoRules() []sudoRule {
 					if m == "" {
 						break
 					}
-					switch strings.TrimSpace(m) {
-					case "NOEXEC:":
+					switch strings.TrimRight(m, ": \t") {
+					case "NOEXEC":
 						base.NoExec = true
-					case "EXEC:":
+					case "EXEC":
 						base.NoExec = false
-					case "SETENV:":
+					case "SETENV":
 						base.SetEnv = true
-					case "NOSETENV:":
+					case "NOSETENV":
 						base.SetEnv = false
+					case "NOPASSWD":
+						base.NoPasswd = true
+					case "PASSWD":
+						base.NoPasswd = false
 					}
 					item = item[len(m):]
 				}
@@ -169,7 +208,7 @@ func (v sudoersView) sudoRules() []sudoRule {
 						r.Negated = true
 						c = strings.TrimSpace(c[1:])
 					}
-					r.Command = strings.ReplaceAll(strings.ReplaceAll(sudoDigest.ReplaceAllString(c, ""), `\,`, ","), `\=`, "=")
+					r.Command = strings.Join(strings.Fields(strings.ReplaceAll(strings.ReplaceAll(sudoDigest.ReplaceAllString(c, ""), `\,`, ","), `\=`, "=")), " ")
 					if r.Command == "" {
 						continue
 					}
@@ -209,15 +248,21 @@ func nameSet(names string) map[string]bool {
 
 var (
 	// Editors open any file once they run, whatever file the rule names.
-	sudoEditors = nameSet("vi vim vimdiff view nvim nano pico emacs ed ex joe mcedit micro visudo")
-	// Pagers and consoles offer a command that starts a shell.
-	sudoPagers = nameSet("less more most man gdb ftp sftp mysql mariadb psql sqlite screen tmux script irb")
+	sudoEditors = nameSet("vi vim rvim vimdiff view nvim nano rnano pico emacs ed ex joe jed mcedit micro kak hx visudo vipw vigr")
+	// Pagers offer a command that starts a shell.
+	sudoPagers = nameSet("less more most man screen tmux")
+	// Consoles do too, unless the rule fixes the statement they run.
+	sudoConsoles = nameSet("gdb ftp sftp mysql mariadb psql sqlite script irb")
 	// These run a command, script or program that their arguments name.
-	sudoRunners = nameSet("sh bash dash zsh ksh csh tcsh fish busybox python perl ruby lua node nodejs php tclsh expect awk gawk mawk nawk sed env xargs find nmap strace ltrace watch time timeout nice nohup ionice setsid stdbuf taskset chroot unshare nsenter flock socat ssh scp rsync tar zip make git docker podman nerdctl ctr lxc kubectl apt apt-get dpkg dnf yum rpm snap pip npm gem crontab at batch systemd-run systemctl journalctl su sudo runuser")
+	sudoRunners = nameSet("sh bash dash ash zsh ksh csh tcsh fish busybox python perl ruby lua node nodejs php tclsh expect java jshell R julia awk gawk mawk nawk sed env xargs find nmap strace ltrace watch time timeout nice nohup ionice setsid stdbuf taskset chroot unshare nsenter setpriv capsh flock socat nc ncat ssh scp rsync tar zip make cmake gcc cc git docker podman nerdctl ctr lxc lxd incus kubectl helm ansible ansible-playbook apt apt-get aptitude dpkg dnf yum rpm zypper apk pacman snap flatpak pip npm gem cargo crontab at batch run-parts start-stop-daemon systemd-run systemctl journalctl service pkexec su sudo doas runuser tcpdump ip openssl modprobe insmod ldconfig logrotate update-alternatives")
 	// These write any file, or change who may, when the arguments are free.
-	sudoWriters = nameSet("cp mv dd tee install ln chmod chown chgrp setfacl mount useradd usermod passwd chpasswd curl wget truncate")
+	sudoWriters = nameSet("cp mv dd tee install ln chmod chown chgrp setfacl setcap mount useradd usermod groupadd groupmod gpasswd adduser addgroup passwd chpasswd curl wget truncate patch cpio unzip")
+	// These print any file, such as the password hashes.
+	sudoReaders = nameSet("cat tac nl head tail od xxd hexdump strings base32 base64 cut sort uniq paste diff cmp comm grep egrep fgrep zcat zgrep jq")
 	// Of the runners, these open a prompt even without any argument.
-	sudoPrompts = nameSet("sh bash dash zsh ksh csh tcsh fish python lua node nodejs php tclsh expect su")
+	sudoPrompts = nameSet("sh bash dash ash zsh ksh csh tcsh fish python lua node nodejs php tclsh jshell R julia su")
+	// A console with one of these runs that statement or file and ends.
+	sudoFixedStatement = regexp.MustCompile(`(^|\s)(-e|-c|-f|-b|--execute|--command|--file|--batch)`)
 )
 
 // sudoCommandWeakness says why one allowed command is no real limit, or "".
@@ -226,7 +271,7 @@ func sudoCommandWeakness(r sudoRule) string {
 	args = strings.TrimSpace(args)
 	switch {
 	case !strings.HasPrefix(prog, "/"):
-		return "" // ALL, sudoedit, list, or a regular expression
+		return "" // ALL, sudoedit, list, or a regular expression (see sudoRegexRules)
 	case strings.HasSuffix(prog, "/"):
 		return "allows every program in the folder"
 	case strings.ContainsAny(prog, "*?["):
@@ -237,12 +282,15 @@ func sudoCommandWeakness(r sudoRule) string {
 		name = m[1]
 	}
 	free := !hasArgs || args == ""
-	wild := strings.ContainsAny(args, "*?[") && !strings.HasPrefix(args, "^")
+	// Only * reaches past one character; ? and [0-9] stand for exactly one.
+	wild := strings.Contains(args, "*") && !strings.HasPrefix(args, "^")
 	none := args == `""`
 	switch {
 	case sudoEditors[name]:
 		return name + " is an editor, which can open and write any file as root (sudoedit is made for this)"
 	case sudoPagers[name] && !r.NoExec:
+		return name + " can start a shell from its own prompt"
+	case sudoConsoles[name] && !r.NoExec && (free || wild || !sudoFixedStatement.MatchString(args)):
 		return name + " can start a shell from its own prompt"
 	case none && sudoPrompts[name]:
 		return name + " opens a prompt that runs any command"
@@ -250,6 +298,8 @@ func sudoCommandWeakness(r sudoRule) string {
 		return name + " can run any command through its arguments, which the rule leaves open"
 	case (free || wild) && sudoWriters[name]:
 		return name + " can change any file through its arguments, which the rule leaves open"
+	case free && sudoReaders[name]:
+		return name + " can print any file through its arguments, which the rule leaves open"
 	case wild:
 		return "the arguments hold a wildcard, which also matches spaces and further arguments"
 	case r.SetEnv:
@@ -261,19 +311,22 @@ func sudoCommandWeakness(r sudoRule) string {
 // sudoRuleWeaknesses judges every rule. A user who may run everything already
 // is left out, because a narrower rule adds nothing to that.
 func sudoRuleWeaknesses(rules []sudoRule, service map[string]bool) []string {
+	// The last match wins, so a "!command" takes something away from an ALL
+	// of the same user that stands before it, in the same rule or an earlier one.
 	unlimited := map[string]bool{}
-	excluded := map[int][]string{}
-	open := map[int]string{}
+	excluded := map[string][]string{}
 	for _, r := range rules {
-		if r.Negated {
-			excluded[r.list] = append(excluded[r.list], r.Command)
-		} else if r.AsRoot && r.Command == "ALL" {
-			open[r.list] = "ALL"
-		}
-	}
-	for _, r := range rules {
-		if r.AsRoot && !r.Negated && r.Command == "ALL" && len(excluded[r.list]) == 0 {
+		switch {
+		case !r.AsRoot:
+		case r.Command == "ALL" && !r.Negated:
 			unlimited[r.Who] = true
+			delete(excluded, r.Who)
+		case r.Negated && r.Command != "ALL" && (unlimited[r.Who] || len(excluded[r.Who]) > 0):
+			excluded[r.Who] = append(excluded[r.Who], r.Command)
+			unlimited[r.Who] = false
+		case r.Negated && r.Command == "ALL":
+			unlimited[r.Who] = false
+			delete(excluded, r.Who)
 		}
 	}
 	seen := map[string]bool{}
@@ -291,8 +344,8 @@ func sudoRuleWeaknesses(rules []sudoRule, service map[string]bool) []string {
 		}
 		if r.Command == "ALL" {
 			switch {
-			case len(excluded[r.list]) > 0:
-				add(r, "allows ALL except a list ("+strings.Join(excluded[r.list], ", ")+"): a copy of an excluded program under another name still runs")
+			case len(excluded[r.Who]) > 0:
+				add(r, "allows ALL except a list ("+strings.Join(excluded[r.Who], ", ")+"): a copy of an excluded program under another name still runs")
 			case service[r.Who]:
 				add(r, "a service account may run every command as root")
 			}
@@ -309,6 +362,18 @@ func sudoRuleWeaknesses(rules []sudoRule, service map[string]bool) []string {
 	return bad
 }
 
+// sudoRegexRules lists the root commands written as a regular expression
+// (sudo 1.9.10 and later). They are not judged.
+func sudoRegexRules(rules []sudoRule) []string {
+	var out []string
+	for _, r := range rules {
+		if r.AsRoot && !r.Negated && (strings.HasPrefix(r.Command, "^") || strings.Contains(r.Command, " ^")) {
+			out = append(out, r.File+": "+r.Who+": "+r.Command)
+		}
+	}
+	return out
+}
+
 // serviceAccounts returns the system accounts (user id 1 up to uidMin) other
 // than those a person logs in with.
 func serviceAccounts(ctx context.Context, s sys.System) map[string]bool {
@@ -323,7 +388,7 @@ func serviceAccounts(ctx context.Context, s sys.System) map[string]bool {
 			continue
 		}
 		if uid, ok := atoi(f[2]); ok && uid > 0 && uid < 1000 {
-			out[f[0]] = true
+			out[f[0]], out["#"+f[2]] = true, true
 		}
 	}
 	return out
@@ -340,7 +405,7 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
 		Summary:   "Checks sudo rules that look limited to certain commands but still give full root access.",
 		Rationale: "A rule that allows one program as root is only a limit when that program cannot do anything else. Editors open any file, pagers and database consoles start a shell, and tools such as find, tar, python or docker run whatever their arguments say. A list of forbidden commands does not help either: the sudoers manual itself warns that a user can copy an excluded program to another name. Whoever takes over such an account becomes root.",
-		Detection: "Reads /etc/sudoers and every file it includes, resolves the user, run-as and command aliases, and judges each command that may run as root. Reports ALL combined with ! exclusions; ALL given to a system account (user id below 1000); editors, and pagers or consoles without NOEXEC; shells, interpreters, package managers, container tools and similar programs, and tools that write files, when the rule leaves their arguments open or uses a wildcard in them; any other wildcard in a path or in arguments; a whole folder; and SETENV on a limited command. A user or group that already has ALL is not reported again for a narrower rule. The rule text is judged as written: host lists are not evaluated, and whether a named program exists is not checked.",
+		Detection: "Reads /etc/sudoers and every file it includes, resolves the user, run-as and command aliases, and judges each command that may run as root. Reports ALL combined with ! exclusions; ALL given to a system account (user id below 1000); editors, and pagers or database consoles without NOEXEC; shells, interpreters, package managers, container tools and similar programs, and tools that write files, when the rule leaves their arguments open or uses * in them; tools that print files, when the arguments are open; any other * in arguments and any wildcard in a path; a whole folder; and SETENV on a limited command. The programs come from a list in the source code, so a program that is not on it, such as one of your own, is not judged. Commands written as a regular expression are reported as Incomplete. A user or group that already has ALL is not reported again for a narrower rule. The rule text is judged as written: host lists are not evaluated, and whether a named program exists is not checked.",
 		Fix:       "Give the exact command with fixed arguments, for example  /usr/bin/systemctl restart shop.service . For editing, use sudoedit with the exact file instead of an editor. For anything that needs choices, allow a small root-owned script that checks its input. Replace  ALL, !command  lists with a list of what is allowed. Edit with visudo and test from a second session.",
 		Verify:    "sudo -l -U <user>  lists only commands with fixed arguments, and re-run this check.",
 		Refs: []check.Ref{refSudoers,
@@ -356,10 +421,13 @@ func init() {
 			if bad := sudoRuleWeaknesses(rules, serviceAccounts(ctx, s)); len(bad) > 0 {
 				return []check.Result{check.FailR("/etc/sudoers", "Sudo rules meant as a limit can give full root access", bad...)}
 			}
+			if re := sudoRegexRules(rules); len(re) > 0 {
+				return []check.Result{check.IncompleteR("/etc/sudoers", "Sudo rules use regular expressions, which are not judged; review them by hand", re...)}
+			}
 			if len(v.Unreadable) > 0 {
 				return []check.Result{check.IncompleteR("/etc/sudoers", "Some sudoers files could not be read", v.Unreadable...)}
 			}
-			return []check.Result{check.PassR("/etc/sudoers", fmt.Sprintf("%d sudo command rule(s) read; none allows a known way around its limit", len(rules)))}
+			return []check.Result{check.PassR("/etc/sudoers", fmt.Sprintf("%d sudo command rule(s) read; none names a program on the list of known ways around a limit", len(rules)))}
 		},
 	})
 }

@@ -19,7 +19,7 @@ func hostGap2Vulnerable(f *sys.Fake) {
 
 	// HOST-USR-011 and HOST-USR-012: a member of disk, an account in root's
 	// group and a password that was changed in 2099.
-	f.Files["/etc/group"] += "disk:x:6:deploy\nlxd:x:110:deploy\n"
+	f.Files["/etc/group"] += "disk:x:6:deploy,legacy\nlxd:x:110:deploy,legacy\n"
 	f.Files["/etc/passwd"] += "legacy:x:1005:0::/home/legacy:/usr/sbin/nologin\n"
 	f.Files["/etc/shadow"] += "legacy:!:47482:0:99999:7:::\n"
 

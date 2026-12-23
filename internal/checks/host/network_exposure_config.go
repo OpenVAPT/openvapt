@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -19,20 +20,68 @@ import (
 // TLS checks switched off. They read files other checks here already read.
 
 var (
-	rsyslogInput     = regexp.MustCompile(`(?is)input\s*\(([^)]*)\)`)
-	rsyslogNetType   = regexp.MustCompile(`(?i)type\s*=\s*"im(udp|tcp|ptcp|relp)"`)
-	rsyslogPort      = regexp.MustCompile(`(?i)port\s*=\s*"(\d+)"`)
-	rsyslogLegacy    = regexp.MustCompile(`(?im)^\s*\$(UDPServerRun|InputTCPServerRun|InputPTCPServerRun|InputRELPServerRun)\s+(\d+)`)
-	rsyslogPeerAuth  = regexp.MustCompile(`(?i)(authmode\s*=\s*"x509/(name|fingerprint)"|\$InputTCPServerStreamDriverAuthMode\s+x509/(name|fingerprint)|tls\.authmode\s*=\s*"(name|fingerprint)")`)
-	syslogNGSource   = regexp.MustCompile(`(?is)\bsource\s+[\w.-]+\s*\{(.*?)\}\s*;`)
-	syslogNGNetwork  = regexp.MustCompile(`(?i)\b(network|syslog|udp6?|tcp6?)\s*\(`)
-	syslogNGPort     = regexp.MustCompile(`(?i)\bport\s*\(\s*"?(\d+)"?\s*\)`)
-	syslogNGPeerAuth = regexp.MustCompile(`(?i)peer-verify\s*\(\s*"?(required-trusted|yes)`)
+	rsyslogObject   = regexp.MustCompile(`(?is)\b(module|input)\s*\(((?:"[^"]*"|[^")])*)\)`)
+	rsyslogNetType  = regexp.MustCompile(`(?i)type\s*=\s*"im(udp|tcp|ptcp|relp)"`)
+	rsyslogTCPLoad  = regexp.MustCompile(`(?i)load\s*=\s*"imtcp"`)
+	rsyslogPort     = regexp.MustCompile(`(?is)\bport\s*=\s*(\[[^\]]*\]|"[^"]*")`)
+	rsyslogLegacy   = regexp.MustCompile(`(?im)^\s*\$(UDPServerRun|InputTCPServerRun|InputPTCPServerRun|InputRELPServerRun)\s+(\d+)`)
+	rsyslogMode     = regexp.MustCompile(`(?i)(streamdriver\.mode\s*=\s*"([^"]*)"|\$InputTCPServerStreamDriverMode\s+(\S+))`)
+	rsyslogAuth     = regexp.MustCompile(`(?i)(streamdriver\.authmode\s*=\s*"([^"]*)"|\$InputTCPServerStreamDriverAuthMode\s+(\S+))`)
+	rsyslogRELPAuth = regexp.MustCompile(`(?i)tls\.authmode\s*=\s*"(name|fingerprint|certvalid)"`)
+	digits          = regexp.MustCompile(`\d+`)
+	syslogNGSource  = regexp.MustCompile(`(?is)\bsource\s+[\w.-]+\s*\{(.*?)\}\s*;`)
+	syslogNGNetwork = regexp.MustCompile(`(?i)\b(network|syslog|udp6?|tcp6?)\s*\(`)
+	syslogNGPort    = regexp.MustCompile(`(?i)\bport\s*\(\s*"?(\d+)"?\s*\)`)
+	syslogNGUDP     = regexp.MustCompile(`(?i)\btransport\s*\(\s*"?udp`)
+	syslogNGTLS     = regexp.MustCompile(`(?i)\btls\s*\(`)
+	syslogNGNoVerfy = regexp.MustCompile(`(?i)peer-verify\s*\(\s*"?(no|optional|required-untrusted)`)
 )
 
+// firstValue returns the first non-empty group after the whole match and the
+// alternative, in lower case, or "".
+func firstValue(m []string) string {
+	for i := 2; i < len(m); i++ {
+		if m[i] != "" {
+			return strings.ToLower(m[i])
+		}
+	}
+	return ""
+}
+
+// rsyslogTCPVerified reports whether an imtcp input accepts only senders with
+// a verified certificate. Its own settings win over those of the module. The
+// authentication mode has no effect unless the driver mode is 1, TLS only.
+func rsyslogTCPVerified(input, module string) bool {
+	mode, auth := firstValue(rsyslogMode.FindStringSubmatch(input)), firstValue(rsyslogAuth.FindStringSubmatch(input))
+	if mode == "" {
+		mode = firstValue(rsyslogMode.FindStringSubmatch(module))
+	}
+	if auth == "" {
+		auth = firstValue(rsyslogAuth.FindStringSubmatch(module))
+	}
+	return mode == "1" && strings.HasPrefix(auth, "x509/") // name, fingerprint or certvalid
+}
+
+// balanced returns the text from the start of s up to the parenthesis that
+// closes the one before it.
+func balanced(s string) string {
+	depth := 1
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(':
+			depth++
+		case ')':
+			if depth--; depth == 0 {
+				return s[:i]
+			}
+		}
+	}
+	return s
+}
+
 // syslogReceivers returns the ports on which the syslog configuration accepts
-// messages from the network, each with whether senders must show a
-// certificate. The text must have its comments removed.
+// messages from the network, each with whether every sender must show a
+// verified certificate. The text must have its comments removed.
 func syslogReceivers(path, text string) map[int]bool {
 	out := map[int]bool{}
 	add := func(port string, auth bool) {
@@ -42,37 +91,53 @@ func syslogReceivers(path, text string) map[int]bool {
 		}
 	}
 	if strings.Contains(path, "syslog-ng") {
-		for _, m := range syslogNGSource.FindAllStringSubmatch(text, -1) {
-			if !syslogNGNetwork.MatchString(m[1]) {
-				continue
-			}
-			auth := syslogNGPeerAuth.MatchString(m[1])
-			ports := syslogNGPort.FindAllStringSubmatch(m[1], -1)
-			for _, p := range ports {
-				add(p[1], auth)
-			}
-			if len(ports) == 0 {
-				add("514", auth)
-				add("601", auth)
+		for _, src := range syslogNGSource.FindAllStringSubmatch(text, -1) {
+			for _, at := range syslogNGNetwork.FindAllStringSubmatchIndex(src[1], -1) {
+				driver := strings.ToLower(src[1][at[2]:at[3]])
+				body := balanced(src[1][at[1]:])
+				udp := strings.HasPrefix(driver, "udp") || syslogNGUDP.MatchString(body)
+				// Inside tls(), a certificate is asked for unless it is turned off.
+				auth := !udp && syslogNGTLS.MatchString(body) && !syslogNGNoVerfy.MatchString(body)
+				if p := syslogNGPort.FindStringSubmatch(body); p != nil {
+					add(p[1], auth)
+				} else {
+					add("514", auth)
+					add("601", auth)
+				}
 			}
 		}
 		return out
 	}
-	auth := rsyslogPeerAuth.MatchString(text)
-	for _, m := range rsyslogInput.FindAllStringSubmatch(text, -1) {
-		t := rsyslogNetType.FindStringSubmatch(m[1])
+	module, inputs := "", []string{}
+	for _, m := range rsyslogObject.FindAllStringSubmatch(text, -1) {
+		if strings.EqualFold(m[1], "input") {
+			inputs = append(inputs, m[2])
+		} else if rsyslogTCPLoad.MatchString(m[2]) {
+			module += m[2] + "\n"
+		}
+	}
+	for _, in := range inputs {
+		t := rsyslogNetType.FindStringSubmatch(in)
 		if t == nil {
 			continue
 		}
-		port := "514"
-		if p := rsyslogPort.FindStringSubmatch(m[1]); p != nil {
-			port = p[1]
+		auth := false // UDP and imptcp have no certificates
+		switch strings.ToLower(t[1]) {
+		case "tcp":
+			auth = rsyslogTCPVerified(in, module)
+		case "relp":
+			auth = rsyslogRELPAuth.MatchString(in)
 		}
-		// UDP has no certificate, whatever the module settings say.
-		add(port, auth && !strings.EqualFold(t[1], "udp"))
+		ports := []string{"514"}
+		if p := rsyslogPort.FindStringSubmatch(in); p != nil {
+			ports = digits.FindAllString(p[1], -1)
+		}
+		for _, p := range ports {
+			add(p, auth)
+		}
 	}
 	for _, m := range rsyslogLegacy.FindAllStringSubmatch(text, -1) {
-		add(m[2], auth && !strings.EqualFold(m[1], "UDPServerRun"))
+		add(m[2], strings.EqualFold(m[1], "InputTCPServerRun") && rsyslogTCPVerified("", text))
 	}
 	return out
 }
@@ -84,22 +149,22 @@ var networkFilesystems = nameSet("nfs nfs4 cifs smb3 smbfs ceph glusterfs fuse.g
 // aptWeakOption matches apt settings that switch off a check on what is
 // downloaded, other than the signature checks HOST-PKG-002 judges.
 var (
-	aptWeakFalse = regexp.MustCompile(`(?i)\b(Check-Valid-Until|Check-Date|Verify-Peer|Verify-Host)\s*"?(false|no|off|0)"?\s*;?`)
-	aptWeakTrue  = regexp.MustCompile(`(?i)\b(AllowWeakRepositories|AllowDowngradeToInsecureRepositories)\s*"?(true|yes|on|1)"?\s*;?`)
+	aptWeakFalse = regexp.MustCompile(`(?i)\b(Check-Valid-Until|Check-Date|Verify-Peer|Verify-Host)\s*"?(false|no|off|without|disable|0)\b"?\s*;?`)
+	aptWeakTrue  = regexp.MustCompile(`(?i)\b(AllowWeakRepositories|AllowDowngradeToInsecureRepositories)\s*"?(true|yes|on|with|enable|1)\b"?\s*;?`)
+	aptComment   = regexp.MustCompile(`(?s)/\*.*?\*/`)
 	aptSourceOff = regexp.MustCompile(`(?i)\b(check-valid-until|check-date|allow-weak|allow-downgrade-to-insecure)\s*[=:]\s*(no|false|yes|true)\b`)
 )
 
 func aptSourceWeak(l string) string {
-	m := aptSourceOff.FindStringSubmatch(l)
-	if m == nil {
-		return ""
+	var out []string
+	for _, m := range aptSourceOff.FindAllStringSubmatch(l, -1) {
+		name, val := strings.ToLower(m[1]), strings.ToLower(m[2])
+		off := val == "no" || val == "false"
+		if strings.HasPrefix(name, "check-") == off {
+			out = append(out, name+"="+val)
+		}
 	}
-	name, val := strings.ToLower(m[1]), strings.ToLower(m[2])
-	off := val == "no" || val == "false"
-	if strings.HasPrefix(name, "check-") == off {
-		return name + "=" + val
-	}
-	return ""
+	return strings.Join(out, ", ")
 }
 
 func init() {
@@ -109,8 +174,8 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:L/A:N",
 		Summary:   "Checks whether rsyslog or syslog-ng takes log messages from the network without asking the sender for a certificate.",
 		Rationale: "Plain syslog has no login. Whoever can reach the port can write false entries that look like they came from another server, hide real events among thousands of invented ones, or fill the disk. A server that is not the log collector does not need the port at all.",
-		Detection: "Reads /etc/rsyslog.conf, /etc/rsyslog.d/*.conf, /etc/syslog-ng/syslog-ng.conf and /etc/syslog-ng/conf.d/*.conf for UDP, TCP or RELP inputs, and compares their ports with the listening sockets in /proc/net. Reports a port that is configured and listening on an address other than loopback, unless the configuration asks the senders for a verified certificate. The host firewall is not considered: see NET-FW-006 for what it lets through.",
-		Fix:       "If this server does not collect logs for others, remove the imudp, imtcp or imrelp input (or the network source in syslog-ng) and restart the service. If it does, accept TLS only with verified client certificates (StreamDriver.AuthMode=\"x509/name\" with a list of permitted peers), and allow only the sending servers in the firewall.",
+		Detection: "Reads /etc/rsyslog.conf, /etc/rsyslog.d/*.conf, /etc/syslog-ng/syslog-ng.conf and /etc/syslog-ng/conf.d/*.conf for UDP, TCP or RELP inputs, and compares their ports with the listening sockets in /proc/net. Reports a port that is configured and listening on an address other than loopback, unless that input itself asks the senders for a verified certificate. The host firewall is not considered: see NET-FW-006 for what it lets through.",
+		Fix:       "If this server does not collect logs for others, remove the imudp, imtcp or imrelp input (or the network source in syslog-ng) and restart the service. If it does, accept TLS only with verified client certificates (StreamDriver.Mode=\"1\" and StreamDriver.AuthMode=\"x509/name\" with a list of permitted peers), and allow only the sending servers in the firewall.",
 		Verify:    "ss -lntup | grep -E ':(514|601|6514) '",
 		Refs:      []check.Ref{{Title: "rsyslog documentation, imtcp: TCP Syslog Input Module", URL: "https://www.rsyslog.com/doc/configuration/modules/imtcp.html"}, refNIST80092},
 		Standards: check.Standards{CWE: []string{"CWE-306", "CWE-117"}, OWASP: []string{"A09:2025"}, NIST: []string{"AU-9", "SC-8", "CM-7"}, CISTopic: "rsyslog is not configured to receive logs from a remote client"},
@@ -132,7 +197,8 @@ func init() {
 			ports := map[int]bool{}
 			for kind, text := range joined {
 				for p, auth := range syslogReceivers(kind, text) {
-					ports[p] = auth
+					old, seen := ports[p]
+					ports[p] = auth && (!seen || old)
 				}
 			}
 			ls, err := collect.Listeners(s)
@@ -162,7 +228,7 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:L/AC:H/PR:H/UI:N/S:U/C:H/I:H/A:H",
 		Summary:   "Checks that file shares from other machines are mounted so that setuid programs and device files on them have no effect.",
 		Rationale: "Whoever controls the file server, or another machine that may write to the share, controls the files on it. Without nosuid they can place a program there that runs as root on this machine, and without nodev a device file that opens the disk.",
-		Detection: "Reads /proc/mounts and reports file systems of a network type (NFS, SMB, Ceph, GlusterFS, SSHFS and similar) whose options lack nosuid or nodev. Shares that Kubernetes or Docker mounted under /var/lib/kubelet or /var/lib/docker are left out, because their options are set in the workload.",
+		Detection: "Reads /proc/mounts and reports file systems of a network type (NFS, SMB, Ceph, GlusterFS, SSHFS and similar) whose options lack nosuid or nodev. Shares that Kubernetes or Docker mounted under /var/lib/kubelet or /var/lib/docker are left out, because their options are set in the workload. So are / and /usr, because sudo and su need their setuid bit there.",
 		Fix:       "Add  nosuid,nodev  (and noexec where no program should run from the share) to the entry in /etc/fstab or the systemd mount unit, then  mount -o remount <mount point>  or unmount and mount it again when nothing uses it.",
 		Verify:    "findmnt -t nfs,nfs4,cifs,ceph,fuse.sshfs -o TARGET,OPTIONS  shows nosuid and nodev on every line.",
 		Refs:      []check.Ref{{Title: "mount(8), Linux man-pages", URL: "https://man7.org/linux/man-pages/man8/mount.8.html"}, {Title: "nfs(5), Linux man-pages", URL: "https://man7.org/linux/man-pages/man5/nfs.5.html"}},
@@ -176,7 +242,7 @@ func init() {
 			seen := 0
 			for _, line := range strings.Split(text, "\n") {
 				f := strings.Fields(line)
-				if len(f) < 4 || !networkFilesystems[f[2]] || strings.HasPrefix(f[1], "/var/lib/kubelet/") || strings.HasPrefix(f[1], "/var/lib/docker/") {
+				if len(f) < 4 || !networkFilesystems[f[2]] || f[1] == "/" || f[1] == "/usr" || strings.HasPrefix(f[1], "/var/lib/kubelet/") || strings.HasPrefix(f[1], "/var/lib/docker/") {
 					continue
 				}
 				seen++
@@ -207,7 +273,7 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:N",
 		Summary:   "Checks for apt, dnf and yum settings that accept an old package list or skip the TLS check of a repository.",
 		Rationale: "A signature shows who made a package list, not that it is today's. A mirror or someone on the network path can keep serving last year's list, which is still correctly signed, so the server believes it is up to date and never gets the fix for a known flaw. apt refuses lists past their valid-until date for this reason. Turning off the TLS check opens the same door for repositories that rely on HTTPS.",
-		Detection: "apt: reads /etc/apt/apt.conf, /etc/apt/apt.conf.d/* and the source lists for Check-Valid-Until or Check-Date turned off, Verify-Peer or Verify-Host turned off, and AllowWeakRepositories or AllowDowngradeToInsecureRepositories turned on, including the per-source forms. dnf and yum: reads the repository files, /etc/dnf/dnf.conf and /etc/yum.conf for sslverify turned off. Signature checks are judged by HOST-PKG-002.",
+		Detection: "apt: reads /etc/apt/apt.conf, /etc/apt/apt.conf.d/* and the source lists for Check-Valid-Until or Check-Date turned off, Verify-Peer or Verify-Host turned off, and AllowWeakRepositories or AllowDowngradeToInsecureRepositories turned on, including the per-source forms. dnf and yum: reads the repository files, /etc/dnf/dnf.conf and /etc/yum.conf for sslverify turned off; a repository with enabled=0 is not counted. Signature checks are judged by HOST-PKG-002.",
 		Fix:       "Remove the setting. For a mirror you run yourself, publish a fresh Release file instead of turning the date check off, and add its certificate authority to the system store instead of turning the TLS check off. An archive of old packages (snapshot.debian.org) is the one case that needs check-valid-until=no: keep it on that single source line and off production servers.",
 		Verify:    "apt-config dump | grep -iE 'valid-until|check-date|verify-|weak|downgrade' ; grep -ri sslverify /etc/yum.repos.d /etc/dnf/dnf.conf",
 		Refs:      []check.Ref{{Title: "apt.conf(5), Debian manual pages", URL: "https://manpages.debian.org/stable/apt/apt.conf.5.en.html"}, refAptSecure, refDnfConf},
@@ -225,7 +291,7 @@ func init() {
 			conf, u := readAll(ctx, s, aptConfFiles...)
 			unreadable = append(unreadable, u...)
 			for _, f := range conf {
-				for _, l := range activeLines(f.Text) {
+				for _, l := range activeLines(aptComment.ReplaceAllString(f.Text, "")) {
 					if strings.HasPrefix(l, "//") {
 						continue
 					}
@@ -239,15 +305,31 @@ func init() {
 			repos, u := readAll(ctx, s, yumRepoFiles...)
 			unreadable = append(unreadable, u...)
 			for _, f := range repos {
+				section, weak, off := "", "", false
+				flush := func() {
+					if weak != "" && !off {
+						bad = append(bad, f.Path+": "+section+weak)
+					}
+					weak, off = "", false
+				}
 				for _, l := range activeLines(f.Text) {
-					k, v, ok := strings.Cut(l, "=")
-					if ok && strings.EqualFold(strings.TrimSpace(k), "sslverify") {
-						switch strings.ToLower(strings.TrimSpace(v)) {
-						case "0", "false", "no", "off":
-							bad = append(bad, f.Path+": sslverify="+strings.TrimSpace(v))
+					if strings.HasPrefix(l, "[") {
+						flush()
+						section = l + " "
+						continue
+					}
+					k, v, _ := strings.Cut(l, "=")
+					no := slices.Contains([]string{"0", "false", "no", "off"}, strings.ToLower(strings.TrimSpace(v)))
+					switch strings.ToLower(strings.TrimSpace(k)) {
+					case "enabled":
+						off = no // a repository that is off downloads nothing
+					case "sslverify":
+						if weak = ""; no {
+							weak = "sslverify=" + strings.TrimSpace(v)
 						}
 					}
 				}
+				flush()
 			}
 			switch {
 			case len(bad) > 0:

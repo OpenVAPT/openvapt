@@ -172,7 +172,7 @@ func groupMembers(ctx context.Context, s sys.System, group string) ([]string, bo
 		if len(f) >= 4 && f[0] == group {
 			gid = f[2]
 			for _, m := range strings.Split(f[3], ",") {
-				if m = strings.TrimSpace(m); m != "" {
+				if m = strings.TrimSpace(m); m != "" && m != "root" {
 					set[m] = true
 				}
 			}

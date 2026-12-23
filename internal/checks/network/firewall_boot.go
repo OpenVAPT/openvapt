@@ -2,6 +2,7 @@ package network
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"strings"
 
@@ -35,8 +36,8 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:L",
 		Summary:   "Checks that the firewall in use starts again after a reboot, and that two firewall services do not overwrite each other.",
 		Rationale: "Firewall rules live in the kernel and are gone after a restart unless a service loads them. A server can look protected for a year and come back from a kernel update with every port open. Two services that both load rules at boot are as risky: the one that starts last can erase the rules of the other.",
-		Detection: "Runs the allow-listed systemctl is-enabled for ufw, firewalld, nftables, iptables and netfilter-persistent, and uses the firewall status that NET-FW-001 reads. Fails when ufw or firewalld is active now but its service is disabled or masked, and when two of these services that each replace the rule set are enabled. ufw counts as enabled only when it is also active, because Ubuntu enables its service even when ufw is off. Incomplete when nftables or iptables rules filter traffic now and none of these services is enabled, because another service or script may load them.",
-		Fix:       "Enable the service you use, for example  systemctl enable ufw  or  systemctl enable firewalld . Keep one manager: move the rules you need into it, then  systemctl disable --now  the other. Do this with a second way into the server ready, and check the rules after the next planned restart.",
+		Detection: "Runs the allow-listed systemctl is-enabled for ufw, firewalld, nftables, iptables and netfilter-persistent, and uses the firewall status that NET-FW-001 reads. Fails when ufw or firewalld is active now but its service is disabled or masked, and when two of these services that each replace the rule set are enabled. ufw counts as enabled only when it is also active, because Ubuntu enables its service even when ufw is off. Incomplete when nftables or iptables rules filter traffic now and none of these services is enabled, because another service or script may load them, and when the state of ufw or the rules cannot be read.",
+		Fix:       "Enable the service you use, for example  systemctl enable ufw  or  systemctl enable firewalld . Keep one manager: move the rules you need into it, then  systemctl disable  the other, without --now, because stopping nftables or iptables also deletes the rules that are in force. Do this with a second way into the server ready, and check the rules after the next planned restart.",
 		Verify:    "systemctl is-enabled ufw firewalld nftables iptables netfilter-persistent  shows one enabled service, the one in use.",
 		Refs: []check.Ref{{Title: "systemctl(1), Linux man-pages", URL: "https://man7.org/linux/man-pages/man1/systemctl.1.html"},
 			{Title: "NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy", URL: "https://csrc.nist.gov/pubs/sp/800/41/r1/final"}},
@@ -46,9 +47,15 @@ func init() {
 			if len(state) == 0 {
 				return []check.Result{check.SkipR("firewall", "systemd reports none of the known firewall services")}
 			}
-			ufw := false
-			if out, err := collect.UFWStatus(ctx, s); err == nil {
+			ufw, unknown := false, []string{}
+			out, err := collect.UFWStatus(ctx, s)
+			switch {
+			case err == nil:
 				ufw = strings.Contains(strings.ToLower(out), "status: active")
+			case state["ufw"] == "enabled" && !errors.Is(err, collect.ErrNotLoaded):
+				// Ubuntu enables the service even when ufw is off, so without
+				// the status nobody can tell whether it loads anything.
+				unknown = append(unknown, "ufw status could not be read")
 			}
 			firewalld := false
 			if out, err := s.Run(ctx, "firewall-cmd", "--state"); err == nil {
@@ -85,18 +92,36 @@ func init() {
 			if len(bad) > 0 {
 				return []check.Result{check.FailR("firewall", "The firewall may not be in force after a restart", bad...)}
 			}
-			if len(on) > 0 {
-				return []check.Result{check.PassR("firewall", on[0]+" loads the firewall at boot, and no other firewall service does")}
+			if len(unknown) > 0 {
+				return []check.Result{check.IncompleteR("firewall", "Whether the firewall loads at boot could not be decided (run as root)", unknown...)}
 			}
 			filtering := false
 			if out, err := collect.NFTRuleset(ctx, s); err == nil {
 				filtering, _ = collect.NFTInputDeny(out)
+			} else if !errors.Is(err, collect.ErrNotLoaded) {
+				unknown = append(unknown, "the nftables rules could not be read")
 			}
-			if out, err := collect.IPTablesList(ctx, s); err == nil && !filtering {
-				filtering = collect.IPTablesInputDeny(out)
+			if out, err := collect.IPTablesList(ctx, s); err == nil {
+				filtering = filtering || collect.IPTablesInputDeny(out)
+			} else if !errors.Is(err, collect.ErrNotLoaded) {
+				unknown = append(unknown, "the iptables rules could not be read")
+			}
+			if len(on) > 0 {
+				// ufw and firewalld are known to be in force. The others load a
+				// rule file, which can be empty.
+				if on[0] == "ufw" || on[0] == "firewalld" && firewalld || filtering {
+					return []check.Result{check.PassR("firewall", on[0]+" loads the firewall at boot, and no other firewall service does")}
+				}
+				if len(unknown) > 0 {
+					return []check.Result{check.IncompleteR("firewall", on[0]+" is enabled at boot, but whether it loads any filter rules could not be read (run as root)", unknown...)}
+				}
+				return []check.Result{check.SkipR("firewall", on[0]+" is enabled at boot, but no rule filters incoming traffic now (see NET-FW-001)")}
 			}
 			if filtering || ufw || firewalld {
 				return []check.Result{check.IncompleteR("firewall", "Firewall rules are in force now, but no known firewall service is enabled to load them at boot")}
+			}
+			if len(unknown) > 0 {
+				return []check.Result{check.IncompleteR("firewall", "The firewall rules could not be read (run as root)", unknown...)}
 			}
 			return []check.Result{check.SkipR("firewall", "No firewall is in force (see NET-FW-001)")}
 		},

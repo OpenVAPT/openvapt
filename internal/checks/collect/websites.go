@@ -448,19 +448,23 @@ func (w *webConfig) snippet(s sys.System, path string, nginx bool) []string {
 		return w.snippets[path]
 	}
 	var out []string
-	seen := map[string]bool{}
-	depth := 0 // inside a location the lines are not about the site
+	seen := map[string]int{} // where in out a line stands; the last one counts
+	depth := 0               // inside a location the lines are not about the site
 	for _, line := range strings.Split(text, "\n") {
 		if nginx {
 			depth += strings.Count(line, "{") - strings.Count(line, "}")
 		}
 		for _, l := range w.inline(s, path, line, nginx) {
-			if depth == 0 && !seen[l] && siteLine.MatchString(l) {
-				seen[l] = true
+			if depth == 0 && siteLine.MatchString(l) {
+				if at, ok := seen[l]; ok {
+					out[at] = ""
+				}
+				seen[l] = len(out)
 				out = append(out, l)
 			}
 		}
 	}
+	out = slices.DeleteFunc(out, func(l string) bool { return l == "" })
 	w.snippets[path] = out
 	return out
 }

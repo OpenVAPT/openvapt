@@ -94,12 +94,16 @@ func (hc hostConfig) bindMounts() []bindMount {
 }
 
 // sensitiveMounts are the host paths that give a container control of the
-// host, or let it read the host's secrets, when mounted. Only the path itself
-// counts: a single file below it, such as /etc/localtime, does not.
+// host, or let it read the host's secrets, when mounted. Only these paths
+// count: another file below them, such as /etc/localtime, does not.
 var sensitiveMounts = map[string]bool{
 	"/": true, "/boot": true, "/dev": true, "/etc": true, "/lib": true, "/proc": true,
 	"/root": true, "/run": true, "/sys": true, "/usr": true, "/var": true, "/var/lib": true,
 	"/var/lib/docker": true, "/var/run": true,
+	"/etc/shadow": true, "/etc/sudoers": true, "/etc/sudoers.d": true, "/etc/ssh": true, "/etc/pam.d": true,
+	"/etc/cron.d": true, "/etc/crontab": true, "/etc/systemd": true, "/etc/systemd/system": true, "/etc/kubernetes": true,
+	"/root/.ssh": true, "/bin": true, "/sbin": true, "/usr/bin": true, "/usr/sbin": true, "/usr/lib": true, "/usr/local/bin": true,
+	"/var/spool/cron": true, "/var/lib/containerd": true, "/var/lib/kubelet": true,
 	"/run/docker.sock": true, "/var/run/docker.sock": true,
 	"/run/containerd": true, "/run/containerd/containerd.sock": true, "/var/run/containerd/containerd.sock": true,
 	"/run/podman/podman.sock": true, "/var/run/podman/podman.sock": true,
@@ -112,8 +116,9 @@ var dangerousCaps = map[string]bool{
 	"SYS_RAWIO": true, "DAC_READ_SEARCH": true, "BPF": true,
 }
 
-// rawDevice matches host devices that expose the disk or memory itself.
-var rawDevice = regexp.MustCompile(`^/dev/(mem|kmem|port|sd[a-z]+\d*|vd[a-z]+\d*|xvd[a-z]+\d*|nvme\d+n\d+(p\d+)?|dm-\d+|mapper/.+)$`)
+// rawDevice matches host devices that expose the disk or memory itself, and
+// /dev, which hands over every device.
+var rawDevice = regexp.MustCompile(`^/dev(/(mem|kmem|port|sd[a-z]+\d*|sg\d+|vd[a-z]+\d*|xvd[a-z]+\d*|nvme\d+(n\d+(p\d+)?)?|mmcblk\d+(p\d+|boot\d+)?|md\d+(p\d+)?|md/.+|nbd\d+(p\d+)?|zd\d+(p\d+)?|dm-\d+|mapper/.+|disk(/.+)?))?$`)
 
 // containerConfigs reads every container's hostconfig.json (needs root). The
 // container id is shortened to 12 characters in evidence, like docker ps.
@@ -246,7 +251,7 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:C/C:H/I:H/A:H",
 		Summary:   "Looks for containers running privileged, sharing one of the host's namespaces, given a raw host device, or with dangerous added capabilities.",
 		Rationale: "A privileged container, or one with CAP_SYS_ADMIN or host namespaces, has almost no isolation: a compromise of the application inside is a compromise of the host.",
-		Detection: "Reads /var/lib/docker/containers/*/hostconfig.json (needs root) and reports Privileged true, PidMode, NetworkMode, IpcMode, UTSMode or UsernsMode set to host (UsernsMode only counts when the daemon uses userns-remap, because it has no effect otherwise), a disk or memory device in Devices, or CapAdd containing ALL, SYS_ADMIN, SYS_PTRACE, SYS_MODULE, SYS_RAWIO, DAC_READ_SEARCH, BPF or NET_ADMIN, with or without the CAP_ prefix.",
+		Detection: "Reads /var/lib/docker/containers/*/hostconfig.json (needs root) and reports Privileged true, PidMode, NetworkMode, IpcMode, UTSMode or UsernsMode set to host (UsernsMode only counts when the daemon uses userns-remap, because it has no effect otherwise), a disk or memory device, or all of /dev, in Devices, or CapAdd containing ALL, SYS_ADMIN, SYS_PTRACE, SYS_MODULE, SYS_RAWIO, DAC_READ_SEARCH, BPF or NET_ADMIN, with or without the CAP_ prefix.",
 		Fix:       "Recreate each container without --privileged, --pid=host, --net=host, --ipc=host, --uts=host, --userns=host and raw --device entries; drop all capabilities and add back only the specific ones needed (--cap-drop=ALL --cap-add=...).",
 		Verify:    "docker inspect --format '{{.Name}} {{.HostConfig.Privileged}} {{.HostConfig.PidMode}} {{.HostConfig.NetworkMode}} {{.HostConfig.UTSMode}} {{.HostConfig.Devices}} {{.HostConfig.CapAdd}}' $(docker ps -aq)",
 		Refs:      []check.Ref{refNIST190, refOWASPDock},
@@ -279,7 +284,7 @@ func init() {
 					why = append(why, "userns=host")
 				}
 				for _, d := range hc.Devices {
-					if rawDevice.MatchString(d.PathOnHost) {
+					if rawDevice.MatchString(filepath.Clean(d.PathOnHost)) {
 						why = append(why, "device "+d.PathOnHost)
 					}
 				}
@@ -309,7 +314,7 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:C/C:H/I:H/A:H",
 		Summary:   "Looks for containers that mount the Docker socket, the host root filesystem or other sensitive host paths, or that share mounts back to the host.",
 		Rationale: "A container with /var/run/docker.sock can control Docker and therefore the host. Mounting / or /etc gives direct access to host configuration and secrets. A mount with shared propagation lets the container add mounts that appear on the host.",
-		Detection: "Reads Binds and Mounts from /var/lib/docker/containers/*/hostconfig.json (needs root), which hold the -v and --mount forms, and reports mounts of the Docker, containerd, Podman or CRI-O socket, of /, /boot, /dev, /etc, /lib, /proc, /root, /run, /sys, /usr, /var, /var/lib or /var/lib/docker from the host, and any mount with shared propagation. A single file below one of these paths does not count.",
+		Detection: "Reads Binds and Mounts from /var/lib/docker/containers/*/hostconfig.json (needs root), which hold the -v and --mount forms, and reports mounts of the Docker, containerd, Podman or CRI-O socket, of /, /boot, /dev, /etc, /lib, /proc, /root, /run, /sys, /usr, /var, /var/lib or /var/lib/docker from the host, of the folders below them that hold programs, services, scheduled jobs, SSH keys, sudo and login rules or container data, of /etc/shadow, and any mount with shared propagation. Another path below these, such as /etc/localtime or a data folder in /var/lib, is not reported.",
 		Fix:       "Remove these mounts. If a tool genuinely needs the Docker API, use a restricted socket proxy that allows only the required read-only calls.",
 		Verify:    "docker inspect --format '{{.Name}} {{.HostConfig.Binds}} {{json .HostConfig.Mounts}}' $(docker ps -aq)",
 		Refs:      []check.Ref{refDockerSock, refNIST190},

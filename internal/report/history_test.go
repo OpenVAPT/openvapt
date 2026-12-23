@@ -84,3 +84,19 @@ func TestControlCoverage(t *testing.T) {
 		t.Error("the table must say what it is not")
 	}
 }
+
+func TestHistoryNamesAnotherSelection(t *testing.T) {
+	a := historyRow{Tool: "v1", Checks: "HOST-SSH-001", DB: "2026-12-01"}
+	for _, tc := range []struct {
+		b    historyRow
+		want string
+	}{
+		{a, ""},
+		{historyRow{Tool: "v1", Checks: "WEB-HDR-001", DB: "2026-12-01"}, "another set of checks"},
+		{historyRow{Tool: "v1", Checks: "HOST-SSH-001", DB: "2026-12-20"}, "another vulnerability snapshot"},
+	} {
+		if got := tc.b.differs(a); got != tc.want {
+			t.Errorf("got %q, want %q", got, tc.want)
+		}
+	}
+}

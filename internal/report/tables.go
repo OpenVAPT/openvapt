@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/csv"
 	"encoding/xml"
+	"regexp"
 	"strings"
 
 	"github.com/openvapt/openvapt/internal/check"
@@ -64,8 +65,11 @@ func csvCell(s string) string {
 			lines[i] = "'" + l
 		}
 	}
-	return strings.Join(lines, "\n")
+	// Where the comma is the decimal sign, spreadsheets split at semicolons.
+	return csvAfterSemicolon.ReplaceAllString(strings.Join(lines, "\n"), "$1'$2")
 }
+
+var csvAfterSemicolon = regexp.MustCompile("(;[ \u00a0\"]*)([=+\\-@\uff1d\uff0b\uff0d\uff20])")
 
 // JUnit writes the report as JUnit XML, which build systems show as test
 // results: a failed check is a failure, one that could not decide is an
