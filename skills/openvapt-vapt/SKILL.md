@@ -18,7 +18,7 @@ metadata:
 
 # OpenVAPT VAPT Skill: Assess and Defend Your Own Machine
 
-This skill teaches an AI assistant to carry out vulnerability assessment (the "VA" in VAPT) and the defence that follows it, on a machine the user owns or controls, using the free academic tool OpenVAPT plus read-only manual checks. It is written by AI Cybersecurity Engineers for the OpenVAPT project, is academic and non-commercial, and is used 100% at the user's own risk. It is not a penetration test, an audit, a certification or professional advice. Commands target Linux (Debian, Ubuntu, RHEL and SUSE families). Version 0.2 is served from the main branch and is not yet part of a tagged OpenVAPT release. Keep [LICENSE.md](LICENSE.md) with this folder; do not bundle it into a product or run it for clients.
+This skill teaches an AI assistant to carry out vulnerability assessment (the "VA" in VAPT) and the defence that follows it, on a machine the user owns or controls, using the free academic tool OpenVAPT plus read-only manual checks. It is written by AI Cybersecurity Engineers for the OpenVAPT project, is academic and non-commercial, and is used 100% at the user's own risk. It is not a penetration test, an audit, a certification or professional advice. Commands target Linux (Debian, Ubuntu, RHEL and SUSE families). Version 0.2 is included in tagged OpenVAPT releases from v0.2.0-alpha.2. Keep [LICENSE.md](LICENSE.md) with this folder; do not bundle it into a product or run it for clients.
 
 ## The Six Rules
 
@@ -102,6 +102,8 @@ Ask the user to re-run the scan with the old report as the baseline:
 openvapt scan --baseline <previous>/report.json
 openvapt diff <previous>/report.json <new>/report.json
 ```
+
+Up to v0.2.0-alpha.2, the Fixed list can include a check that was skipped or incomplete this time. Confirm that each one has the status pass in the new report.
 
 A finding is fixed only when the re-scan passes it and the service still works. Anything still failing goes back to Phase 5 or is accepted as a risk in a suppression file with a reason, an owner and an expiry date.
 

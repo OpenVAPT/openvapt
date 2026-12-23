@@ -591,7 +591,7 @@ func walkthrough() []Module {
 		{Name: "Secret Redaction", Path: "internal/redact", Purpose: "Every message and evidence line passes through redaction before it is written, so reports can be shared without leaking passwords, keys, tokens or password hashes.",
 			Cites: []Cite{citeFunc("internal/redact/redact.go", "String")}},
 		{Name: "Reports", Path: "internal/report", Purpose: "Writes the report locally as self-contained HTML (prints to PDF), JSON, SARIF 2.1.0 and Markdown, with methodology and limitations in every report, and compares two reports to show what was fixed.",
-			Cites: []Cite{citeFunc("internal/report/report.go", "Summarise"), citeFunc("internal/report/diff.go", "Diff")}},
+			Cites: []Cite{citeFunc("internal/report/report.go", "Summarise"), citeFunc("internal/report/diff.go", "Compare")}},
 		{Name: "Report Signing", Path: "internal/sign", Purpose: "Optional Ed25519 signature with a key generated and kept on the user's own machine, so a recipient can confirm a report was not edited. It proves integrity, never security.",
 			Cites: []Cite{citeFunc("internal/sign/sign.go", "Sign"), citeFunc("internal/sign/sign.go", "Verify")}},
 		{Name: "Simulated Lab", Path: "internal/lab", Purpose: "Two in-memory servers, one deliberately vulnerable and one hardened. 'openvapt demo' scans them safely on any computer, and the tests require every check to fail on the first and pass on the second.",
@@ -939,12 +939,13 @@ func writeSEO(paths []string, mods map[string]string, cs []*check.Check) {
 	// WebMCP: pages load /webmcp.js (static/webmcp.js), read-only agent tools.
 	l.WriteString("\n" + `## WebMCP (AI Assistant Tools)
 
-This site supports WebMCP (https://webmachinelearning.github.io/webmcp/), the W3C draft that lets a website offer tools to an AI assistant running in the visitor's browser. Every public page loads /webmcp.js, which registers these read-only tools through document.modelContext:
+This site supports WebMCP (https://webmachinelearning.github.io/webmcp/), the W3C draft that lets a website offer tools to an AI assistant running in the visitor's browser. Every public page loads /webmcp.js, which registers these tools through document.modelContext:
 
-- get_site_overview: page title, description, structured data and this llms.txt summary
+- find_checks, read_check: search the check catalogue, then read one check in full
+- get_site_overview: this llms.txt summary
 - list_site_pages: public pages from /sitemap.xml, optionally filtered by keyword
-- get_faq: the questions and answers published on the open page (FAQ structured data and FAQ items)
-- get_page_sections, read_page_section, search_page: outline, section text and search of the open page
+- get_faq: the questions and answers of the FAQ page
+- get_page_sections, read_page_section: outline and section text of the open page
 - go_to_section, open_site_page: scroll to a section or open another page on this same site
 
 openvapt.com has no forms, accounts or contact details. No tool sends data, submits anything, sets cookies or contacts any other website.` + "\n")

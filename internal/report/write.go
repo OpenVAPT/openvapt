@@ -20,8 +20,12 @@ func (r *Report) JSON() ([]byte, error) { return json.MarshalIndent(r, "", "  ")
 // ReadFile reads a report file the operator named: a regular file only,
 // opened without blocking, at most MaxReportSize bytes. It is shared by
 // Load (--baseline, diff) and sign.VerifyFile so every path into a report
-// has the same guard.
+// has the same guard. A folder means the report.json inside it, because a
+// folder is what --out names.
 func ReadFile(path string) ([]byte, error) {
+	if st, err := os.Stat(path); err == nil && st.IsDir() {
+		path = filepath.Join(path, "report.json")
+	}
 	b, err := sys.ReadLocalFile(path, MaxReportSize)
 	if errors.Is(err, sys.ErrTooLarge) {
 		return nil, errors.New("report file is too large")
@@ -187,6 +191,22 @@ func (r *Report) Markdown() string {
 			fmt.Fprintf(&b, "- %s\n", mdText(g))
 		}
 	}
+	if c := r.Comparison; c != nil {
+		fmt.Fprintf(&b, "\n## Changes Since the Baseline\n\nCompared with the report of %s UTC.\n\n", mdText(c.Baseline))
+		for _, n := range c.Notes {
+			fmt.Fprintf(&b, "- Note: %s\n", mdText(n))
+		}
+		for _, g := range c.Groups() {
+			fmt.Fprintf(&b, "\n### %s (%d)\n\n%s\n\n", g.Title, len(g.Changes), g.Meaning)
+			for _, x := range g.Changes {
+				note := ""
+				if x.Note != "" {
+					note = " (" + mdText(x.Note) + ")"
+				}
+				fmt.Fprintf(&b, "- %s: %s, %s%s\n", mdText(x.ID), mdText(x.Title), mdText(x.Severity), note)
+			}
+		}
+	}
 	fmt.Fprintf(&b, "\n## Risk Heat Map\n\n| Category | Critical | High | Medium | Low | Info |\n|---|---|---|---|---|---|\n")
 	for _, x := range r.HeatMap() {
 		fmt.Fprintf(&b, "| %s | %d | %d | %d | %d | %d |\n", mdTable(x.Category), x.Critical, x.High, x.Medium, x.Low, x.Info)
@@ -195,11 +215,19 @@ func (r *Report) Markdown() string {
 	for _, x := range r.ComplianceCoverage() {
 		fmt.Fprintf(&b, "| %s | %s | %d | %d | %d |\n", mdTable(x.Framework), mdTable(x.Control), x.Checks, x.Failed, x.Passed)
 	}
-	fmt.Fprintf(&b, "\n## Prioritised Remediation Plan\n\nHigh-severity, low-effort quick wins appear first.\n\n")
-	for i, f := range r.RemediationPlan() {
+	fmt.Fprint(&b, "\n## Prioritised Remediation Plan\n\n")
+	switch {
+	case len(r.Fixes()) > 0:
+		fmt.Fprint(&b, "High-severity, low-effort quick wins appear first.\n\n")
+	case r.Summary.Failed > 0:
+		fmt.Fprint(&b, "Every failed check is accepted in the suppression file, so there is nothing to put in order.\n\n")
+	default:
+		fmt.Fprint(&b, "No check failed, so there is nothing to put in order. Look at Coverage Gaps next.\n\n")
+	}
+	for i, f := range r.Fixes() {
 		fmt.Fprintf(&b, "%d. **%s - %s** (%s severity, %s effort)\n   %s\n", i+1, mdText(f.ID), mdText(f.Title), mdText(f.Severity), mdText(string(f.Effort)), mdText(f.Fix))
 	}
-	fmt.Fprintf(&b, "## Findings\n\n")
+	fmt.Fprintf(&b, "\n## Findings\n\n")
 	for _, f := range r.Findings {
 		if f.Status != string(check.Fail) {
 			continue
@@ -285,15 +313,9 @@ func standardsLine(st check.Standards) string {
 	return strings.Join(parts, "; ")
 }
 
-// mdClean turns control characters and line breaks into spaces.
-func mdClean(s string) string {
-	return strings.TrimSpace(strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f {
-			return ' '
-		}
-		return r
-	}, s))
-}
+// mdClean turns control characters, invisible formatting characters and
+// line breaks into spaces.
+func mdClean(s string) string { return termText(s) }
 
 // mdEscaper backslash-escapes every Markdown character that could start
 // emphasis, a heading, a link, raw HTML or a code span, so text taken from
@@ -342,29 +364,50 @@ func short(c string) string {
 	return c
 }
 
+// maxListed is how many lines of one kind the console summary prints.
+const maxListed = 40
+
 // PrintSummary writes a short console summary.
 func (r *Report) PrintSummary(w io.Writer) {
 	s := r.Summary
 	fmt.Fprintf(w, "\n  Checks run:  %d   Passed: %d   Failed: %d   Incomplete: %d (plus %d targets)   Skipped: %d   Errors: %d\n", r.Scan.Checks, s.Passed, s.Failed, s.Incomplete, s.IncompleteTargets, s.Skipped, s.Errors)
-	fmt.Fprintf(w, "  Failed by severity:  Critical %d   High %d   Medium %d   Low %d\n", s.Critical, s.High, s.Medium, s.Low)
+	fmt.Fprintf(w, "  Failed by severity:  Critical %d   High %d   Medium %d   Low %d   Info %d\n", s.Critical, s.High, s.Medium, s.Low, s.Info)
 	fmt.Fprintf(w, "  %s\n", r.Scan.VulnDB.Notice())
 	if n := r.SuppressionNotice(); n != "" {
 		fmt.Fprintf(w, "  %s\n", n)
 	}
 	fmt.Fprintln(w)
+	// A long list hides what matters. Critical and High are always listed;
+	// the rest only while the whole list still fits on a screen or two.
+	short := s.Failed > maxListed
+	hidden := 0
 	for _, f := range r.Findings {
-		if f.Status == string(check.Fail) {
-			mark := ""
-			if f.FullySuppressed() {
-				mark = " (suppressed)"
-			}
-			fmt.Fprintf(w, "  %-9s %-13s %s%s\n", strings.ToUpper(f.Severity), f.ID, f.Title, mark)
+		if f.Status != string(check.Fail) {
+			continue
 		}
+		if short && check.Severity(f.Severity).Rank() > check.High.Rank() {
+			hidden++
+			continue
+		}
+		mark := ""
+		if f.FullySuppressed() {
+			mark = " (suppressed)"
+		}
+		fmt.Fprintf(w, "  %-9s %-13s %s%s\n", strings.ToUpper(f.Severity), f.ID, f.Title, mark)
 	}
+	if hidden > 0 {
+		fmt.Fprintf(w, "  ... and %d Medium, Low or Info findings, listed in the report\n", hidden)
+	}
+	gaps := 0
 	for _, f := range r.Findings {
 		if f.Status == string(check.Incomplete) || f.Status == string(check.Error) || f.Status == string(check.Skip) {
-			fmt.Fprintf(w, "  %-9s %-13s %s\n", strings.ToUpper(f.Status), f.ID, f.Title)
+			if gaps++; gaps <= maxListed {
+				fmt.Fprintf(w, "  %-9s %-13s %s\n", strings.ToUpper(f.Status), f.ID, f.Title)
+			}
 		}
+	}
+	if gaps > maxListed {
+		fmt.Fprintf(w, "  ... and %d more checks that could not decide, listed under Coverage Gaps in the report\n", gaps-maxListed)
 	}
 	fmt.Fprintf(w, "\n  %s\n", cite.CLILine)
 }

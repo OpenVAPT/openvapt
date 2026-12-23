@@ -375,7 +375,7 @@ func TestReadmeSkillVersion(t *testing.T) {
 	if v == nil {
 		t.Fatal("SKILL.md has no metadata version")
 	}
-	if !strings.Contains(readRepo(t, "README.md"), "Version "+v[1]+" ships from the main branch") {
+	if !strings.Contains(readRepo(t, "README.md"), "Version "+v[1]+" is included in tagged releases from v0.2.0-alpha.2") {
 		t.Errorf("README does not state skill version %s", v[1])
 	}
 }

@@ -112,7 +112,7 @@ curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/inst
 
 ## VAPT Skill for AI Assistants
 
-[skills/openvapt-vapt](skills/openvapt-vapt/SKILL.md) is a free Agent Skills folder that teaches an AI assistant (Claude Code, OpenAI Codex, OpenCode and others that read SKILL.md) to assess and defend a machine you own or control: a scope and authorisation gate, an OpenVAPT scan, read-only manual checks, CVSS scoring, hardening with backups and rollback, a re-scan to check each fix, detection and monitoring, and a report. It is detection and defence only: loopback only, no exploit code, no other hosts. Copy the folder into `~/.claude/skills/` or your project's `.claude/skills/` and keep its LICENSE.md with it. Own Use only: do not bundle it into a product or run it for clients or as a service. It helps reduce risk; it does not make a machine secure. Version 0.2 ships from the main branch and is not yet in a tagged release. Read it online at https://openvapt.com/vapt-skill.html.
+[skills/openvapt-vapt](skills/openvapt-vapt/SKILL.md) is a free Agent Skills folder that teaches an AI assistant (Claude Code, OpenAI Codex, OpenCode and others that read SKILL.md) to assess and defend a machine you own or control: a scope and authorisation gate, an OpenVAPT scan, read-only manual checks, CVSS scoring, hardening with backups and rollback, a re-scan to check each fix, detection and monitoring, and a report. It is detection and defence only: loopback only, no exploit code, no other hosts. Copy the folder into `~/.claude/skills/` or your project's `.claude/skills/` and keep its LICENSE.md with it. Own Use only: do not bundle it into a product or run it for clients or as a service. It helps reduce risk; it does not make a machine secure. Version 0.2 is included in tagged releases from v0.2.0-alpha.2. Read it online at https://openvapt.com/vapt-skill.html.
 
 ## Commands
 
@@ -121,17 +121,23 @@ curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/inst
 | `openvapt scan` | Assess this machine; writes `report.html`, `report.json`, `report.sarif`, `report.md` |
 | `openvapt demo [vulnerable\|hardened]` | Scan a simulated server, for learning |
 | `openvapt demo practice --seed <SEED>` | Scan a practice server generated from a seed, for example a student number |
-| `openvapt checks [--json]` | List every check |
+| `openvapt checks [WORDS] [--domain D] [--severity S] [--json]` | List every check, or search them, for example `openvapt checks ssh root` |
 | `openvapt explain <ID>` | Full documentation for one check |
 | `openvapt learn [MODULE] [--quiz] [--term WORD]` | The OpenVAPT Academy offline: modules, quizzes and the glossary |
 | `openvapt teach courses\|course <ID>\|worksheet <MODULE>\|rubric\|answers --seed <SEED>` | Teacher toolkit: course plans, worksheets, the marking rubric and practice lab answer keys |
-| `openvapt diff old.json new.json` | What was fixed, what is new, what is still open |
+| `openvapt plan <report>` | What to fix first, with the fix and how to verify it; `--top`, `--severity`, `--effort`, `--format md` for a checklist |
+| `openvapt diff <old report> <new report>` | What was fixed, what is new, what is still open, and what could not be confirmed this time |
 | `openvapt verify report.json [--key-id FINGERPRINT]` | Confirm a signed report was not edited; `--key-id` takes the signer's 64 character key fingerprint (an older 16 character key id is still accepted as a prefix, with a warning) |
 | `openvapt vulndb` | Show the embedded vulnerability snapshot: date, sources and whether it is the test fixture |
 | `openvapt cite [--format apa\|ieee\|harvard\|mla\|chicago\|bibtex\|ris\|csl\|cff] [--check ID] [--module ID]` | Print how to cite this exact version, a check or an Academy module |
 | `openvapt terms` / `version` | Terms of use, version |
+| `openvapt help <command>` | Flags and examples of one command |
 | `openvapt man` | Print the manual page: `openvapt man > openvapt.1`, then `man ./openvapt.1` |
 | `openvapt completion bash\|zsh\|fish` | Print a shell completion script, for example `source <(openvapt completion bash)` |
+
+Wherever a command takes a report, the `report.json` file or the folder it is in both work. With `--baseline`, what changed is printed and also written into the new report.
+
+The `plan` command, searching with `checks`, help for one command, report folders as arguments, and the comparison written into the report arrive in v0.2.0-alpha.3. OpenVAPT v0.2.0-alpha.2 and older cannot verify a report that contains a comparison and answer NOT VERIFIED; use v0.2.0-alpha.3 or later.
 
 Scan flags: `--out` (default: a new folder `~/openvapt-reports/<UTC time>/`, mode 0700, in the home folder named by HOME; under sudo that is usually root's, and when sudo keeps your HOME the folder and reports are given back to you), `--open` (opens `report.html` with `/usr/bin/xdg-open` only in a desktop session, never as root), `--format`, `--only`, `--skip`, `--baseline`, `--dry-run`, `--accept-terms`, `--no-sign`, `--quiet`, `--parallel` (1 to 32), `--timeout` (whole scan, for example `30m`), `--fail-on` (`critical`, `high`, `medium`, `low`, `info` or `none`; default `high`), `--suppress` (a suppression file, below).
 

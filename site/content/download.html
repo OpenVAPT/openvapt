@@ -197,12 +197,18 @@ sha256sum dist/release/openvapt_linux_amd64   # compare with the published SHA25
 <pre class="term">openvapt demo                    # scans a simulated vulnerable server, in memory
 openvapt scan --dry-run          # preview: fixed operations one by one, the rest by pattern
 openvapt learn                   # the OpenVAPT Academy, offline
-openvapt explain HOST-SSH-001    # documentation for one check</pre>
+openvapt explain HOST-SSH-001    # documentation for one check{{if $d.Features.Plan}}
+openvapt checks ssh root         # search the checks{{end}}</pre>
 
   <h3>Scan Your Own Linux Machine</h3>
 <pre class="term">sudo openvapt scan</pre>
   <p>Before every scan the tool shows the acknowledgements again and continues only when you type <code>I ACCEPT</code> (or you pass <code>--accept-terms</code> for automation, which counts as the same acceptance). Running as root lets checks read protected files such as <code>/etc/shadow</code>; without root those checks are skipped or marked Incomplete. {{if $d.Features.Released}}Reports go to a new private folder <code>~/openvapt-reports/&lt;UTC time&gt;/</code> in the home folder of the user running the scan, or to the folder you name with <code>--out</code>. With <code>sudo</code> that is the home folder sudo sets, usually root's; when sudo keeps your own home folder, the reports are given back to you. After the scan OpenVAPT lists every report file and how to open the HTML report.{{else}}With {{$d.Features.Current}}, reports go to a new private folder <code>openvapt-report-&lt;time&gt;</code> in the folder you run the scan from, or to the folder you name with <code>--out</code> (for example <code>sudo openvapt scan --out ~/openvapt-report</code>). After the scan OpenVAPT lists every report file; open <code>report.html</code> in any web browser.{{end}} Exit codes: 0 success, 2 invalid arguments, 3 Critical or High findings, 4 incomplete coverage, 5 scan errors, 6 report write failure.</p>
   {{if not $d.Features.Released}}<div class="alert alert-info mt-3">{{icon "info"}}<span><strong>Arrives in the next release.</strong> The default report folder <code>~/openvapt-reports/&lt;UTC time&gt;/</code>, <code>--open</code> to open the HTML report, and <code>openvapt cite</code> to print the citation for your exact version.</span></div>{{end}}
+
+  {{if $d.Features.Plan}}<h3>Fix, Then Scan Again</h3>
+<pre class="term">openvapt plan &lt;report folder&gt;               # what to fix first, how, and how to verify it
+openvapt scan --baseline &lt;report folder&gt;    # after fixing: what is fixed, new or still open</pre>
+  <p>Read the report as the user who ran the scan. OpenVAPT changes nothing on your machine, so you make each fix yourself. A check that could not decide the second time is listed as Not Confirmed, never as Fixed. Run the second scan the same way as the first, with <code>sudo</code> or without.</p>{{end}}
 
   <h3>Cite OpenVAPT</h3>
   <p>If OpenVAPT helps your coursework, thesis, paper or project, please cite the version you used (<code>openvapt version</code>). Copy a ready-made reference from <a href="cite.html">How to Cite OpenVAPT</a>{{if not $d.Features.Released}} or the <a href="CITATION.cff">CITATION.cff</a> file{{end}}, or read <a href="legal/citing.html">Citing OpenVAPT</a>.{{if $d.Features.Released}} <code>openvapt cite</code> prints the citation for your exact build.{{end}}</p>

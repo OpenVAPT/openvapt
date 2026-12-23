@@ -78,7 +78,12 @@ func TestWalkthroughQuotesTheDemoLab(t *testing.T) {
 		fmt.Sprintf("%d checks, %d Critical, %d High, %d Medium and %d Low", total, s.Critical, s.High, s.Medium, s.Low),
 		fmt.Sprintf("%d checks run, %d passed, %d failed, %d skipped, %d incomplete; failed by severity Critical %d, High %d, Medium %d, Low %d.", total, s.Passed, s.Failed, s.Skipped, s.Incomplete, s.Critical, s.High, s.Medium, s.Low),
 		fmt.Sprintf("openvapt: %d finding(s) at or above high severity", high),
-		fmt.Sprintf("[the other %d failed checks are listed here, trimmed]", s.Failed-4),
+		fmt.Sprintf("[the other %d Critical and High findings are listed here, trimmed]", high-4),
+		fmt.Sprintf("... and %d Medium, Low or Info findings, listed in the report", s.Medium+s.Low+s.Info),
+		// The report scene once kept the counts of an older version.
+		fmt.Sprintf("%d checks failed (%d Critical, %d High, %d Medium, %d Low, %d Info) and %d passed", s.Failed, s.Critical, s.High, s.Medium, s.Low, s.Info, s.Passed),
+		fmt.Sprintf("<b>%d</b>Critical</span>", s.Critical), fmt.Sprintf("<b>%d</b>High</span>", s.High),
+		fmt.Sprintf("<b>%d</b>Medium</span>", s.Medium), fmt.Sprintf("<b>%d</b>Low</span>", s.Low),
 	} {
 		if !strings.Contains(layout, want) {
 			t.Errorf("site/templates/layout.html does not contain %q", want)
@@ -106,7 +111,7 @@ func TestSkillVersionComesFromTheSkill(t *testing.T) {
 		t.Errorf("skillVersion() = %q, not the version in SKILL.md", v)
 	}
 	body, _ := renderSkill(t.TempDir())
-	if !strings.Contains(string(body), "Version "+v+" is served from the main branch") {
+	if !strings.Contains(string(body), "Version "+v+" is included in tagged releases from v0.2.0-alpha.2") {
 		t.Errorf("the skill page does not state version %s", v)
 	}
 }

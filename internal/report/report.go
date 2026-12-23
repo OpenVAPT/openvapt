@@ -31,6 +31,8 @@ type Report struct {
 	Integrity   *Integrity `json:"integrity,omitempty"`
 	// Suppression is set when --suppress was used; see suppress.go.
 	Suppression *SuppressionInfo `json:"suppression,omitempty"`
+	// Comparison is set when --baseline was used; see diff.go.
+	Comparison *Comparison `json:"comparison,omitempty"`
 	// Citation is the How to Cite block; see citation.go.
 	Citation *Citation `json:"citation,omitempty"`
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"regexp"
 	"strconv"
+	"strings"
 )
 
 // featuresSince is the first release that contains openvapt cite, scan
@@ -16,9 +17,14 @@ import (
 // only if the features ship in a different version.
 const featuresSince = "v0.1.0-alpha.4"
 
+// planSince is the first release with openvapt plan, openvapt checks WORDS
+// and report folders as arguments. The download page shows them only then.
+const planSince = "v0.2.0-alpha.3"
+
 // Features is what the website says about features newer than the release
 // people download today.
 type Features struct {
+	Plan     bool   // the default release has openvapt plan and searchable checks
 	Released bool   // the default release has them
 	Since    string // featuresSince
 	Current  string // the default release, or "" when none exists
@@ -65,6 +71,7 @@ func featuresFor(sc siteChannels) Features {
 	if sc.Default != nil {
 		f.Current = sc.Default.Version
 		f.Released = versionAtLeast(sc.Default.Version, featuresSince)
+		f.Plan = versionAtLeast(sc.Default.Version, planSince)
 	}
 	return f
 }
@@ -78,6 +85,14 @@ const citeNotReleased = "Press Cite at the top or bottom of any page of openvapt
 
 // applyFeatures rewrites the FAQ answers that name unreleased features.
 func applyFeatures(f Features, list []FAQ) {
+	if !f.Plan {
+		for i := range list {
+			list[i].A = strings.NewReplacer(
+				"From "+planSince+", openvapt plan followed by the report folder prints", "The next release, "+planSince+", adds openvapt plan, which prints",
+				"from "+planSince+" it is listed as Not Confirmed", "the next release, "+planSince+", lists it as Not Confirmed",
+			).Replace(list[i].A)
+		}
+	}
 	if f.Released {
 		return
 	}

@@ -4,7 +4,30 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 ## [Unreleased]
 
-_No changes recorded yet._
+Usability round of 2026-12-23, by AI Cybersecurity Engineers (Claude Opus 5.6) under the owner's direction, with separate fresh-context review runs by the same model. It is an AI review, not a human audit.
+
+### Added
+
+- `openvapt plan <report>`: what to fix first from a report that already exists, with the places affected, the fix and how to verify it. `--top`, `--severity` and `--effort` narrow it; `--format md` prints a checklist. It reads that one report and changes nothing.
+- `openvapt checks` searches: words, `--domain` and `--severity`. Before, extra words were ignored and every check was printed.
+- `openvapt help <command>` and `-h` on every command, with flags and examples. A mistyped command names the nearest one; `openvapt explain` with an unknown id lists the checks that mention the words.
+- Commands that read a report (`plan`, `diff`, `verify`, `--baseline`) accept the report folder as well as the file.
+- HTML report: section links, a Fix First list of ten steps with the full order behind it, findings that open and close, and severity and area filters. It still has no script and loads nothing.
+- Reports made with `--baseline` contain a Changes Since the Baseline section in HTML, Markdown and JSON (new optional field `comparison`; OpenVAPT v0.2.0-alpha.2 and older cannot verify a report that has it).
+
+### Changed
+
+- The terminal summary lists every Critical and High finding and counts the rest when more than 40 checks failed. It also counts Info findings. Next Steps after a scan name the commands to run.
+- WebMCP: `/webmcp.js` is rewritten, with `find_checks` and `read_check`. The tools `search_page`, `get_contact_options`, `list_page_dialogs` and `open_page_dialog` are gone; this site has no contact details or dialogs for them to act on.
+- Accepted findings (every result in the suppression file) are left out of the Fix First list in the HTML and Markdown reports, as in `openvapt plan`. They stay in Findings and in the counts.
+
+### Fixed
+
+- `openvapt diff` and `--baseline` listed a check as Fixed when it had failed before and was Skipped, Incomplete or in Error this time, for example after a scan without root. Such checks are now under Not Confirmed, and so is a check that passes while a place that failed before was skipped or its site was not scanned. Still Open names the places that are new or no longer failing. Failed checks that the newer report did not run are under Not Checked instead of missing, and failures of checks the older report did not have are under New Checks. **If you relied on a Fixed list from an earlier version, compare the two reports again.**
+- `verify -h`, `diff -h`, `explain -h` and `teach -h` printed an error instead of help. Wrong usage of `diff` and `explain` now returns exit code 2, as documented, not 5.
+- Text from a report file is cleaned of control characters before `diff` and `plan` print it.
+- Website: the Teachers page, two Academy modules and one check page no longer scroll sideways on a phone.
+- Home page walkthrough: the report scene showed counts from an older version.
 
 ## [v0.2.0-alpha.2] - 2026-12-10
 

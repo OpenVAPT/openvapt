@@ -72,7 +72,7 @@
 
 <h2 id="practice-labs">Practice Labs: A Different Server for Every Student</h2>
 <p>A practice server is the simulated vulnerable lab with some weaknesses fixed. The seed decides which ones, check by check, so every student is likely to assess a different server, which makes copying a neighbour's report much harder. The same seed gives the same server in the same version of OpenVAPT. The practice lab is simulated in memory and is not run against a real machine.</p>
-<div class="grid gap-6 lg:grid-cols-2">
+<div class="mt-6 grid gap-6 lg:grid-cols-2">
   <div class="min-w-0">
     <h3 class="mt-0">Student</h3>
 <pre class="term">openvapt demo --lab practice --seed &lt;student-number&gt; --out my-report</pre>
@@ -100,14 +100,14 @@
 
 <h2 id="lab-recipe">Lab Recipe</h2>
 <p>Three ways to give students something to assess, from no setup to a full lab, each labelled by what exists today.</p>
-<div class="grid gap-6 lg:grid-cols-3">
+<div class="mt-6 grid gap-6 lg:grid-cols-3">
   <div class="card mb-0">
     <div class="mb-3 flex flex-wrap items-center gap-2"><span class="tag tag-low">Exists</span><span class="tag tag-plain">No Setup</span></div>
     <h3 class="mt-0">Simulated Lab: <code>openvapt demo</code></h3>
     <p class="text-ink-2">Two servers live in memory inside the tool: one deliberately misconfigured, one hardened. Nothing is installed, listened on or written except the report folder you name.</p>
 <pre class="term">openvapt demo --out demo-report
 openvapt demo --lab hardened --out demo-hardened
-openvapt diff demo-report demo-hardened</pre>
+openvapt diff demo-report/report.json demo-hardened/report.json</pre>
     <p class="m-0 text-[14px] text-ink-2">Classroom use: project the vulnerable report, pick three findings, and ask what the hardened report shows for each.</p>
   </div>
   <div class="card mb-0">
