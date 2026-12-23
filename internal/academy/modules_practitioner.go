@@ -300,7 +300,7 @@ var practitioner = []Module{
 			{"Who Is Really Root", []string{
 				"Root is not a name but user id 0. Extra UID 0 accounts, duplicate UIDs and NOPASSWD sudo rules all give root, often without a password. So does membership of the docker group, which can mount the host filesystem.",
 				"Sudo should run commands in a pseudo-terminal and log them to a dedicated file, so privileged actions are recorded and cannot linger.",
-				"Sudo is not the only way to root. A program can carry file capabilities, which are single parts of root's power. cap_net_raw lets ping work and little more, but cap_setuid on an interpreter such as python3 makes every user root. HOST-FS-026 lists programs with a dangerous capability that distributions do not ship that way.",
+				"Sudo is not the only way to root. A program can carry file capabilities, which are single parts of root's power. cap_net_raw lets ping work and little more, but cap_setuid on an interpreter such as python3 lets every user become root. HOST-FS-026 lists programs with a dangerous capability that distributions do not ship that way.",
 				"polkit decides which users may ask system services to act as root, for example to start a unit or install a package. HOST-SUDO-005 fails when a rule grants such an action to everyone with no password.",
 			}},
 			{"Legacy Trust", []string{
@@ -421,7 +421,7 @@ var practitioner = []Module{
 		Sections: []Section{
 			{"From Inventory to Advisory", []string{
 				"Vulnerability matching starts with an inventory. It lists the installed operating system packages (from dpkg or rpm). It also lists the libraries a web application ships (from lock files such as composer.lock or package-lock.json, and from the folder names of installed Python packages). Each item is compared with advisories that state which versions are affected and which version fixes the problem.",
-				"The same inventory can be written down for others to use. Such a file is called a software bill of materials (SBOM). openvapt scan --format cyclonedx writes one in the CycloneDX format, in which every package has a package URL such as pkg:deb/debian/curl@7.88.1-10?distro=debian-12. The list also tells an attacker which software the machine runs, so share it with care. It says when a part could not be read, and it does not know software that was installed by hand.",
+				"The same inventory can be written down for others to use. Such a file is called a software bill of materials (SBOM). openvapt scan --format cyclonedx writes one in the CycloneDX format, in which most packages have a package URL such as pkg:deb/debian/curl@7.88.1-10?distro=debian-12. The list also tells an attacker which software the machine runs, so share it with care. It says when a part could not be read, and it does not know software that was installed by hand.",
 				"OSV (osv.dev) publishes advisories in one open format for many ecosystems, including Debian, Ubuntu, AlmaLinux, Rocky Linux, Red Hat, SUSE, Packagist and npm. Distributions often backport fixes without changing the upstream version number, which is why matching must use the distribution's own advisory data and exact package versions.",
 			}},
 			{"Comparing Versions Correctly", []string{

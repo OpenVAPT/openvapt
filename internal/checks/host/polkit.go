@@ -321,9 +321,7 @@ func init() {
 			if len(open) > 0 {
 				return []check.Result{check.FailR("polkit", "polkit lets accounts without special rights run root actions with no password", capLines(open, 25)...)}
 			}
-			for _, f := range odd {
-				unsure = append(unsure, f)
-			}
+			unsure = append(unsure, odd...)
 			for _, f := range unread {
 				unsure = append(unsure, f+": could not be read in full")
 			}

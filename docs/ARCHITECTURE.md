@@ -39,7 +39,7 @@
 1. The user runs `openvapt scan`, accepts the terms, and the engine selects checks.
 2. Each check reads what it needs through `sys.System`. The live implementation only reads files, runs allow-listed read-only commands, and talks to 127.0.0.1.
 3. Results are redacted, sorted and summarised into a `report.Report`.
-4. The report is written to the local disk and optionally signed. Only `report.json` is signed; the HTML, Markdown and SARIF copies are views of it. Nothing leaves the machine.
+4. The report is written to the local disk and optionally signed. Only `report.json` is signed; the HTML, Markdown, SARIF, CSV and JUnit copies are views of it, and the CycloneDX package list is a list of its own. Nothing leaves the machine.
 
 ## Why These Choices
 

@@ -35,7 +35,7 @@ All notable changes are documented here. This project follows Semantic Versionin
 - Legal documents: EULA 2.10 (a sole trader's business counts as an organisation; apt, yum and dnf settings, unsigned CSV and JUnit copies, and the licences of the advisory data are named), with factual notes in Privacy 2.0 and LICENSING.md 2.3. THIRD_PARTY_NOTICES.md now names the licence of every publisher of the advisory data: the snapshot is not under the OpenVAPT licence, and the combined file is offered under CC BY-SA 4.0.
 - NET-SVC-001 no longer fails for ports 110 and 143, which can use STARTTLS; NET-MAIL-005 tests them.
 - NET-TLS-004 reports Incomplete instead of Pass when a service does not answer one of its test handshakes. HOST-PAM-010 also reads the login file of Alpine Linux.
-- Legal documents: EULA 2.11 and Privacy 2.1 list what the new checks read, the TLS test of local mail services and the package list. OpenVAPT did none of this before.
+- Legal documents: EULA 2.11 and Privacy 2.1 list what the new checks read, the STARTTLS test of local mail services and the package list. OpenVAPT did none of this before.
 - Website redesigned: simpler, lighter pages with fewer words, where the details open one click away. The home page chart uses React, self-hosted like every other library.
 
 ### Fixed
