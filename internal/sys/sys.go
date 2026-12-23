@@ -65,12 +65,19 @@ func (fi FileInfo) Effective() (FileInfo, bool) {
 	return *fi.Target, true
 }
 
+// maxHTTPBody is the most of a response body HTTPDo keeps.
+const maxHTTPBody = 64 << 10
+
 // HTTPResponse is a trimmed HTTP response. Bodies are capped at 64 KiB.
 type HTTPResponse struct {
 	Status  int
 	Header  http.Header
 	Body    string
 	Cookies []*http.Cookie
+	// Truncated is true when Body is not the whole answer: it was longer
+	// than the cap, or the connection broke off or timed out while it was
+	// read. Not finding something in such a body proves nothing.
+	Truncated bool
 }
 
 // TLSInfo describes the result of one TLS handshake.
@@ -762,8 +769,11 @@ func (l *Live) HTTPDo(ctx context.Context, r HTTPRequest) (HTTPResponse, error) 
 	defer resp.Body.Close()
 	out := HTTPResponse{Status: resp.StatusCode, Header: resp.Header, Cookies: resp.Cookies()}
 	if !r.HeadersOnly {
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-		out.Body = string(b)
+		// One byte more than the cap tells a body of exactly that size
+		// from a longer one.
+		b, err := io.ReadAll(io.LimitReader(resp.Body, maxHTTPBody+1))
+		out.Truncated = err != nil || len(b) > maxHTTPBody
+		out.Body = string(b[:min(len(b), maxHTTPBody)])
 	}
 	return out, nil
 }

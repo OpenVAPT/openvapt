@@ -3,6 +3,7 @@ package lab
 import (
 	"crypto/tls"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/openvapt/openvapt/internal/sys"
@@ -75,4 +76,6 @@ server {
 	setHomeBody(f, `<script src="/js/menu.js"></script>`+
 		`<script src="https://cdn.example.org/ajax/libs/slider/3.7.1/slider.min.js" integrity="sha384-ZXhhbXBsZQ==" crossorigin="anonymous"></script>`+
 		`<form action="/newsletter" method="post"></form>`)
+	// WEB-PHP-001 looks at the answer for a path that cannot exist.
+	f.HTTPResp["https://"+site+"/openvapt-probe-404-x7q"] = sys.HTTPResponse{Status: 404, Header: http.Header{"Content-Type": {"text/html"}}, Body: "<html><h1>Page Not Found</h1></html>"}
 }

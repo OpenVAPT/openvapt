@@ -27,6 +27,14 @@ func TestPHPErrorPattern(t *testing.T) {
 		"<p>How to fix Warning: x in /srv/a.php on line 2</p>":                                                                                                                       "", // prose, not at the start of a line
 		"<pre>shell</pre>\nWarning: x in /srv/a.php on line 2":                                                                                                                       "Warning",
 		"&lt;b&gt;Warning&lt;/b&gt;: x in &lt;b&gt;/srv/a.php&lt;/b&gt; on line &lt;b&gt;2&lt;/b&gt;":                                                                                "",
+		// Older and rarer kinds, and Xdebug (formats from php-src main.c and Xdebug stack.c).
+		"<br />\n<b>Recoverable fatal error</b>:  Object of class A could not be converted in <b>/srv/a.php</b> on line <b>3</b><br />":                                                              "Recoverable fatal error",
+		"<br />\n<b>Catchable fatal error</b>:  Argument 1 passed to a() in <b>/srv/a.php</b> on line <b>3</b><br />":                                                                                "Catchable fatal error",
+		"<table class='xdebug-error xe-warning' dir='ltr'>\n<tr><th align='left'><span style='color: #fce94f;'>( ! )</span> Warning: Undefined variable $x in /srv/a.php on line <i>3</i></th></tr>": "Warning",
+		"<tr><th><span>( ! )</span> Strict standards: x in <a style='color: black' href='editor://open/?file=/srv/a.php&line=3'>/srv/a.php</a> on line <i>3</i></th></tr>":                           "Strict standards",
+		"<tr><th><span>( ! )</span> Warning: read the manual</th></tr>":                                                                                                                              "",
+		"<br />\n<b>Fatal error</b>:  Uncaught Error: x" + strings.Repeat("\n#1 /srv/b.php(7): b()", 300) + "\n  thrown in <b>/srv/a.php</b> on line <b>3</b><br />":                                 "Fatal error",
+		"<b>Warning</b>: hot" + strings.Repeat(" ", maxPHPMessage) + " in <b>/srv/a.php</b> on line <b>3</b>":                                                                                        "",
 	} {
 		if got := phpError(body); got != want {
 			t.Errorf("%q: want %q, got %q", body, want, got)
@@ -52,8 +60,7 @@ func TestPHPErrorsOnPages(t *testing.T) {
 		{"<html>" + phpHTML, "", check.Fail},
 		{"<html>ok", "<html>" + phpHTML, check.Fail},
 		{"<html>ok", "<html>not found", check.Pass},
-		{"<html>ok", "", check.Pass},
-		{"<html>" + strings.Repeat("x", maxPageBody), "", check.Incomplete},
+		{"<html>ok", "", check.Incomplete}, // the missing page did not answer
 	} {
 		rs := run(tc.home, tc.missing)
 		if len(rs) != 2 || rs[0].Status != check.Skip || rs[1].Status != tc.want {
@@ -62,6 +69,16 @@ func TestPHPErrorsOnPages(t *testing.T) {
 		}
 		if s := strings.Join(rs[1].Evidence, " "); strings.Contains(s, "/var/www") || strings.Contains(s, "$x") {
 			t.Errorf("the evidence repeats the message: %s", s)
+		}
+	}
+	for _, path := range []string{"/", baselinePath} {
+		f := homePage("<html>ok")
+		f.HTTPResp["https://"+shop+baselinePath] = html("<html>not found")
+		r := f.HTTPResp["https://"+shop+path]
+		r.Truncated = true
+		f.HTTPResp["https://"+shop+path] = r
+		if rs := check.Get("WEB-PHP-001").Run(context.Background(), f); rs[1].Status != check.Incomplete {
+			t.Errorf("%s was cut: want incomplete, got %+v", path, rs)
 		}
 	}
 	if rs := check.Get("WEB-PHP-001").Run(context.Background(), &sys.Fake{}); len(rs) != 1 || rs[0].Status != check.Skip {
@@ -139,6 +156,8 @@ func TestInternalDetailsInHeaders(t *testing.T) {
 		{"X-ChromeLogger-Data", "eyJ2ZXJzaW9uIjoiNC4wIn0=", check.Fail},
 		{"X-ChromePhp-Data", "eyJ2ZXJzaW9uIjoiNC4wIn0=", check.Fail},
 		{"X-Backend-Server", "10.1.2.3:8080", check.Fail},
+		{"X-Forwarded-For", "203.0.113.5,10.0.0.2", check.Fail}, // no space between them
+		{"X-Route", "10.0.0.2.", check.Fail},
 		{"Via", "1.1 192.168.4.5 (squid)", check.Fail},
 		{"Link", "<http://172.16.0.9/a.css>; rel=preload", check.Fail},
 		{"Via", "1.1 varnish", check.Pass},
@@ -168,5 +187,43 @@ func TestInternalDetailsInHeaders(t *testing.T) {
 	}
 	if s := redirect("https://" + shop + "/en/"); s != check.Skip {
 		t.Errorf("another redirect stays skipped: got %s", s)
+	}
+}
+
+// Checks that look for a mark in an answer do not pass on an answer that was
+// not read to its end, unless its kind or status already decides.
+func TestCutAnswersAreIncomplete(t *testing.T) {
+	text := http.Header{"Content-Type": {"text/plain"}}
+	page := http.Header{"Content-Type": {"text/html"}}
+	long := strings.Repeat("x", maxPageBody)
+	for _, tc := range []struct {
+		id, path string
+		r        sys.HTTPResponse
+		want     check.Status
+	}{
+		{"WEB-EXP-004", "/dump.sql", sys.HTTPResponse{Status: 200, Header: text, Body: long, Truncated: true}, check.Incomplete},
+		{"WEB-EXP-004", "/dump.sql", sys.HTTPResponse{Status: 200, Header: text, Body: "CREATE TABLE a", Truncated: true}, check.Fail},
+		{"WEB-EXP-004", "/dump.sql", sys.HTTPResponse{Status: 404, Header: text, Body: long, Truncated: true}, check.Pass},
+		{"WEB-EXP-004", "/dump.sql", sys.HTTPResponse{Status: 200, Header: page, Body: long, Truncated: true}, check.Pass},
+		{"WEB-EXP-003", "/info.php", sys.HTTPResponse{Status: 200, Header: page, Body: "<html>", Truncated: true}, check.Incomplete},
+		{"WEB-EXP-012", baselinePath, sys.HTTPResponse{Status: 500, Header: page, Body: long, Truncated: true}, check.Incomplete},
+		{"WEB-EXP-012", baselinePath, sys.HTTPResponse{Status: 500, Header: page, Body: "<html>"}, check.Pass},
+		{"WEB-CMS-001", "/readme.html", sys.HTTPResponse{Status: 200, Header: page, Body: "<html>", Truncated: true}, check.Incomplete},
+		{"WEB-CMS-001", "/", sys.HTTPResponse{Status: 200, Header: page, Body: "<html><head>", Truncated: true}, check.Incomplete},
+		{"WEB-CMS-001", "/", sys.HTTPResponse{Status: 200, Header: page, Body: "<html><head></head>" + long, Truncated: true}, check.Pass},
+		{"WEB-CMS-002", "/xmlrpc.php", sys.HTTPResponse{Status: 200, Header: text, Truncated: true}, check.Incomplete},
+		{"WEB-CMS-010", "/administrator/manifests/files/joomla.xml", sys.HTTPResponse{Status: 200, Header: text, Body: "<x>", Truncated: true}, check.Incomplete},
+		{"WEB-CMS-011", "/core/CHANGELOG.txt", sys.HTTPResponse{Status: 200, Header: text, Truncated: true}, check.Incomplete},
+		{"WEB-SEC-001", "/.well-known/security.txt", sys.HTTPResponse{Status: 200, Header: text, Truncated: true}, check.Incomplete},
+	} {
+		if check.Get(tc.id) == nil {
+			t.Errorf("no check %s", tc.id)
+			continue
+		}
+		f := homePage("<html><head></head>ok")
+		f.HTTPResp["https://"+shop+tc.path] = tc.r
+		if r := one(t, tc.id, f); r.Status != tc.want {
+			t.Errorf("%s %s status %d: want %s, got %+v", tc.id, tc.path, tc.r.Status, tc.want, r)
+		}
 	}
 }
