@@ -51,7 +51,7 @@ var Publishers = []Publisher{
 	{"IETF / RFC Editor", []string{"www.rfc-editor.org", "datatracker.ietf.org"},
 		"RFCs and Internet-Drafts are © IETF Trust and the persons identified as authors (BCP 78). Cited by number or draft name, title and link.", ""},
 	{"CISA (U.S. Cybersecurity and Infrastructure Security Agency)", []string{"www.cisa.gov"},
-		"U.S. Government work. Cited by title and link; the KEV catalogue is used only by the release pipeline.", ""},
+		"U.S. Government work. Cited by title and link; the KEV catalogue (CC0 1.0) is used only by the release pipeline.", ""},
 	{"OSV (Open Source Vulnerabilities, osv.dev) and the OSV Schema (OpenSSF)", []string{"osv.dev", "ossf.github.io"},
 		"Cited by link. Advisory data is downloaded only by the release pipeline; licences vary by originating database and are recorded per release (docs/VULNDB.md).", ""},
 	{"OASIS Open", []string{"docs.oasis-open.org"}, "The SARIF 2.1.0 format is implemented; the specification text is not copied.", ""},

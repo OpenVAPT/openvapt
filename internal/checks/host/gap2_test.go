@@ -58,7 +58,7 @@ func TestHostGap2Verdicts(t *testing.T) {
 		{"nullok on the auth line", "HOST-PAM-010", map[string]string{"/etc/pam.d/common-auth": "auth\t[success=1 default=ignore]\tpam_unix.so nullok\n"}, check.Fail, "nullok"},
 		{"nullok only on a password line", "HOST-PAM-010", map[string]string{"/etc/pam.d/system-auth": "auth required pam_unix.so\npassword sufficient pam_unix.so nullok\n"}, check.Pass, ""},
 		{"nullok_secure of older Debian", "HOST-PAM-010", map[string]string{"/etc/pam.d/common-auth": "auth required pam_unix.so nullok_secure\n"}, check.Fail, "nullok_secure"},
-		{"Alpine", "HOST-PAM-010", map[string]string{"/etc/pam.d/base-auth": "auth required pam_unix.so nullok\n"}, check.Fail, "base-auth"},
+		{"Alpine", "HOST-PAM-010", map[string]string{"/etc/pam.d/base-auth": "auth required pam_unix.so nullok\n"}, check.Skip, "None of the PAM login files"},
 		{"commented out", "HOST-PAM-010", map[string]string{"/etc/pam.d/common-auth": "# auth required pam_unix.so nullok\nauth required pam_unix.so\n"}, check.Pass, ""},
 		{"no PAM", "HOST-PAM-010", nil, check.Skip, ""},
 

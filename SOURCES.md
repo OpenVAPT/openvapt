@@ -167,7 +167,7 @@ Totals: 452 distinct sources from 64 publishers, cited by 378 checks and 48 Acad
 
 ## CISA (U.S. Cybersecurity and Infrastructure Security Agency)
 
-- Terms: U.S. Government work. Cited by title and link; the KEV catalogue is used only by the release pipeline.
+- Terms: U.S. Government work. Cited by title and link; the KEV catalogue (CC0 1.0) is used only by the release pipeline.
 
 | Source | Cited By |
 |---|---|

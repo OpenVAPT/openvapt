@@ -163,13 +163,13 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:L/I:L/A:N",
 		Summary:   "Checks whether the PAM login stack lets an account with an empty password log in (the nullok option).",
 		Rationale: "With nullok, an account whose password field is empty needs no password at all. Several distributions ship it. HOST-USR-002 finds such accounts today; removing nullok makes sure that one created tomorrow, by a mistake or by an intruder, cannot be used.",
-		Detection: "Reads /etc/pam.d/common-auth, system-auth, password-auth and base-auth and reports an active auth line of pam_unix.so that has the nullok option, or nullok_secure, the form of older Debian releases that accepts an empty password on the terminals in /etc/securetty.",
+		Detection: "Reads /etc/pam.d/common-auth, system-auth and password-auth and reports an active auth line of pam_unix.so that has the nullok option, or nullok_secure, the form of older Debian releases that accepts an empty password on the terminals in /etc/securetty. The login file of Alpine Linux, base-auth, is not read, so the check is skipped there.",
 		Fix:       "Debian and Ubuntu: remove nullok (or nullok_secure) from /etc/pam.d/common-auth (run pam-auth-update afterwards if it manages the file). RHEL family:  authselect enable-feature without-nullok . First confirm with HOST-USR-002 that no account depends on it, and keep a root session open while you test.",
-		Verify:    "grep -E '^auth.*nullok' /etc/pam.d/common-auth /etc/pam.d/system-auth /etc/pam.d/password-auth /etc/pam.d/base-auth  prints nothing.",
+		Verify:    "grep -E '^auth.*nullok' /etc/pam.d/common-auth /etc/pam.d/system-auth /etc/pam.d/password-auth  prints nothing.",
 		Refs:      []check.Ref{{Title: "pam_unix(8), Linux man-pages", URL: "https://man7.org/linux/man-pages/man8/pam_unix.8.html"}},
 		Standards: check.Standards{CWE: []string{"CWE-258", "CWE-521"}, NIST: []string{"IA-5"}, CISTopic: "PAM: pam_unix does not include nullok"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
-			files, unreadable := pamStacks(ctx, s, append(slices.Clone(authStacks), "/etc/pam.d/base-auth"))
+			files, unreadable := pamStacks(ctx, s, authStacks)
 			var bad []string
 			for _, f := range files {
 				for _, l := range activeLines(f.Text) {
@@ -185,7 +185,7 @@ func init() {
 			case len(unreadable) > 0:
 				return []check.Result{check.IncompleteR("PAM", "Some PAM files could not be read", unreadable...)}
 			case len(files) == 0:
-				return []check.Result{check.SkipR("PAM", "No PAM login stack found")}
+				return []check.Result{check.SkipR("PAM", "None of the PAM login files that this check reads was found")}
 			}
 			return []check.Result{check.PassR("PAM", "The login stack does not accept empty passwords")}
 		},

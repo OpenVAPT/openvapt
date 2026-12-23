@@ -97,7 +97,7 @@ jobs:
           assets=$(gh release view "$TAG" --json assets -q '.assets[].name')
           missing=""
           for a in openvapt_linux_amd64 openvapt_linux_arm64 openvapt_linux_amd64.sigstore.json openvapt_linux_arm64.sigstore.json \
-                   SHA256SUMS SHA256SUMS.sigstore.json sbom.cdx.json sbom.cdx.json.sigstore.json GO_VERSION.txt \
+                   SHA256SUMS SHA256SUMS.sigstore.json sbom.cdx.json sbom.cdx.json.sigstore.json GO_VERSION.txt THIRD_PARTY_NOTICES.md \
                    "openvapt-${TAG}-vulndb-snapshot.json.gz" "openvapt-${TAG}-vulndb-snapshot.json.gz.sigstore.json" "openvapt-${TAG}-source.tar.gz"; do
             echo "$assets" | grep -qxF "$a" || missing="$missing $a"
           done
@@ -216,12 +216,14 @@ jobs:
           print("SBOM ok:", main.get("name"), main.get("version"), "components:", len(bom.get("components", [])))
           PY
           go version > dist/release/GO_VERSION.txt
+          # The licence notices of the advisory data travel beside the snapshot.
+          cp THIRD_PARTY_NOTICES.md dist/release/
           # Release notes: only the [Unreleased] section of CHANGELOG.md, which
           # the record job then renames to this version (keep-a-changelog).
           go run ./cmd/channel notes > dist/release/RELEASE_NOTES.md
           cd dist/release
           rm -f SHA256SUMS
-          sha256sum openvapt_linux_* openvapt-*-source.tar.gz openvapt-*-vulndb-snapshot.json.gz sbom.cdx.json GO_VERSION.txt > SHA256SUMS
+          sha256sum openvapt_linux_* openvapt-*-source.tar.gz openvapt-*-vulndb-snapshot.json.gz sbom.cdx.json GO_VERSION.txt THIRD_PARTY_NOTICES.md > SHA256SUMS
           cat SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -359,7 +361,7 @@ jobs:
           d="$RUNNER_TEMP/published"; mkdir -p "$d"
           gh release download "$TAG" -D "$d"
           for a in openvapt_linux_amd64 openvapt_linux_arm64 openvapt_linux_amd64.sigstore.json openvapt_linux_arm64.sigstore.json \
-                   SHA256SUMS SHA256SUMS.sigstore.json sbom.cdx.json sbom.cdx.json.sigstore.json GO_VERSION.txt \
+                   SHA256SUMS SHA256SUMS.sigstore.json sbom.cdx.json sbom.cdx.json.sigstore.json GO_VERSION.txt THIRD_PARTY_NOTICES.md \
                    "openvapt-${TAG}-vulndb-snapshot.json.gz" "openvapt-${TAG}-vulndb-snapshot.json.gz.sigstore.json" "openvapt-${TAG}-source.tar.gz"; do
             test -s "$d/$a" || { echo "draft $TAG is missing $a; left as draft"; exit 1; }
           done
