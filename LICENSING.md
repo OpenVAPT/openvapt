@@ -9,6 +9,7 @@ OpenVAPT is **free for your own personal, business and academic use, on your own
 - **Free for anyone** to download, read, study, modify and run, including companies.
 - **Own use only**: run it on your own servers for your own purposes, or on your organisation's servers with its authorisation, including production servers.
 - **No services, no selling, no Commercial Exploitation**: you may not sell it, put it in a product, or provide any service to others with anything from or produced by OpenVAPT (no consulting, no scanning for clients, no hosted service, no reselling reports), paid or unpaid.
+- **Not on high-risk systems**: you must not run it on, or rely on it for, medical, aviation, nuclear, transport control, industrial safety or similar systems (EULA section 12.6).
 - **Not a business**: the project sells nothing and accepts no payments or donations.
 - **Credit us, cite us**: if you copy, quote, adapt or present any OpenVAPT material, you must credit OpenVAPT; and we ask everyone to cite OpenVAPT in papers, theses, coursework, presentations and projects it helped (see `CITING.md`).
 - **Your risk**: it comes as is, with no warranty, and the developers are not liable for anything, to the fullest extent the law allows.
