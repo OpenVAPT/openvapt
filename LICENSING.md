@@ -1,6 +1,6 @@
 # Licence
 
-Version 2.3, effective 2026-10-14. Drafted by an AI Cybersecurity Engineer and reviewed by a separate AI system acting as the project's legal reviewer; no human lawyer drafted or reviewed it. This page summarises the licence; the file `LICENSE` is the legal text and prevails. On 2026-12-23 this page received factual corrections (the citation styles in `CITING.md`, the licence before the first release, what we mean by "open", and where sources and tools are credited, what own use covers, including production servers, the ban on high-risk systems from EULA 12.6, and React among the website's libraries); no right or obligation changed, and the version number is unchanged.
+Version 2.3, effective 2026-10-14. Drafted by an AI Cybersecurity Engineer and reviewed by a separate AI system acting as the project's legal reviewer; no human lawyer drafted or reviewed it. This page summarises the licence; the file `LICENSE` is the legal text and prevails. On 2026-12-23 this page received factual corrections (the citation styles in `CITING.md`, the licence before the first release, what we mean by "open", and where sources and tools are credited, what own use covers, including production servers, the ban on high-risk systems from EULA 12.6, and React among the website's libraries); no right or obligation changed, and the version number is unchanged. On 2026-12-24 it received one more: the vulnerability advisory data in the program is not under the OpenVAPT licence.
 
 ## In Short
 
