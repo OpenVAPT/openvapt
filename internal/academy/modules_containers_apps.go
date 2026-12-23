@@ -28,6 +28,7 @@ var containersApps = []Module{
 			{"Confinement, Limits and Identity Inside the Container", []string{
 				"A container is ordinary processes with namespaces and cgroups around them, and three more layers that are easy to switch off. The default seccomp profile removes around 40 dangerous system calls; AppArmor or SELinux limits what the container's root may touch on the host. SecurityOpt entries such as seccomp=unconfined or apparmor=unconfined remove those layers for that container (HOST-CTR-011). Memory and PID limits (HOST-CTR-012) turn a fork bomb or a leak into one container's problem instead of the host's.",
 				"Finally, who runs inside matters. A process that is root in the container is root for every kernel bug, and a writable root filesystem lets an intruder install tools and persist. USER in the image and --read-only with a tmpfs for scratch space close both (HOST-CTR-013). The same questions apply to containerd and Podman. A containerd gRPC endpoint on TCP without TLS is the Docker API problem again. Podman's containers.conf sets the confinement defaults every container inherits (HOST-CTR-014).",
+				"Secrets need a place too. A password passed as an environment variable is kept in clear text in the container's configuration, shown by docker inspect and inherited by every process inside. HOST-CTR-016 lists the variable names, never the values. A mounted secret file, read through the image's _FILE variable where it has one, can be limited to one user and changed on its own.",
 			}},
 			{"Trusting What You Pull", []string{
 				"docker pull takes whatever the registry returns for a tag. Two controls answer that today. Pinning an image by digest (name@sha256:...) means the bytes cannot change under the name. Signature verification with Sigstore cosign or Notation checks who published the image before it runs.",
@@ -38,7 +39,7 @@ var containersApps = []Module{
 			}},
 		},
 		KeyTerms:      []string{"Container", "Namespace", "Seccomp Profile", "Rootless Mode", "Content Trust", "Least Privilege"},
-		RelatedChecks: []string{"HOST-CTR-005", "HOST-CTR-006", "HOST-CTR-007", "HOST-CTR-008", "HOST-CTR-009", "HOST-CTR-010", "HOST-CTR-011", "HOST-CTR-012", "HOST-CTR-013", "HOST-CTR-014", "HOST-CTR-015"},
+		RelatedChecks: []string{"HOST-CTR-005", "HOST-CTR-006", "HOST-CTR-007", "HOST-CTR-008", "HOST-CTR-009", "HOST-CTR-010", "HOST-CTR-011", "HOST-CTR-012", "HOST-CTR-013", "HOST-CTR-014", "HOST-CTR-015", "HOST-CTR-016"},
 		Lab: []string{
 			"Run: openvapt demo --only HOST-CTR- --out a5 and sort the findings into daemon defaults, socket and group, per-container settings and image trust.",
 			"Compare the vulnerable and hardened daemon.json and hostconfig.json in internal/lab/fixtures_containers_apps.go line by line; for each difference, name the check that would notice it.",

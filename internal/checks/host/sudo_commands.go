@@ -1,0 +1,365 @@
+package host
+
+import (
+	"context"
+	"fmt"
+	"path"
+	"regexp"
+	"sort"
+	"strings"
+
+	"github.com/openvapt/openvapt/internal/check"
+	"github.com/openvapt/openvapt/internal/sys"
+)
+
+// Judging which commands a sudo rule allows. A rule that names one program is
+// often meant as a limit, but many programs can start a shell, open any file
+// or run another program, so the limit does not hold. Only the sudoers text
+// already read by readSudoers and /etc/passwd are used.
+
+// sudoRule is one command entry of a sudoers user specification, with the
+// aliases resolved and the run-as list and tags that apply to it.
+type sudoRule struct {
+	File    string
+	Who     string // the user or group as written, one entry per rule
+	Command string // "ALL", or a path with its arguments
+	Negated bool
+	AsRoot  bool // the rule lets the command run as root
+	NoExec  bool
+	SetEnv  bool
+	list    int // identifies the command list the entry came from
+}
+
+var (
+	sudoAliasLine = regexp.MustCompile(`^(User_Alias|Runas_Alias|Host_Alias|Cmnd_Alias|Cmd_Alias)\s+(.*)$`)
+	sudoAliasName = regexp.MustCompile(`^[A-Z][A-Z0-9_]*$`)
+	sudoTag       = regexp.MustCompile(`^(NO)?(PASSWD|EXEC|SETENV|LOG_INPUT|LOG_OUTPUT|MAIL|FOLLOW|INTERCEPT):\s*`)
+	sudoOption    = regexp.MustCompile(`^(ROLE|TYPE|APPARMOR_PROFILE|PRIVS|LIMITPRIVS|NOTBEFORE|NOTAFTER|TIMEOUT|CWD|CHROOT)=("[^"]*"|\S+)\s*`)
+	sudoDigest    = regexp.MustCompile(`^sha\d+:\S+\s+`)
+	sudoNextSpec  = regexp.MustCompile(`\s:\s+`)
+	progVersion   = regexp.MustCompile(`^([A-Za-z_+-]+?)[0-9.]*(\.(basic|tiny|nox|gtk3|athena))?$`)
+)
+
+// splitSudoers splits at a separator outside quotes and parentheses, leaving
+// characters escaped with a backslash alone.
+func splitSudoers(s string, sep byte) []string {
+	var out []string
+	depth, start, quoted := 0, 0, false
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case c == '\\':
+			i++
+		case c == '"':
+			quoted = !quoted
+		case quoted:
+		case c == '(':
+			depth++
+		case c == ')' && depth > 0:
+			depth--
+		case c == sep && depth == 0:
+			out = append(out, strings.TrimSpace(s[start:i]))
+			start = i + 1
+		}
+	}
+	return append(out, strings.TrimSpace(s[start:]))
+}
+
+// sudoAliases collects the alias definitions of every file. sudo resolves
+// them after reading everything, so order does not matter.
+func sudoAliases(lines []sudoLine) map[string][]string {
+	out := map[string][]string{}
+	for _, l := range lines {
+		m := sudoAliasLine.FindStringSubmatch(l.Text)
+		if m == nil {
+			continue
+		}
+		kind := strings.Replace(m[1], "Cmd_", "Cmnd_", 1)
+		for _, def := range sudoNextSpec.Split(m[2], -1) {
+			name, list, ok := strings.Cut(def, "=")
+			if ok {
+				out[kind+" "+strings.TrimSpace(name)] = splitSudoers(list, ',')
+			}
+		}
+	}
+	return out
+}
+
+// expandSudo replaces alias names in a list, keeping negation.
+func expandSudo(items []string, kind string, aliases map[string][]string, depth int) []string {
+	var out []string
+	for _, it := range items {
+		neg := strings.HasPrefix(it, "!")
+		name := strings.TrimSpace(strings.TrimLeft(it, "!"))
+		members, ok := aliases[kind+" "+name]
+		if !ok || depth > 8 || !sudoAliasName.MatchString(name) || name == "ALL" {
+			out = append(out, it)
+			continue
+		}
+		for _, m := range expandSudo(members, kind, aliases, depth+1) {
+			switch {
+			case neg && strings.HasPrefix(m, "!"):
+				m = strings.TrimSpace(m[1:])
+			case neg:
+				m = "!" + m
+			}
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// sudoRules returns every command entry of every user specification.
+func (v sudoersView) sudoRules() []sudoRule {
+	aliases := sudoAliases(v.Lines)
+	var out []sudoRule
+	list := 0
+	for _, l := range v.Lines {
+		if strings.HasPrefix(l.Text, "Defaults") || sudoAliasLine.MatchString(l.Text) {
+			continue
+		}
+		var who []string
+		for _, spec := range sudoNextSpec.Split(l.Text, -1) {
+			parts := splitSudoers(spec, '=')
+			if len(parts) < 2 {
+				continue
+			}
+			if who == nil {
+				// "alice, bob HOST": the first field is the user list once
+				// the spaces after its commas are gone.
+				left := regexp.MustCompile(`\s*,\s*`).ReplaceAllString(parts[0], ",")
+				f := strings.Fields(left)
+				if len(f) == 0 {
+					continue
+				}
+				who = expandSudo(strings.Split(f[0], ","), "User_Alias", aliases, 0)
+			}
+			list++
+			base := sudoRule{File: l.File, AsRoot: true, list: list}
+			for _, item := range splitSudoers(strings.TrimSpace(spec[strings.Index(spec, "=")+1:]), ',') {
+				if strings.HasPrefix(item, "(") {
+					if end := strings.Index(item, ")"); end > 0 {
+						base.AsRoot = sudoRunsAsRoot(item[1:end], aliases)
+						item = strings.TrimSpace(item[end+1:])
+					}
+				}
+				for {
+					if m := sudoOption.FindString(item); m != "" {
+						item = item[len(m):]
+						continue
+					}
+					m := sudoTag.FindString(item)
+					if m == "" {
+						break
+					}
+					switch strings.TrimSpace(m) {
+					case "NOEXEC:":
+						base.NoExec = true
+					case "EXEC:":
+						base.NoExec = false
+					case "SETENV:":
+						base.SetEnv = true
+					case "NOSETENV:":
+						base.SetEnv = false
+					}
+					item = item[len(m):]
+				}
+				for _, c := range expandSudo([]string{item}, "Cmnd_Alias", aliases, 0) {
+					r := base
+					if strings.HasPrefix(c, "!") {
+						r.Negated = true
+						c = strings.TrimSpace(c[1:])
+					}
+					r.Command = strings.ReplaceAll(strings.ReplaceAll(sudoDigest.ReplaceAllString(c, ""), `\,`, ","), `\=`, "=")
+					if r.Command == "" {
+						continue
+					}
+					for _, w := range who {
+						if w == "root" || w == "#0" || strings.HasPrefix(w, "!") {
+							continue
+						}
+						r.Who = w
+						out = append(out, r)
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
+// sudoRunsAsRoot reads the "(users : groups)" part of a rule. An empty user
+// list runs as the caller, so it does not give root's user id.
+func sudoRunsAsRoot(runas string, aliases map[string][]string) bool {
+	users, _, _ := strings.Cut(runas, ":")
+	for _, u := range expandSudo(splitSudoers(users, ','), "Runas_Alias", aliases, 0) {
+		if u == "ALL" || u == "root" || u == "#0" {
+			return true
+		}
+	}
+	return false
+}
+
+func nameSet(names string) map[string]bool {
+	out := map[string]bool{}
+	for _, n := range strings.Fields(names) {
+		out[n] = true
+	}
+	return out
+}
+
+var (
+	// Editors open any file once they run, whatever file the rule names.
+	sudoEditors = nameSet("vi vim vimdiff view nvim nano pico emacs ed ex joe mcedit micro visudo")
+	// Pagers and consoles offer a command that starts a shell.
+	sudoPagers = nameSet("less more most man gdb ftp sftp mysql mariadb psql sqlite screen tmux script irb")
+	// These run a command, script or program that their arguments name.
+	sudoRunners = nameSet("sh bash dash zsh ksh csh tcsh fish busybox python perl ruby lua node nodejs php tclsh expect awk gawk mawk nawk sed env xargs find nmap strace ltrace watch time timeout nice nohup ionice setsid stdbuf taskset chroot unshare nsenter flock socat ssh scp rsync tar zip make git docker podman nerdctl ctr lxc kubectl apt apt-get dpkg dnf yum rpm snap pip npm gem crontab at batch systemd-run systemctl journalctl su sudo runuser")
+	// These write any file, or change who may, when the arguments are free.
+	sudoWriters = nameSet("cp mv dd tee install ln chmod chown chgrp setfacl mount useradd usermod passwd chpasswd curl wget truncate")
+	// Of the runners, these open a prompt even without any argument.
+	sudoPrompts = nameSet("sh bash dash zsh ksh csh tcsh fish python lua node nodejs php tclsh expect su")
+)
+
+// sudoCommandWeakness says why one allowed command is no real limit, or "".
+func sudoCommandWeakness(r sudoRule) string {
+	prog, args, hasArgs := strings.Cut(r.Command, " ")
+	args = strings.TrimSpace(args)
+	switch {
+	case !strings.HasPrefix(prog, "/"):
+		return "" // ALL, sudoedit, list, or a regular expression
+	case strings.HasSuffix(prog, "/"):
+		return "allows every program in the folder"
+	case strings.ContainsAny(prog, "*?["):
+		return "the program name holds a wildcard"
+	}
+	name := path.Base(prog)
+	if m := progVersion.FindStringSubmatch(name); m != nil {
+		name = m[1]
+	}
+	free := !hasArgs || args == ""
+	wild := strings.ContainsAny(args, "*?[") && !strings.HasPrefix(args, "^")
+	none := args == `""`
+	switch {
+	case sudoEditors[name]:
+		return name + " is an editor, which can open and write any file as root (sudoedit is made for this)"
+	case sudoPagers[name] && !r.NoExec:
+		return name + " can start a shell from its own prompt"
+	case none && sudoPrompts[name]:
+		return name + " opens a prompt that runs any command"
+	case (free || wild) && sudoRunners[name]:
+		return name + " can run any command through its arguments, which the rule leaves open"
+	case (free || wild) && sudoWriters[name]:
+		return name + " can change any file through its arguments, which the rule leaves open"
+	case wild:
+		return "the arguments hold a wildcard, which also matches spaces and further arguments"
+	case r.SetEnv:
+		return "SETENV lets the caller set variables that change what the program loads"
+	}
+	return ""
+}
+
+// sudoRuleWeaknesses judges every rule. A user who may run everything already
+// is left out, because a narrower rule adds nothing to that.
+func sudoRuleWeaknesses(rules []sudoRule, service map[string]bool) []string {
+	unlimited := map[string]bool{}
+	excluded := map[int][]string{}
+	open := map[int]string{}
+	for _, r := range rules {
+		if r.Negated {
+			excluded[r.list] = append(excluded[r.list], r.Command)
+		} else if r.AsRoot && r.Command == "ALL" {
+			open[r.list] = "ALL"
+		}
+	}
+	for _, r := range rules {
+		if r.AsRoot && !r.Negated && r.Command == "ALL" && len(excluded[r.list]) == 0 {
+			unlimited[r.Who] = true
+		}
+	}
+	seen := map[string]bool{}
+	var bad []string
+	add := func(r sudoRule, text string) {
+		line := fmt.Sprintf("%s: %s: %s", r.File, r.Who, text)
+		if !seen[line] {
+			seen[line] = true
+			bad = append(bad, line)
+		}
+	}
+	for _, r := range rules {
+		if !r.AsRoot || r.Negated {
+			continue
+		}
+		if r.Command == "ALL" {
+			switch {
+			case len(excluded[r.list]) > 0:
+				add(r, "allows ALL except a list ("+strings.Join(excluded[r.list], ", ")+"): a copy of an excluded program under another name still runs")
+			case service[r.Who]:
+				add(r, "a service account may run every command as root")
+			}
+			continue
+		}
+		if unlimited[r.Who] {
+			continue
+		}
+		if why := sudoCommandWeakness(r); why != "" {
+			add(r, r.Command+": "+why)
+		}
+	}
+	sort.Strings(bad)
+	return bad
+}
+
+// serviceAccounts returns the system accounts (user id 1 up to uidMin) other
+// than those a person logs in with.
+func serviceAccounts(ctx context.Context, s sys.System) map[string]bool {
+	out := map[string]bool{}
+	text, _, ok := readText(ctx, s, "/etc/passwd")
+	if !ok {
+		return out
+	}
+	for _, line := range strings.Split(text, "\n") {
+		f := strings.Split(line, ":")
+		if len(f) < 7 {
+			continue
+		}
+		if uid, ok := atoi(f[2]); ok && uid > 0 && uid < 1000 {
+			out[f[0]] = true
+		}
+	}
+	return out
+}
+
+func init() {
+	check.Register(&check.Check{
+		ID:        "HOST-SUDO-004",
+		Title:     "Sudo Command Limits That Can Be Bypassed",
+		Domain:    check.DomainHost,
+		Severity:  check.High,
+		Category:  check.CatIdentity,
+		Effort:    check.EffortMedium,
+		CVSS:      "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
+		Summary:   "Checks sudo rules that look limited to certain commands but still give full root access.",
+		Rationale: "A rule that allows one program as root is only a limit when that program cannot do anything else. Editors open any file, pagers and database consoles start a shell, and tools such as find, tar, python or docker run whatever their arguments say. A list of forbidden commands does not help either: the sudoers manual itself warns that a user can copy an excluded program to another name. Whoever takes over such an account becomes root.",
+		Detection: "Reads /etc/sudoers and every file it includes, resolves the user, run-as and command aliases, and judges each command that may run as root. Reports ALL combined with ! exclusions; ALL given to a system account (user id below 1000); editors, and pagers or consoles without NOEXEC; shells, interpreters, package managers, container tools and similar programs, and tools that write files, when the rule leaves their arguments open or uses a wildcard in them; any other wildcard in a path or in arguments; a whole folder; and SETENV on a limited command. A user or group that already has ALL is not reported again for a narrower rule. The rule text is judged as written: host lists are not evaluated, and whether a named program exists is not checked.",
+		Fix:       "Give the exact command with fixed arguments, for example  /usr/bin/systemctl restart shop.service . For editing, use sudoedit with the exact file instead of an editor. For anything that needs choices, allow a small root-owned script that checks its input. Replace  ALL, !command  lists with a list of what is allowed. Edit with visudo and test from a second session.",
+		Verify:    "sudo -l -U <user>  lists only commands with fixed arguments, and re-run this check.",
+		Refs: []check.Ref{refSudoers,
+			{Title: "GTFOBins, programs that can bypass local restrictions", URL: "https://gtfobins.github.io/"},
+			{Title: "MITRE ATT&CK T1548.003, Abuse Elevation Control Mechanism: Sudo and Sudo Caching", URL: "https://attack.mitre.org/techniques/T1548/003/"}},
+		Standards: check.Standards{CWE: []string{"CWE-250", "CWE-184"}, NIST: []string{"AC-6", "AC-6(1)", "CM-7"}, CISTopic: "Restrict administrator privileges (CIS Controls v8.1 5.4)"},
+		Run: func(ctx context.Context, s sys.System) []check.Result {
+			v := readSudoers(ctx, s)
+			if !v.Found {
+				return []check.Result{check.SkipR("/etc/sudoers", "Not readable (run as root for this check)")}
+			}
+			rules := v.sudoRules()
+			if bad := sudoRuleWeaknesses(rules, serviceAccounts(ctx, s)); len(bad) > 0 {
+				return []check.Result{check.FailR("/etc/sudoers", "Sudo rules meant as a limit can give full root access", bad...)}
+			}
+			if len(v.Unreadable) > 0 {
+				return []check.Result{check.IncompleteR("/etc/sudoers", "Some sudoers files could not be read", v.Unreadable...)}
+			}
+			return []check.Result{check.PassR("/etc/sudoers", fmt.Sprintf("%d sudo command rule(s) read; none allows a known way around its limit", len(rules)))}
+		},
+	})
+}

@@ -63,6 +63,7 @@ var stacks = []Module{
 			}},
 			{"Stale Rules", []string{
 				"Rules outlive the services they were added for. Each single-port allow rule should match something that listens; if it does not, delete it or write down why it stays. Ranges (for passive FTP or media) are reviewed by hand.",
+				"Rules also have to come back. They live in the kernel and are gone after a restart unless a service loads them. NET-FW-007 asks systemd whether the firewall in use starts at boot, and whether two firewall services would overwrite each other.",
 			}},
 			{"Docker and the Firewall", []string{
 				"Docker writes its own iptables rules for published ports (-p 8080:80) into the nat table and the DOCKER chain. Traffic reaches them before ufw's rules or the INPUT policy. A container port can therefore be open to the world while ufw reports it denied. Publish on 127.0.0.1 behind a reverse proxy, or filter in the DOCKER-USER chain, which Docker evaluates first and never overwrites.",
@@ -72,7 +73,7 @@ var stacks = []Module{
 			}},
 		},
 		KeyTerms:      []string{"Firewall", "Default Deny", "Attack Surface", "Stale Rule"},
-		RelatedChecks: []string{"NET-FW-003", "NET-FW-004", "NET-FW-005", "NET-FW-006"},
+		RelatedChecks: []string{"NET-FW-003", "NET-FW-004", "NET-FW-005", "NET-FW-006", "NET-FW-007"},
 		Lab: []string{
 			"Run: openvapt demo --only NET-FW-,NET-LSN- --out p12 and read the exposure map in NET-FW-006 for both labs (--lab vulnerable and --lab hardened).",
 			"On a test machine with ufw: ufw status verbose  and  ss -tlnp ; pair every ALLOW rule with a listening socket by hand.",

@@ -81,7 +81,8 @@ type hostConfigMore struct {
 // containerUser is the subset of config.v2.json these checks read.
 type containerUser struct {
 	Config struct {
-		User string `json:"User"`
+		User string   `json:"User"`
+		Env  []string `json:"Env"`
 	} `json:"Config"`
 }
 
@@ -89,6 +90,7 @@ type containerInfo struct {
 	id   string
 	host hostConfigMore
 	user string
+	env  []string // name=value; only names may reach a report
 	// userKnown is false when config.v2.json could not be read.
 	userKnown bool
 }
@@ -121,6 +123,7 @@ func containersMore(ctx context.Context, s sys.System) ([]containerInfo, bool) {
 			var cu containerUser
 			if json.Unmarshal(cr.Data, &cu) == nil {
 				ci.user = cu.Config.User
+				ci.env = cu.Config.Env
 				ci.userKnown = true
 			}
 		}

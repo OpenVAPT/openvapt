@@ -66,6 +66,7 @@ var practitioner = []Module{
 			}},
 			{"Limits, Key Files and Post-Quantum Key Exchange", []string{
 				"Limits keep a flood of half-open logins from crowding out administrators. HOST-SSH-014 reads MaxStartups, MaxSessions, ClientAliveInterval and ClientAliveCountMax. It fails when unauthenticated connections are allowed beyond 10:30:60, or when dead sessions are never ended.",
+				"Two more settings narrow the door. AllowGroups names who may log in at all, so a new account gets no remote access by accident (HOST-SSH-017, for information). RequiredRSASize refuses old short keys that nobody remembers (HOST-SSH-018).",
 				"A private key is only as private as its file. HOST-SSH-016 looks at the permissions of each account's .ssh folder and of the id_ files in it, and fails when group or others have any access. It never reads a key. Treat a key that others could read as copied, and replace it.",
 				"OpenSSH 9.0 and later offer a hybrid post-quantum key exchange by default, and an old KexAlgorithms line can remove it without anyone noticing. HOST-SSH-015 is informational. It reports a server that offers neither mlkem768x25519-sha256 nor sntrup761x25519-sha512. Module P29 explains why this matters.",
 			}},
