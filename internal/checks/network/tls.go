@@ -219,7 +219,7 @@ func init() {
 		Rationale: "TLS 1.0 and 1.1 were formally deprecated by RFC 8996 in 2021. They rely on outdated constructions (e.g. SHA-1 in the handshake) and fail PCI DSS and most compliance baselines.",
 		Detection: "For each local TLS port and site name, attempts a handshake with 127.0.0.1 limited to TLS 1.0 only, then TLS 1.1 only. A completed handshake fails the check. Each of those two probes offers every older cipher suite the Go TLS library still implements, including RSA key exchange, 3DES, RC4 and CBC with SHA-1, which the library leaves out by default, so a server that speaks an old protocol only with those suites is not read as refusing it. Export-grade, NULL and anonymous suites are not implemented by the library and cannot be offered: a server that accepts TLS 1.0 or 1.1 only with such a suite is reported as refusing them, and needs a dedicated TLS scanner to find.",
 		Fix:       "Apache: SSLProtocol -all +TLSv1.2 +TLSv1.3 . nginx: ssl_protocols TLSv1.2 TLSv1.3; . Postfix/Dovecot: set the minimum protocol to TLSv1.2. Reload the service afterwards.",
-		Verify:    "openssl s_client -connect 127.0.0.1:443 -tls1_1 </dev/null  should fail to connect.",
+		Verify:    "openssl s_client -connect 127.0.0.1:443 -tls1_1 -cipher 'ALL:@SECLEVEL=0' </dev/null  should fail to connect. Without that cipher list a current openssl refuses TLS 1.1 itself and proves nothing.",
 		Refs:      refTLS,
 		Standards: check.Standards{CWE: []string{"CWE-326", "CWE-327"}, OWASP: []string{"A04:2025"}, WSTG: []string{"WSTG-CRYP-01"}, ASVS: []string{"12.1.1"}, NIST: []string{"SC-8", "SC-13"}, CISTopic: "TLS protocol versions"},
 		Run: withGaps(func(ctx context.Context, s sys.System) []check.Result {

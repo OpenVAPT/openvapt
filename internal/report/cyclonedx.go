@@ -101,6 +101,7 @@ func (r *Report) CycloneDX() ([]byte, error) {
 	if inv.OS == "" {
 		b.Metadata.Component.Name = "unknown"
 	}
+	b.Metadata.Properties = append(b.Metadata.Properties, cdxProperty{"openvapt:libraries-searched", "Web document roots, /srv and /opt"})
 	if inv.Simulated {
 		b.Metadata.Properties = append(b.Metadata.Properties, cdxProperty{"openvapt:simulated", "A simulated lab server, not a real machine"})
 	}

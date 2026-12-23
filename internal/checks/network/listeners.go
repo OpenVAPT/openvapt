@@ -19,9 +19,10 @@ var dataPorts = map[int]string{
 	1883: "MQTT broker (no TLS)", 9092: "Kafka", 4222: "NATS", 61616: "ActiveMQ OpenWire",
 }
 
-// cleartextPorts are legacy services that send credentials unencrypted.
+// cleartextPorts are legacy services that send credentials unencrypted. POP3
+// and IMAP are not among them: they can use STARTTLS, which NET-MAIL-005 tests.
 var cleartextPorts = map[int]string{
-	21: "FTP", 23: "Telnet", 69: "TFTP", 110: "POP3 (no TLS)", 143: "IMAP (no TLS)",
+	21: "FTP", 23: "Telnet", 69: "TFTP",
 	512: "rexec", 513: "rlogin", 514: "rsh", 161: "SNMP (v1/v2c community strings)", 389: "LDAP (no TLS)", 873: "rsync daemon",
 }
 
@@ -101,9 +102,9 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N",
 		Summary:   "Checks for Telnet, FTP, rsh/rlogin, TFTP, plain POP3/IMAP/LDAP, SNMP v1/v2c and rsync daemons on network-reachable addresses.",
 		Rationale: "These protocols send passwords and data unencrypted, so anyone on the path can read or alter them. Most also have weak or no authentication.",
-		Detection: "Matches network-reachable listening ports from /proc/net against well-known cleartext service ports, and names the program behind each port when /proc/<pid>/fd shows it.",
-		Fix:       "Replace with encrypted equivalents: SSH/SFTP instead of Telnet/FTP/rsh, IMAPS (993)/POP3S (995), LDAPS (636), SNMPv3. Disable the old service: systemctl disable --now <unit>.",
-		Verify:    "ss -tulpn  should not show ports 21, 23, 69, 110, 143, 161, 389, 512-514 or 873 on public addresses.",
+		Detection: "Matches network-reachable listening ports from /proc/net against well-known cleartext service ports, and names the program behind each port when /proc/<pid>/fd shows it. POP3 and IMAP are judged by NET-MAIL-005, because they can use STARTTLS.",
+		Fix:       "Replace with encrypted equivalents: SSH/SFTP instead of Telnet/FTP/rsh, LDAPS (636), SNMPv3. Disable the old service: systemctl disable --now <unit>.",
+		Verify:    "ss -tulpn  should not show ports 21, 23, 69, 161, 389, 512-514 or 873 on public addresses.",
 		Refs:      []check.Ref{{Title: "NIST SP 800-123, Guide to General Server Security", URL: "https://csrc.nist.gov/pubs/sp/800/123/final"}},
 		Standards: check.Standards{CWE: []string{"CWE-319"}, OWASP: []string{"A04:2025"}, NIST: []string{"SC-8", "CM-7"}, CISTopic: "Remove insecure legacy services"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
@@ -133,6 +134,10 @@ func label(port int) string {
 		}
 	}
 	switch port {
+	case 110:
+		return " (POP3, see NET-MAIL-005)"
+	case 143:
+		return " (IMAP, see NET-MAIL-005)"
 	case 22:
 		return " (SSH)"
 	case 25:

@@ -371,7 +371,7 @@ func registerMailChecks() {
 		Summary:   "Postfix or Dovecot permits plaintext authentication without requiring TLS.",
 		Rationale: "Credentials sent before transport encryption can be observed by any party able to intercept the connection.",
 		Detection: "Reads Postfix main.cf and the Dovecot configuration. Postfix fails when smtpd_tls_auth_only is set to no, or when smtpd_sasl_auth_enable is yes while smtpd_tls_auth_only is not set (its default is no) and smtpd_tls_security_level is not encrypt. Dovecot fails on disable_plaintext_auth = no (2.3 and older) or auth_allow_cleartext = yes (2.4 and newer). Authentication enabled only in master.cf is not seen.",
-		Fix:       "Set smtpd_tls_auth_only = yes, and disable_plaintext_auth = yes (Dovecot 2.3) or auth_allow_cleartext = no (Dovecot 2.4). Use implicit TLS on ports 465, 993, and 995. STARTTLS assessment is out of scope.",
+		Fix:       "Set smtpd_tls_auth_only = yes, and disable_plaintext_auth = yes (Dovecot 2.3) or auth_allow_cleartext = no (Dovecot 2.4). Use implicit TLS on ports 465, 993, and 995. NET-MAIL-005 tests whether STARTTLS is offered.",
 		Verify:    "Confirm the effective mail configuration and that unauthenticated plaintext sessions do not advertise AUTH.",
 		Refs:      []check.Ref{{Title: "Dovecot Authentication Settings", URL: "https://doc.dovecot.org/main/core/config/auth/settings.html"}, {Title: "Postfix Configuration Parameters, smtpd_tls_auth_only", URL: "https://www.postfix.org/postconf.5.html#smtpd_tls_auth_only"}},
 		Standards: dataStandards("NET-DB-013"),
