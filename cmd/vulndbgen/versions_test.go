@@ -13,11 +13,7 @@ func TestOSVersionsKeptWithoutUsableRange(t *testing.T) {
 		want int
 	}{{"GIT", 1}, {"ECOSYSTEM", 0}} {
 		r := osvRecord{ID: "X", Severity: high}
-		r.Affected = make([]struct {
-			Package  struct{ Name, Ecosystem string }
-			Ranges   []vulndb.Range
-			Versions []string
-		}, 1)
+		r.Affected = make([]osvAffected, 1)
 		r.Affected[0].Package.Name, r.Affected[0].Package.Ecosystem = "sudo", "Debian:12"
 		r.Affected[0].Ranges = []vulndb.Range{{Type: c.kind}}
 		r.Affected[0].Versions = []string{"1.0"}

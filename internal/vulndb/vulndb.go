@@ -51,6 +51,23 @@ type Affected struct {
 	Package   string
 	Ranges    []Range
 	Versions  []string
+	// Also names further packages with exactly these ranges. Red Hat and SUSE
+	// list every binary package of an erratum, so one row holds them all.
+	Also []string `json:",omitempty"`
+}
+
+// names reports whether the row is for the package.
+func (a Affected) names(pkg string) bool {
+	return a.Package == pkg || slices.Contains(a.Also, pkg)
+}
+
+// Exploited is one entry of the CISA Known Exploited Vulnerabilities
+// catalogue. Dates are YYYY-MM-DD, or empty when the feed gave none.
+type Exploited struct {
+	CVE        string
+	Added      string `json:",omitempty"`
+	Due        string `json:",omitempty"`
+	Ransomware bool   `json:",omitempty"`
 }
 type Advisory struct {
 	ID         string
@@ -64,9 +81,17 @@ type Advisory struct {
 	References []string
 	KEV        bool
 	Affected   []Affected
+	// Exploited holds the catalogue entries behind KEV. A snapshot built
+	// before this field existed has none, even where KEV is true.
+	Exploited []Exploited `json:",omitempty"`
 	// Streams names the module streams (nodejs:14) an erratum is for.
 	Streams []string `json:",omitempty"`
 }
+
+// Unrated is the severity of an advisory whose publisher gives no rating and
+// whose CVEs no other publisher in the snapshot rates.
+const Unrated = "unrated"
+
 type Snapshot struct {
 	Header     Header
 	Advisories []Advisory
@@ -133,7 +158,7 @@ func Embedded() (Snapshot, error) {
 	return embeddedSnap, embeddedErr
 }
 
-// maxSnapshot caps uncompressed snapshot bytes; a full build is about 105 MiB.
+// maxSnapshot caps uncompressed snapshot bytes; a full build is about 170 MiB.
 const maxSnapshot = 256 << 20
 
 // Decode reads a gzip-compressed JSON snapshot.
@@ -212,6 +237,9 @@ func decode(r io.Reader, headerOnly bool) (Snapshot, error) {
 					for j := range x.Ranges {
 						x.Ranges[j].Type = intern(x.Ranges[j].Type)
 					}
+					for j := range x.Also {
+						x.Also[j] = intern(x.Also[j])
+					}
 				}
 				a.Severity = intern(a.Severity)
 				s.Advisories = append(s.Advisories, a)
@@ -280,10 +308,15 @@ func (s *Snapshot) buildIndex() {
 	for i, a := range s.Advisories {
 		seen := map[string]bool{}
 		for _, p := range a.Affected {
-			k := indexKey(p.Ecosystem, p.Package)
-			if !seen[k] {
-				seen[k] = true
-				s.index[k] = append(s.index[k], i)
+			for n := -1; n < len(p.Also); n++ {
+				name := p.Package
+				if n >= 0 {
+					name = p.Also[n]
+				}
+				if k := indexKey(p.Ecosystem, name); !seen[k] {
+					seen[k] = true
+					s.index[k] = append(s.index[k], i)
+				}
 			}
 		}
 	}
@@ -334,7 +367,7 @@ func (s Snapshot) Match(ecosystem, packageName, version string) []Match {
 	var out []Match
 	visit := func(a Advisory) {
 		for _, p := range a.Affected {
-			if p.Ecosystem != ecosystem || p.Package != packageName {
+			if p.Ecosystem != ecosystem || !p.names(packageName) {
 				continue
 			}
 			if how, ok := affectedBy(p, version); ok {
@@ -376,7 +409,7 @@ func (s Snapshot) MatchStream(ecosystem, packageName, version, stream string) []
 func FixedVersion(a Advisory, ecosystem, packageName, version string) string {
 	best := ""
 	for _, p := range a.Affected {
-		if p.Ecosystem != ecosystem || p.Package != packageName {
+		if p.Ecosystem != ecosystem || !p.names(packageName) {
 			continue
 		}
 		for _, r := range p.Ranges {
@@ -406,6 +439,28 @@ func CVEs(a Advisory) []string {
 		if i := strings.Index(id, "CVE-"); i >= 0 {
 			out = append(out, id[i:])
 		}
+	}
+	return out
+}
+
+// ExploitNotes gives one evidence line per CISA catalogue entry behind an
+// advisory, or none when the snapshot holds no entry details.
+func (a Advisory) ExploitNotes() []string {
+	var out []string
+	for _, x := range a.Exploited {
+		line := x.CVE + ": listed in the CISA Known Exploited Vulnerabilities catalogue"
+		if x.Added != "" {
+			line = x.CVE + ": added to the CISA Known Exploited Vulnerabilities catalogue on " + x.Added
+		}
+		if x.Due != "" {
+			line += "; the due date " + x.Due + " applies to US federal agencies"
+		}
+		if x.Ransomware {
+			line += "; known ransomware use: yes"
+		} else {
+			line += "; known ransomware use: unknown"
+		}
+		out = append(out, line)
 	}
 	return out
 }
@@ -463,7 +518,7 @@ func eventsUnderstood(eco string, events []Event) bool {
 }
 
 // eventVersion returns the version an event refers to and its kind.
-// otherModuleStream reports a Rocky or AlmaLinux range fixed by a module build
+// otherModuleStream reports a Red Hat, Rocky or AlmaLinux range fixed by a module build
 // (nodejs:14) that cannot apply to version v: v is not a module build, or has
 // a different leading version number. OSV ranges name no stream, so every
 // older stream would otherwise fall below a newer stream's fix. Streams that
@@ -571,8 +626,10 @@ func comparator(eco, kind string) func(string, string) int {
 	switch {
 	case strings.HasPrefix(eco, "Debian:"), strings.HasPrefix(eco, "Ubuntu:"):
 		return DebianCompare
-	case strings.HasPrefix(eco, "AlmaLinux:"), strings.HasPrefix(eco, "Rocky Linux:"):
+	case strings.HasPrefix(eco, "AlmaLinux:"), strings.HasPrefix(eco, "Rocky Linux:"), strings.HasPrefix(eco, "Red Hat:"):
 		return RPMCompare
+	case strings.HasPrefix(eco, "SUSE:"), strings.HasPrefix(eco, "openSUSE:"):
+		return SUSECompare
 	case strings.HasPrefix(eco, "Alpine:"):
 		return AlpineCompare
 	case eco == "npm", eco == "Go", eco == "crates.io":
