@@ -358,9 +358,11 @@ for code in 2 137; do
 	if GREP_FAILS_WITH=$code PATH="$W/badgrep:$W/cosign-ok:$PATH" sh "$W/install.sh" --version v0.0.0-alpha.1 --dir "$W/b3old" >"$W/o" 2>&1; then fail "a bundle was accepted although grep failed with $code"; fi
 	grep -q "is not in the format OpenVAPT releases use" "$W/o" || { cat "$W/o"; fail "grep failed with $code: unclear message"; }
 done
+[ ! -s "$W/cosign.log" ] || fail "a bundle reached cosign although grep failed"
 bundles "$NEWFORMAT"
 head -c 1100000 /dev/zero | tr '\0' ' ' >>"$W/rel/download/v0.0.0-alpha.1/SHA256SUMS.sigstore.json"
 if PATH="$W/cosign-ok:$PATH" sh "$W/install.sh" --version v0.0.0-alpha.1 --dir "$W/b3old" >"$W/o" 2>&1; then fail "a bundle larger than 1 MiB was accepted"; fi
+grep -q "is not in the format OpenVAPT releases use" "$W/o" || { cat "$W/o"; fail "a bundle larger than 1 MiB: unclear message"; }
 [ ! -e "$W/b3old/openvapt" ] || fail "a refused bundle left a binary"
 bundles "$NEWFORMAT"
 pass "an old-format signature bundle is refused before cosign sees it, and nothing is installed"
