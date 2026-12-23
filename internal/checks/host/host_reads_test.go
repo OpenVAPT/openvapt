@@ -244,6 +244,20 @@ func TestPolkitRules(t *testing.T) {
 		{"harmless table", rule(strings.Replace(defaultPrivsRule, "{}", "{ 'x': [ 'yes', 'yes', 'yes' ] }", 1)), check.Pass, ""},
 		{"table with a change", rule(strings.Replace(defaultPrivsRule, "i = 1", "return null", 1)), check.Incomplete, "simple rules"},
 		{"log that is no script", rule(`polkit.log("a" action.id);`), check.Incomplete, "simple rules"},
+		{"comment that ends early", "// note\r" + rule(`return polkit.Result.YES;`), check.Incomplete, "simple rules"},
+		{"comment that ends at a line separator", "// note\u2028" + rule(`return polkit.Result.YES;`), check.Incomplete, "simple rules"},
+		{"Windows line ends", "// note\r\n" + rule("return polkit.Result.YES;\r"+"\n"), check.Fail, ""},
+		{"rule inside an admin rule", "polkit.addAdminRule((polkit.addRule(function(){return 'yes';}), function(){return ['unix-group:wheel'];}));", check.Incomplete, "simple rules"},
+		{"broken admin rule", "polkit.addAdminRule(function(a, s) { return ['unix-group:wheel' 'x']; });" + rule(`return polkit.Result.NO;`), check.Incomplete, "simple rules"},
+		{"admin rule with a condition", "polkit.addAdminRule(function(a, s) { if (a.id == 'x') { return ['unix-group:ops', 'unix-user:ann']; } return []; });", check.Pass, ""},
+		{"one wide group refused", rule(`if (subject.isInGroup("www-data")) return polkit.Result.NO; if (` + exec + `) return polkit.Result.YES;`), check.Fail, "any account, org"},
+		{"all but one wide group", rule(`if (!subject.isInGroup("www-data")) return polkit.Result.YES;`), check.Fail, ""},
+		{"one wide group", rule(`if (subject.isInGroup("Domain Users")) return polkit.Result.YES;`), check.Fail, "in the group domain users"},
+		{"over the network only", rule(`if (` + exec + ` && subject.active && !subject.local) return polkit.Result.YES;`), check.Fail, "over the network"},
+		{"in the background only", rule(`if (` + exec + ` && !subject.active && subject.local) return polkit.Result.YES;`), check.Fail, "in the background"},
+		{"flag inside a pattern", rule(`if (/(?i)exec/.test(action.id)) return polkit.Result.NO;`), check.Incomplete, "simple rules"},
+		{"flag after a pattern", rule(`if (/EXEC$/i.test(action.id)) return polkit.Result.YES;`), check.Fail, ""},
+		{"octal number", rule(`if (action.id.indexOf("exec") == 032) return polkit.Result.YES;`), check.Incomplete, "simple rules"},
 		{"empty", "", check.Pass, ""},
 	} {
 		f := empty()
@@ -280,6 +294,18 @@ func TestPolkitFilesAndOrder(t *testing.T) {
 		{"pkla and an unknown version", map[string]string{etc + "10-a.rules": "", local + "a.pkla": pkla}, nil, check.Incomplete, "not clear"},
 		{"pkla on an old polkit with rules of packages", map[string]string{etc + "60-libvirt.rules": no, local + "a.pkla": pkla}, oldPolkit, check.Fail, polkitPkla},
 		{"rules on an old polkit", map[string]string{etc + "10-a.rules": yes}, oldPolkit, check.Pass, "have no effect"},
+		{"old polkit and a default rule that somebody made", map[string]string{etc + polkitDefault: "", local + "a.pkla": pkla}, oldPolkit, check.Incomplete, "not clear"},
+		{"default rule in etc", map[string]string{etc + polkitDefault: "", local + "a.pkla": pkla}, nil, check.Pass, "are not used"},
+		{"rule that polkitd may not read", map[string]string{etc + "10-a.rules": no, etc + "20-a.rules": yes}, func(f *sys.Fake) {
+			f.Infos[etc+"10-a.rules"] = sys.FileInfo{Path: etc + "10-a.rules", Mode: 0o600}
+		}, check.Incomplete, "polkitd"},
+		{"rule that polkitd reads through its group", map[string]string{etc + "10-a.rules": no, etc + "20-a.rules": yes, "/etc/passwd": "polkitd:x:990:991::/:/sbin/nologin\n"}, func(f *sys.Fake) {
+			f.Infos[etc+"10-a.rules"] = sys.FileInfo{Path: etc + "10-a.rules", Mode: 0o640, GID: 991}
+		}, check.Pass, ""},
+		{"pkla group in capitals", map[string]string{local + "a.pkla": strings.Replace(pkla, "unix-user:*", "unix-group:Domain Users", 1)}, nil, check.Fail, ""},
+		{"pkla that refuses one wide group", map[string]string{local + "a.pkla": strings.Replace(pkla, "unix-user:*", "unix-group:users", 1) + strings.ReplaceAll(strings.Replace(pkla, "unix-user:*", "unix-group:www-data", 1), "=yes", "=no")}, nil, check.Fail, "group users"},
+		{"pkla for the background", map[string]string{local + "a.pkla": "[a]\nIdentity=unix-user:*\nAction=*\nResultInactive=yes\n"}, nil, check.Fail, "in the background"},
+		{"shipped helper", map[string]string{etc + pklaCompat: "polkit.addAdminRule(function(action, subject) {" + strings.Replace(pklaAdminRule, "/pkla", "/usr/bin/pkla", 1) + "});\n" + compat}, nil, check.Pass, ""},
 		{"folder left over from an old polkit", map[string]string{share + polkitDefault: "", etc + "10-a.rules": yes, local + "a.pkla": pkla}, oldPolkit, check.Fail, etc + "10-a.rules"},
 		{"helper that also grants", map[string]string{etc + pklaCompat: strings.Replace(compat, "return null", "return 'yes'", 1)}, nil, check.Incomplete, pklaCompat},
 		{"pkla for a small group", map[string]string{local + "a.pkla": strings.Replace(pkla, "unix-user:*", "unix-group:wheel;unix-user:ann", 1)}, nil, check.Pass, ""},
@@ -424,6 +450,13 @@ func TestSSHHostKeys(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) { want(t, "HOST-SSH-020", f, c.status, c.contains) })
 	}
 	want(t, "HOST-SSH-020", empty(), check.Skip, "")
+	// Without root a hidden part can name the key again.
+	hidden := empty()
+	hidden.Files["/etc/ssh/sshd_config"] = "Include /etc/ssh/sshd_config.d/*.conf\nHostKey /etc/ssh/ssh_host_ed25519_key\n"
+	hidden.Files["/etc/ssh/sshd_config.d/a.conf"] = "HostKey /etc/ssh/ssh_host_rsa_key\n"
+	hidden.Denied = map[string]bool{"/etc/ssh/sshd_config.d/a.conf": true}
+	hidden.Files[rsa] = key("ssh-rsa", 2048)
+	want(t, "HOST-SSH-020", hidden, check.Incomplete, "2048 bits")
 	// A private key is never opened, and one without its public half is named.
 	f := empty()
 	f.Files["/etc/ssh/ssh_host_rsa_key"] = "x"

@@ -16,11 +16,32 @@ import (
 // it is not understood as a whole, and the check says so: it never guesses.
 // Nothing is executed.
 
+// polkitCaller is an ordinary account: the wide groups it is in, in lower
+// case, and its session. local means at a seat of this machine, and active
+// that the session is the one in the foreground; logind calls a login over
+// the network active as well.
+type polkitCaller struct {
+	groups        []string
+	local, active bool
+}
+
+// session numbers the three answers that a .pkla file and SUSE's table give:
+// any, inactive and active.
+func (c polkitCaller) session() int {
+	switch {
+	case !c.local:
+		return 0
+	case !c.active:
+		return 1
+	}
+	return 2
+}
+
 // polkitRequest is one question to polkit: may an ordinary account do action?
 type polkitRequest struct {
-	action  string
-	console bool
-	vars    map[string]bool
+	polkitCaller
+	action string
+	vars   map[string]bool
 }
 
 type (
@@ -31,7 +52,7 @@ type (
 )
 
 type jsToken struct {
-	kind byte // 'i' name, 's' text, 'x' text with an escape, 'n' number, 'r' pattern, 'p' sign, 0 end
+	kind byte // 'i' name, 's' text, 'x' text with an escape, 'n' number, 'r' pattern, 'R' pattern with the flag i, 'p' sign, 0 end
 	text string
 	line bool // first on its line
 }
@@ -53,6 +74,11 @@ func jsName(c byte) bool {
 
 // jsTokens splits a script into words and drops the comments.
 func jsTokens(src string) []jsToken {
+	// JavaScript ends a line, and so a comment, at these characters too. An
+	// editor that does not would show a rule as part of a comment.
+	if src = strings.ReplaceAll(src, "\r\n", "\n"); strings.ContainsAny(src, "\r\u2028\u2029") {
+		panic(errPolkit)
+	}
 	var out []jsToken
 	line := true
 	for i := 0; i < len(src); {
@@ -117,7 +143,7 @@ func jsTokens(src string) []jsToken {
 			}
 			t.kind, t.text = 'r', src[i+1:j]
 			if j++; j < len(src) && src[j] == 'i' {
-				t.text = "(?i)" + t.text
+				t.kind = 'R'
 				j++
 			}
 			if j < len(src) && jsName(src[j]) {
@@ -142,6 +168,7 @@ type polkitParser struct {
 	toks            []jsToken
 	at, depth       int
 	action, subject string // what the rule calls its two parameters
+	admin           bool   // inside addAdminRule, which returns a list of identities
 	vars            map[string]bool
 }
 
@@ -229,8 +256,11 @@ func polkitFileRules(f textFile, pkla polkitRule) (rules []polkitRule, ok bool) 
 		switch {
 		case p.take(";"):
 			continue
-		case p.take("polkit", ".", "addAdminRule"): // who is asked for a password
-			p.group("(", ")")
+		case p.take("polkit", ".", "addAdminRule", "("): // who is asked for a password
+			p.admin = true
+			p.rule(f.Path, pkla)
+			p.admin = false
+			p.need(")")
 		default:
 			p.need("polkit", ".", "addRule", "(")
 			rules = append(rules, p.rule(f.Path, pkla))
@@ -257,30 +287,35 @@ func (p *polkitParser) rule(file string, pkla polkitRule) polkitRule {
 	}
 	from := p.at
 	body := p.group("{", "}")
-	if sameScript(body, pklaHelperRule) {
+	switch {
+	case p.admin && sameScript(body, pklaAdminRule):
+		return polkitRule{}
+	case p.admin:
+	case sameScript(body, pklaHelperRule):
 		return pkla
-	}
-	if table := defaultPrivs(body); table != nil {
-		return polkitRule{file: file, answer: func(action string, console bool) string {
-			i := 0
-			if console {
-				i = 2
-			}
-			return table[action][i]
-		}}
+	default:
+		if table := defaultPrivs(body); table != nil {
+			return polkitRule{file: file, answer: func(action string, c polkitCaller) string { return table[action][c.session()] }}
+		}
 	}
 	p.at = from
 	steps := p.block()
-	return polkitRule{file: file, answer: func(action string, console bool) string {
-		answer, _ := polkitRun(steps, &polkitRequest{action, console, map[string]bool{}})
+	return polkitRule{file: file, answer: func(action string, c polkitCaller) string {
+		answer, _ := polkitRun(steps, &polkitRequest{c, action, map[string]bool{}})
 		return answer
 	}}
 }
 
-// The bodies of two rules that come with a system, and that go beyond the
+// The bodies of three rules that come with a system, and that go beyond the
 // small shape. A rule counts as one of them only when it is the same word for
 // word, apart from comments, the folder of the helper and the table.
 const (
+	pklaAdminRule = `
+		var res = polkit.spawn(['/pkla-admin-identities']);
+		if (res == '') return null;
+		var identities = res.split('\n');
+		if (identities[identities.length - 1] == '') identities.pop()
+		return identities;`
 	pklaHelperRule = `
 		var params = ['/pkla-check-authorization', subject.user, subject.local ? 'true' : 'false',
 			subject.active ? 'true' : 'false', action.id];
@@ -429,6 +464,13 @@ func (p *polkitParser) statement() []polkitStep {
 func (p *polkitParser) result() string {
 	if t := p.peek(); t.line || p.is(";") || p.is("}") || p.take("null") || p.take("undefined") {
 		return ""
+	} else if p.admin {
+		for p.need("["); !p.take("]"); {
+			if p.next('s'); !p.take(",") && !p.is("]") {
+				panic(errPolkit)
+			}
+		}
+		return "list"
 	} else if t.kind == 's' {
 		if p.at++; !polkitAnswer(t.text) {
 			panic(errPolkit)
@@ -533,9 +575,9 @@ func (p *polkitParser) atom() (polkitCond, int) {
 		}
 		p.need(p.subject, ".", "user")
 		return func(*polkitRequest) bool { return !same }, atomCompared
-	case t.kind == 'r': // /pattern/.test(action.id)
+	case t.kind == 'r', t.kind == 'R': // /pattern/.test(action.id)
 		p.at++
-		re := polkitPattern(t.text)
+		re := polkitPattern(t)
 		p.need(".", "test", "(", p.action, ".", "id", ")")
 		return func(r *polkitRequest) bool { return re.MatchString(r.action) }, atomBool
 	case p.take("["): // ["name", "name"].indexOf(action.id)
@@ -566,7 +608,7 @@ func (p *polkitParser) atom() (polkitCond, int) {
 		method := p.next('i')
 		p.need("(")
 		arg := p.peek()
-		if p.at++; arg.kind != 's' && (arg.kind != 'r' || method != "match") {
+		if p.at++; arg.kind != 's' && (arg.kind != 'r' && arg.kind != 'R' || method != "match") {
 			panic(errPolkit)
 		}
 		p.need(")")
@@ -580,7 +622,7 @@ func (p *polkitParser) atom() (polkitCond, int) {
 		case "includes":
 			return func(r *polkitRequest) bool { return strings.Contains(r.action, arg.text) }, atomBool
 		case "match": // a text is a pattern here too
-			re := polkitPattern(arg.text)
+			re := polkitPattern(arg)
 			return func(r *polkitRequest) bool { return re.MatchString(r.action) }, atomTruthy
 		}
 	case t.text == p.subject:
@@ -590,13 +632,15 @@ func (p *polkitParser) atom() (polkitCond, int) {
 			same := p.equal()
 			p.next('s')
 			return func(*polkitRequest) bool { return !same }, atomCompared
-		case "local", "active":
-			return func(r *polkitRequest) bool { return r.console }, atomBool
+		case "local":
+			return func(r *polkitRequest) bool { return r.local }, atomBool
+		case "active":
+			return func(r *polkitRequest) bool { return r.active }, atomBool
 		case "isInGroup", "isInNetGroup":
 			p.need("(")
-			wide := slices.Contains(broadGroups, strings.ToLower(p.next('s'))) && member == "isInGroup"
+			group := strings.ToLower(p.next('s'))
 			p.need(")")
-			return func(*polkitRequest) bool { return wide }, atomBool
+			return func(r *polkitRequest) bool { return member == "isInGroup" && slices.Contains(r.groups, group) }, atomBool
 		}
 	}
 	panic(errPolkit)
@@ -606,8 +650,9 @@ func (p *polkitParser) atom() (polkitCond, int) {
 func (p *polkitParser) compared(index func(*polkitRequest) int) polkitCond {
 	op := p.next('p')
 	minus := p.take("-")
-	n, err := strconv.Atoi(p.next('n'))
-	if err != nil {
+	digits := p.next('n')
+	n, err := strconv.Atoi(digits)
+	if err != nil || len(digits) > 1 && digits[0] == '0' { // 010 is 8 in JavaScript
 		panic(errPolkit)
 	}
 	if minus {
@@ -627,11 +672,15 @@ func (p *polkitParser) compared(index func(*polkitRequest) int) polkitCond {
 
 // polkitOdd finds the parts of a pattern that JavaScript and Go could read in
 // different ways.
-var polkitOdd = regexp.MustCompile(`\\[a-ce-vx-zA-CE-VX-Z0-9]|\(\?[^:]|\[\[|\[:|\[\^?\]|\{,`)
+var polkitOdd = regexp.MustCompile(`\\[a-ce-vx-zA-CE-VX-Z0-9]|\(\?[^:]|\[\[|\[:|\[\^?\]|\{,|[^\x00-\x7f]`)
 
-func polkitPattern(text string) *regexp.Regexp {
-	re, err := regexp.Compile(text)
-	if err != nil || polkitOdd.MatchString(strings.TrimPrefix(text, "(?i)")) {
+func polkitPattern(t jsToken) *regexp.Regexp {
+	flag := ""
+	if t.kind == 'R' {
+		flag = "(?i)"
+	}
+	re, err := regexp.Compile(flag + t.text)
+	if err != nil || polkitOdd.MatchString(t.text) {
 		panic(errPolkit)
 	}
 	return re

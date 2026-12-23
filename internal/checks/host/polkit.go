@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -46,13 +45,12 @@ var rootActions = []string{
 // broadGroups hold every ordinary account, or the account of a web server.
 var broadGroups = []string{"users", "nogroup", "nobody", "www-data", "apache", "nginx", "http", "domain users"}
 
-// polkitRule is one rule: it says how it answers an action for an ordinary
-// account, on the console (console) or logged in from elsewhere. The answer
-// is empty when the rule leaves the request to the next one. A rule without
-// answer stands for a file that is not understood.
+// polkitRule is one rule: it says how it answers an action for a caller. The
+// answer is empty when the rule leaves the request to the next one. A rule
+// without answer stands for a file that is not understood.
 type polkitRule struct {
 	file   string
-	answer func(action string, console bool) string
+	answer func(action string, c polkitCaller) string
 }
 
 // pklaEntry is one section of a .pkla file.
@@ -88,14 +86,15 @@ func pklaEntries(f textFile) (out []pklaEntry) {
 }
 
 // pklaMatch reports whether one of the patterns, which know * and ?, fits one
-// of the names. prefix is cut from each pattern first.
+// of the names, which are in lower case. Upper and lower case count as equal,
+// as in Active Directory. prefix is cut from each pattern first.
 func pklaMatch(patterns []string, prefix string, names ...string) bool {
 	for _, p := range patterns {
 		p, ok := strings.CutPrefix(strings.TrimSpace(p), prefix)
 		if !ok {
 			continue
 		}
-		p = strings.NewReplacer(`\`, `\\`, "[", `\[`).Replace(p)
+		p = strings.ToLower(strings.NewReplacer(`\`, `\\`, "[", `\[`).Replace(p))
 		for _, n := range names {
 			if m, _ := path.Match(p, n); m {
 				return true
@@ -108,18 +107,15 @@ func pklaMatch(patterns []string, prefix string, names ...string) bool {
 // pklaRule answers as pkla-check-authorization(8) does: default entries
 // first, then groups, then users, and the last entry that matches wins.
 func pklaRule(entries []pklaEntry) polkitRule {
-	return polkitRule{polkitPkla, func(action string, console bool) (result string) {
+	return polkitRule{polkitPkla, func(action string, c polkitCaller) (result string) {
+		key := []string{"resultany", "resultinactive", "resultactive"}[c.session()]
 		for _, fits := range []func(pklaEntry) bool{
 			func(e pklaEntry) bool { return pklaMatch(e.identities, "", "default") },
-			func(e pklaEntry) bool { return pklaMatch(e.identities, "unix-group:", broadGroups...) },
+			func(e pklaEntry) bool { return pklaMatch(e.identities, "unix-group:", c.groups...) },
 			func(e pklaEntry) bool { return pklaMatch(e.identities, "unix-user:", "(an ordinary account)") },
 		} {
 			for _, e := range entries {
-				key := "resultany"
-				if console {
-					key = "resultactive"
-				}
-				if r := e.results[key]; r != "" && fits(e) && pklaMatch(e.actions, "", action) {
+				if r := e.results[key]; r != "" && pklaMatch(e.actions, "", action) && fits(e) {
 					result = r
 				}
 			}
@@ -131,43 +127,61 @@ func pklaRule(entries []pklaEntry) polkitRule {
 // polkitGrants lists the rules that let an ordinary account use one of
 // rootActions with no password. The certain ones are in open. They move to
 // unsure when a file that is not understood stands before them, or when sure
-// is false, because something unread may decide first.
-func polkitGrants(rules []polkitRule, sure bool) (open, unsure []string) {
+// is false, because something unread may decide first. Each action is listed
+// once for each file, for the first caller who gets it.
+func polkitGrants(ctx context.Context, rules []polkitRule, sure bool) (open, unsure []string) {
+	callers := [][]string{nil}
+	for _, g := range broadGroups {
+		callers = append(callers, []string{g})
+	}
+	callers = append(callers, broadGroups)
 	type grant struct {
-		file          string
-		console, sure bool
+		file, who string
+		sure      bool
 	}
 	found := map[grant][]string{}
+	listed := map[[2]string]bool{}
 	var order []grant
-	for _, console := range []bool{false, true} {
-		for _, action := range rootActions {
-			sure := sure
-			for _, r := range rules {
-				if r.answer == nil {
-					sure = false
-					continue
+	for _, session := range []struct {
+		local, active bool
+		text          string
+	}{{false, false, ""}, {false, true, " logged in over the network"}, {true, true, " at the console"}, {true, false, " with a console session in the background"}} {
+		for i, groups := range callers {
+			who := "any account"
+			switch {
+			case i > 0 && len(groups) == 1:
+				who += " in the group " + groups[0]
+			case i > 0:
+				who += " in several wide groups"
+			}
+			for _, action := range rootActions {
+				if ctx.Err() != nil {
+					return open, append(unsure, "the time limit was reached")
 				}
-				answer := r.answer(action, console)
-				if answer == "" {
-					continue
-				}
-				// Not again when every login is allowed it already.
-				if k := (grant{r.file, console, sure}); answer == "yes" && (!console || !slices.Contains(found[grant{r.file, false, sure}], action)) {
-					if found[k] == nil {
-						order = append(order, k)
+				sure := sure
+				for _, r := range rules {
+					if r.answer == nil {
+						sure = false
+						continue
 					}
-					found[k] = append(found[k], action)
+					answer := r.answer(action, polkitCaller{groups, session.local, session.active})
+					if answer == "" {
+						continue
+					}
+					if k := (grant{r.file, who + session.text, sure}); answer == "yes" && !listed[[2]string{r.file, action}] {
+						listed[[2]string{r.file, action}] = true
+						if found[k] == nil {
+							order = append(order, k)
+						}
+						found[k] = append(found[k], action)
+					}
+					break
 				}
-				break
 			}
 		}
 	}
 	for _, k := range order {
-		who := "any account"
-		if k.console {
-			who = "any account at the console"
-		}
-		line := fmt.Sprintf("%s: %s, %s", k.file, who, shortList(found[k], 3))
+		line := fmt.Sprintf("%s: %s, %s", k.file, k.who, shortList(found[k], 3))
 		if k.sure {
 			open = append(open, line)
 		} else {
@@ -206,6 +220,32 @@ func folderListed(ctx context.Context, s sys.System, dir string) bool {
 	return err == nil && w.Complete
 }
 
+// polkitdAccount returns the user and group number of the account that polkit
+// reads its rules as, or -1 when it has none.
+func polkitdAccount(ctx context.Context, s sys.System) (uid, gid int, passwd fileState) {
+	text, st := readState(ctx, s, "/etc/passwd")
+	for _, l := range activeLines(text) {
+		if f := strings.Split(l, ":"); len(f) > 3 && f[0] == "polkitd" {
+			u, err1 := strconv.Atoi(f[2])
+			g, err2 := strconv.Atoi(f[3])
+			if err1 == nil && err2 == nil {
+				return u, g, st
+			}
+		}
+	}
+	return -1, -1, st
+}
+
+// polkitdReads reports whether the mode of a rule file lets polkitd read it.
+func polkitdReads(ctx context.Context, s sys.System, p string) bool {
+	st, err := statResolved(s, p)
+	if err != nil || st.Mode.Perm()&0o004 != 0 {
+		return err == nil
+	}
+	uid, gid, _ := polkitdAccount(ctx, s)
+	return st.UID == uid && st.Mode.Perm()&0o400 != 0 || st.GID == gid && st.Mode.Perm()&0o040 != 0
+}
+
 func polkitInstalled(s sys.System) bool { return exists(s, polkitEtc) || exists(s, polkitShare) }
 
 var (
@@ -221,9 +261,9 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
 		Summary:   "Checks whether a polkit rule lets any account, or a very wide group, run a root action without a password.",
 		Rationale: "polkit is a second way to root besides sudo: pkexec, systemctl, virtual machine and disk tools ask it whether an account may act as root. A rule that answers yes without looking at who asks, often copied from a forum to stop a password prompt, gives root to every account, including the one a hacked website runs as. It does not show up in sudoers.",
-		Detection: "Reads the .rules files in /etc/polkit-1/rules.d and /usr/share/polkit-1/rules.d in the order polkit uses, and the .pkla files under /etc/polkit-1/localauthority where polkit still honours them. The rules are JavaScript; they are read, not run. Each rule is worked out for an ordinary account that no rule names and that is only in wide groups (" + strings.Join(broadGroups, ", ") + "), once logged in at the console and once from elsewhere, for actions that lead to root: pkexec, managing systemd units, a shell on the host, raw disk access, user administration, libvirt management, and unsigned packages or package sources. Fails when the answer is yes. A rule for a named account or a smaller group, such as wheel, sudo or libvirt, does not fail. The check understands the common form of a rule: conditions on the action, the account, its groups and its session, and a result. A file with anything else, such as a loop, a function or a helper program, gives Incomplete and is named, so that you can read it. polkit up to version 0.105 reads .pkla files only; the check recognises it by /etc/polkit-1/localauthority.conf.d and a missing " + polkitDefault + ". Rule files in /run, /usr/local and /var/lib are not read.",
-		Fix:       "Open the listed file. Delete the rule, or make it test for a small group of administrators, for example  subject.isInGroup(\"wheel\") , and return polkit.Result.AUTH_ADMIN instead of YES so that a password is asked. Also test action.id for the one action that is needed. polkit reads changed files by itself. Keep a root session open while you test.",
-		Verify:    "From an ordinary account:  pkcheck --action-id org.freedesktop.policykit.exec --process $$  answers that authentication is needed or that it is not authorized.",
+		Detection: "Reads the .rules files in /etc/polkit-1/rules.d and /usr/share/polkit-1/rules.d in the order polkit uses, and the .pkla files under /etc/polkit-1/localauthority where polkit still honours them. The rules are JavaScript; they are read, not run. Each rule is worked out for an ordinary account that no rule names and that is only in wide groups (" + strings.Join(broadGroups, ", ") + "), in none, in one and in all of them, with a session at the console, in the background, over the network and with none, for actions that lead to root: pkexec, managing systemd units, a shell on the host, raw disk access, user administration, libvirt management, and unsigned packages or package sources. Fails when the answer is yes. A rule for a named account or a smaller group, such as wheel, sudo or libvirt, does not fail. The check understands the common form of a rule: conditions on the action, the account, its groups and its session, and a result. A file with anything else, such as a loop, a function or a helper program, gives Incomplete and is named, so that you can read it. The same goes for a file that polkitd may not be able to read. Who is asked for the administrator password (addAdminRule) is not judged. polkit up to version 0.105 reads .pkla files only; the check recognises it by /etc/polkit-1/localauthority.conf.d and a missing " + polkitDefault + ". Rule files in /run, /usr/local and /var/lib are not read.",
+		Fix:       "Open the listed file. Delete the rule, or make it test for a small group of administrators, for example  subject.isInGroup(\"wheel\") , and return polkit.Result.AUTH_ADMIN instead of YES so that a password is asked. Also test action.id for the one action that is needed. In a .pkla file name the administrators' group in Identity= and set ResultAny=, ResultInactive= and ResultActive= to auth_admin. polkit reads changed files by itself. Keep a root session open while you test.",
+		Verify:    "From an ordinary account, once for each listed action:  pkcheck --action-id <action> --process $$  answers that authentication is needed or that it is not authorized.",
 		Refs:      []check.Ref{refPolkit, refPklaCheck, refATT1548All},
 		Standards: check.Standards{CWE: []string{"CWE-250", "CWE-306"}, NIST: []string{"AC-3", "AC-6"}, CISTopic: "Limit who may act as administrator (CIS Controls v8.1 5.4)"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
@@ -238,28 +278,39 @@ func init() {
 			pkla := pklaRule(entries)
 			var rules []polkitRule
 			var odd, notes []string
-			usesPkla, newer := false, false
+			oldFolder := exists(s, polkitEtc+"/localauthority.conf.d")
+			usesPkla, newer, unclear := false, false, false
 			for _, f := range files {
 				add, ok := polkitFileRules(f, pkla)
+				switch {
+				case !ok:
+					odd = append(odd, f.Path+": holds more than the simple rules this check understands")
+				case !polkitdReads(ctx, s, f.Path):
+					odd = append(odd, f.Path+": may be closed to the polkitd account, which then skips it")
+					ok = false
+				}
 				if !ok {
-					odd = append(odd, f.Path)
 					add = []polkitRule{{file: f.Path}}
 				}
 				rules = append(rules, add...)
 				usesPkla = usesPkla || path.Base(f.Path) == pklaCompat
-				newer = newer || path.Base(f.Path) == polkitDefault
+				if path.Base(f.Path) == polkitDefault {
+					// In /etc it may also be a file that an administrator made.
+					made := oldFolder && strings.HasPrefix(f.Path, polkitEtc)
+					newer, unclear = newer || !made, unclear || made
+				}
 			}
 			sure := len(unread) == 0
-			open, unsure := polkitGrants(rules, sure)
+			open, unsure := polkitGrants(ctx, rules, sure)
 			// Up to version 0.105 polkit reads .pkla files only, although packages
 			// may install .rules files too. Later versions bring a default rule,
 			// and read .pkla files only through a helper.
-			switch open2, unsure2 := polkitGrants([]polkitRule{pkla}, sure); {
+			switch open2, unsure2 := polkitGrants(ctx, []polkitRule{pkla}, sure); {
 			case usesPkla:
 			case newer && len(entries) > 0:
 				notes = append(notes, "the .pkla files under "+polkitPkla+" are not used by this polkit, because "+pklaCompat+" is missing")
 			case newer:
-			case len(files) == 0 || exists(s, polkitEtc+"/localauthority.conf.d"):
+			case len(files) == 0 || oldFolder && !unclear:
 				if open, unsure, odd = open2, unsure2, nil; len(files) > 0 {
 					notes = append(notes, "this polkit reads .pkla files only, so its .rules files have no effect")
 				}
@@ -271,7 +322,7 @@ func init() {
 				return []check.Result{check.FailR("polkit", "polkit lets accounts without special rights run root actions with no password", capLines(open, 25)...)}
 			}
 			for _, f := range odd {
-				unsure = append(unsure, f+": holds more than the simple rules this check understands")
+				unsure = append(unsure, f)
 			}
 			for _, f := range unread {
 				unsure = append(unsure, f+": could not be read in full")
@@ -304,14 +355,10 @@ func init() {
 				sort.Strings(m)
 				paths = append(paths, m...)
 			}
+			uid, _, passwd := polkitdAccount(ctx, s)
 			trusted := map[int]bool{0: true}
-			text, passwd := readState(ctx, s, "/etc/passwd")
-			for _, l := range activeLines(text) {
-				if f := strings.Split(l, ":"); len(f) > 2 && f[0] == "polkitd" {
-					if uid, err := strconv.Atoi(f[2]); err == nil {
-						trusted[uid] = true
-					}
-				}
+			if uid > 0 {
+				trusted[uid] = true
 			}
 			var bad, unread []string
 			seen := 0

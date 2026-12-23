@@ -194,12 +194,19 @@ func init() {
 			if len(files)+len(unread)+len(private) == 0 {
 				return []check.Result{check.SkipR("/etc/ssh", "No SSH host key was found")}
 			}
-			cfg, _ := collect.SSHD(ctx, s)
+			cfg, ok := collect.SSHD(ctx, s)
 			algos, inUse := cfg["hostkeyalgorithms"], strings.Fields(cfg["hostkey"])
+			if !ok && exists(s, "/etc/ssh/sshd_config") {
+				unread = append(unread, "the sshd configuration")
+			}
 			for _, p := range inUse {
 				if ok, err := path.Match(hostKeyFiles, strings.TrimSuffix(p, ".pub")); !ok || err != nil {
 					unread = append(unread, p+" (a host key in another place, which this check does not read)")
 				}
+			}
+			if !ok || cfg[collect.SSHDSourceKey] == collect.SSHDSourceFile {
+				// Files alone do not show the defaults, nor a part that is hidden.
+				algos, inUse = "", nil
 			}
 			for _, p := range private {
 				if slices.Contains(inUse, p) && !exists(s, p+".pub") {
