@@ -825,8 +825,8 @@ func vhostBlocks(text string, inline func(line string, nginx bool) []string) ([]
 			return
 		case inApache:
 			body.WriteString(raw + "\n")
-			if f := strings.Fields(lower); len(f) > 1 && f[0] == "sslengine" && strings.Trim(f[1], `"`) == "on" {
-				cur.sslOn = true
+			if f := strings.Fields(lower); len(f) > 1 && f[0] == "sslengine" {
+				cur.sslOn = strings.Trim(f[1], `"`) == "on" // Apache uses the last value
 			}
 			if strings.HasPrefix(lower, "</virtualhost") {
 				inApache = false

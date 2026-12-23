@@ -312,6 +312,7 @@ func TestIncludeInsideABlock(t *testing.T) {
 		{"TLS lines", map[string]string{rhel: "ServerName www.test\nListen 80\n" + vh("*:443", "Include tls.inc"), "/etc/httpd/tls.inc": "SSLEngine on\n"}, "www.test http:80, www.test https:443", 0},
 		{"TLS lines on another port", map[string]string{rhel: "ServerName www.test\nListen 80\n" + vh("*:8443", "ServerName a.test\nInclude tls.inc"), "/etc/httpd/tls.inc": "\tSSLEngine \"on\" # all sites\n"}, "a.test https:8443, www.test http:80", 0},
 		{"two files deep", map[string]string{rhel: "ServerName www.test\nListen 80\n" + vh("*:8443", "ServerName a.test\nInclude one.inc"), "/etc/httpd/one.inc": "Include two.inc\n", "/etc/httpd/two.inc": "SSLEngine on\n"}, "a.test https:8443, www.test http:80", 0},
+		{"the last SSLEngine line counts", map[string]string{rhel: "ServerName www.test\nListen 80\n" + vh("*:8080", "ServerName a.test\nInclude tls.inc\nSSLEngine off"), "/etc/httpd/tls.inc": "SSLEngine on\n"}, "a.test http:8080, www.test http:80", 0},
 		{"names", map[string]string{deb: "Listen 80\nListen 81\n" + vh("*:80", "Include name.inc"), "/etc/apache2/name.inc": "ServerName a.test\nServerAlias b.test\nDocumentRoot /data/a\n"}, "a.test http:80, b.test http:80", 0},
 		{"inside and outside, block first", map[string]string{rhel: "ServerName www.test\nListen 8080\n" + vh("*:8443", "ServerName a.test\nInclude tls.inc") + "Include tls.inc\n", "/etc/httpd/tls.inc": "SSLEngine on\n"}, "a.test https:8443, www.test https:8080", 0},
 		{"inside and outside, block last", map[string]string{rhel: "ServerName www.test\nListen 8080\nInclude tls.inc\n" + vh("*:8443", "ServerName a.test\nInclude tls.inc"), "/etc/httpd/tls.inc": "SSLEngine on\n"}, "a.test https:8443, www.test https:8080", 0},
@@ -341,6 +342,14 @@ func TestIncludeInsideABlock(t *testing.T) {
 	}
 	if g := WebGaps(f); len(g) != 1 || !strings.Contains(g[0], "cut.inc could not be read completely") {
 		t.Errorf("gaps %q", g)
+	}
+	// Port 443 stays TLS when the file that may switch it on is incomplete.
+	f = &sys.Fake{Files: map[string]string{
+		ngx:                  "server { listen 443; server_name a.test; include cut.inc; }",
+		"/etc/nginx/cut.inc": "root /data/a;\n",
+	}, IncompleteFiles: map[string]bool{"/etc/nginx/cut.inc": true}}
+	if got := targetsIn(f); got != "a.test https:443" || len(WebGaps(f)) != 1 {
+		t.Errorf("incomplete include: got %q, gaps %q", got, WebGaps(f))
 	}
 }
 
