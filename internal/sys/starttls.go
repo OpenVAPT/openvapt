@@ -75,7 +75,7 @@ func startTLS(ctx context.Context, port, proto, serverName string, minV, maxV ui
 	}
 	defer raw.Close()
 	_ = raw.SetDeadline(time.Now().Add(mailTimeout))
-	defer context.AfterFunc(ctx, func() { raw.Close() })()
+	defer context.AfterFunc(ctx, func() { _ = raw.Close() })()
 	out := MailTLS{}
 	if out.Login, err = askTLS(raw, proto); err != nil {
 		if !errors.Is(err, ErrNoHandshake) {
