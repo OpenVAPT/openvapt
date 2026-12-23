@@ -22,6 +22,29 @@ var sensitiveNames = []struct{ pattern, why string }{
 	{"*dump*.tar.gz", "database dump archive"}, {"*dump*.tgz", "database dump archive"}, {"*dump*.zip", "database dump archive"},
 	{"id_rsa", "SSH private key"}, {"id_ed25519", "SSH private key"}, {"id_ecdsa", "SSH private key"},
 	{"*key*.pem", "private key"}, {"*priv*.pem", "private key"}, {"*.key", "private key"}, {"*.p12", "key store"}, {"*.pfx", "key store"}, {"wp-config.php.*", "WordPress config copy"},
+	{"wp-config.php_*", "WordPress config copy"}, {"wp-config.php-*", "WordPress config copy"}, {"wp-config*.txt", "WordPress config copy"},
+	{".netrc", "saved logins"}, {".git-credentials", "saved Git logins"}, {".pypirc", "package registry login"},
+	{"terraform.tfstate", "Terraform state, which can hold secrets"}, {"terraform.tfstate.*", "Terraform state, which can hold secrets"},
+	{"sftp.json", "SFTP settings of an editor, often with a password"},
+}
+
+// topNames are ordinary names deeper in a site (a translation file called
+// auth.json, a class called installer.php) but not in its top folder, so
+// they are matched there only and rated as review items by WEB-DOC-003.
+var topNames = []struct{ pattern, why string }{
+	{"auth.json", "Composer registry logins; confirm it holds none"}, {"credentials.json", "may hold a service login; confirm it is meant to be public"},
+	{"installer.php", "installer left after a site was moved"}, {"installer-backup.php", "installer left after a site was moved"},
+	{"*_installer-backup.php", "installer left after a site was moved"},
+}
+
+// reviewTop is review for a file directly inside a document root.
+func reviewTop(name string) (string, bool) {
+	for _, s := range topNames {
+		if ok, _ := filepath.Match(s.pattern, name); ok {
+			return s.why, true
+		}
+	}
+	return review(name)
 }
 
 // reviewNames are files that are often legitimate inside a web root (a
@@ -31,6 +54,7 @@ var sensitiveNames = []struct{ pattern, why string }{
 var reviewNames = []struct{ pattern, why string }{
 	{"*.pem", "certificate or key material; confirm it holds no private key"}, {"*.crt", "certificate; confirm the key is not beside it"},
 	{"*.tar.gz", "archive; confirm it is a published download, not a site backup"}, {"*.tgz", "archive; confirm it is a published download, not a site backup"},
+	{".npmrc", "npm settings; confirm it holds no registry token"},
 	{"*.tar", "archive; confirm it is a published download, not a site backup"}, {"*.7z", "archive; confirm it is a published download, not a site backup"},
 }
 
@@ -128,10 +152,13 @@ func webRoots(ctx context.Context, s sys.System, roots []string) []rootFiles {
 		}
 		r := rootFiles{root: root, files: len(w.Files), unreadable: err != nil && len(w.Files) == 0, complete: w.Complete, linked: w.Linked}
 		for _, f := range w.Files {
-			name := filepath.Base(f.Path)
+			name, judge := filepath.Base(f.Path), review
+			if filepath.Dir(f.Path) == filepath.Clean(root) {
+				judge = reviewTop
+			}
 			if why, ok := sensitive(name); ok {
 				r.secrets.add(f.Path + " (" + why + ")")
-			} else if why, ok := review(name); ok && downloadFolder(f.Path) {
+			} else if why, ok := judge(name); ok && downloadFolder(f.Path) {
 				r.expected.add(f.Path + " (in a download folder, expected)")
 			} else if ok {
 				r.review.add(f.Path + " (" + why + ")")
@@ -186,12 +213,13 @@ func init() {
 		ID: "WEB-DOC-001", Title: "Secrets or Backups Stored Inside a Web Root", Domain: check.DomainWeb,
 		Severity: check.High, Category: check.CatExposure, Effort: check.EffortLow,
 		CVSS:      "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
-		Summary:   "Looks on disk inside each web document root for environment files, database dumps, backups, archives and private keys.",
+		Summary:   "Looks on disk inside each web document root for environment files, saved logins, infrastructure state, database dumps, backups, archives and private keys.",
 		Rationale: "Anything inside a document root may be downloadable, now or after a configuration change. Dumps, backups and keys there are a leading cause of data breaches; finding them on disk catches files the URL checks cannot guess.",
-		Detection: "Reads document roots from the local Apache, nginx and LiteSpeed configuration, walks each one (metadata only, up to 50000 files, symlinks not followed) and matches file names such as .env, *.sql, *.bak, backup*.tar.gz, id_rsa, *key*.pem and *.key. File contents are never read. Plain archives and certificates (*.tar.gz, *.pem) are reviewed separately at Medium by WEB-DOC-003, because they are often published on purpose.",
+		Detection: "Reads document roots from the local Apache, nginx and LiteSpeed configuration, walks each one (metadata only, up to 50000 files, symlinks not followed) and matches file names such as .env, *.sql, *.bak, backup*.tar.gz, id_rsa, *key*.pem, *.key, copies of wp-config.php, .netrc, .git-credentials, .pypirc, terraform.tfstate and sftp.json. The finding is that the file is stored there; whether it can be downloaded is not tested. File contents are never read. Plain archives and certificates (*.tar.gz, *.pem) are reviewed separately at Medium by WEB-DOC-003, because they are often published on purpose.",
 		Fix:       "Move each listed file outside the document root (for example to a 700 folder in the account's home), delete what is not needed, and rotate any secret or key that was exposed. Keep backups in a dedicated location outside every web root.",
 		Verify:    "Re-run this check; no files should be listed.",
-		Refs:      []check.Ref{refWSTGConf04, {Title: "OWASP Secrets Management Cheat Sheet", URL: "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html"}},
+		Refs: []check.Ref{refWSTGConf04, {Title: "OWASP Secrets Management Cheat Sheet", URL: "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html"},
+			{Title: "Git documentation, git-credential-store", URL: "https://git-scm.com/docs/git-credential-store"}, {Title: "HashiCorp, Manage Sensitive Data in Terraform", URL: "https://developer.hashicorp.com/terraform/language/manage-sensitive-data"}},
 		Standards: check.Standards{CWE: []string{"CWE-530", "CWE-538", "CWE-312"}, OWASP: []string{"A02:2025"}, ASVS: []string{"13.4.7"}, WSTG: []string{"WSTG-CONF-04"}, NIST: []string{"SC-28", "CM-6"}},
 		Run: forEachRoot(func(r rootFiles) check.Result {
 			switch {
@@ -205,24 +233,25 @@ func init() {
 	})
 
 	check.Register(&check.Check{
-		ID: "WEB-DOC-003", Title: "Archives or Certificates Inside a Web Root", Domain: check.DomainWeb,
+		ID: "WEB-DOC-003", Title: "Archives, Certificates or Leftover Files Inside a Web Root", Domain: check.DomainWeb,
 		Severity: check.Medium, Category: check.CatExposure, Effort: check.EffortLow,
 		CVSS:      "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N",
-		Summary:   "Lists archives (*.tar.gz, *.tgz, *.tar, *.7z) and certificate files (*.pem, *.crt) inside each web document root for review, outside download folders.",
-		Rationale: "A tarball inside a web root is often a site or database backup left after a migration, and a .pem file sometimes carries the private key next to the certificate. Both are downloadable by anyone who guesses the name. But download sites publish archives on purpose and public certificates are harmless, so this is a Medium review item, not a High finding; names that clearly mean backup, dump or key are rated High by WEB-DOC-001.",
-		Detection: "Walks each document root (metadata only, up to 50000 files, symlinks not followed) and lists files matching the archive and certificate patterns that WEB-DOC-001 does not already rate High. Files under /download/, /downloads/, /releases/, /dist/ or /.well-known/ are noted as expected publications and do not fail. File contents are never read.",
-		Fix:       "Confirm each file is meant to be public. Move backups and anything holding a private key outside the document root, rotate any exposed key, and keep published downloads in a dedicated folder such as /downloads/.",
+		Summary:   "Lists archives (*.tar.gz, *.tgz, *.tar, *.7z), certificate files (*.pem, *.crt), package registry settings and leftover installers inside each web document root for review, outside download folders.",
+		Rationale: "A tarball inside a web root is often a site or database backup left after a migration, and a .pem file sometimes carries the private key next to the certificate. Both are downloadable by anyone who guesses the name. But download sites publish archives on purpose and public certificates are harmless, so this is a Medium review item, not a High finding. The same holds for .npmrc, auth.json and credentials.json, which hold a login on some sites and harmless settings on others. An installer left after a site was moved can let a stranger set the site up again; CVE-2018-17207 in a WordPress migration plugin was used that way. Names that clearly mean backup, dump or key are rated High by WEB-DOC-001.",
+		Detection: "Walks each document root (metadata only, up to 50000 files, symlinks not followed) and lists files matching the archive and certificate patterns, and .npmrc, that WEB-DOC-001 does not already rate High. In the top folder of the document root only, it also lists auth.json, credentials.json, installer.php, installer-backup.php and *_installer-backup.php; deeper in a site these are common names for translations and classes. The finding is that the file is stored there; whether it can be downloaded is not tested. Files under /download/, /downloads/, /releases/, /dist/ or /.well-known/ are noted as expected publications and do not fail. File contents are never read.",
+		Fix:       "Confirm each file is meant to be public. Move backups, login files and anything holding a private key outside the document root, delete installers once the site runs, rotate any key or login that was reachable, and keep published downloads in a dedicated folder such as /downloads/.",
 		Verify:    "Re-run this check; only files you have confirmed as intended downloads should remain, in a download folder.",
-		Refs:      []check.Ref{refWSTGConf04, {Title: "OWASP Secrets Management Cheat Sheet", URL: "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html"}},
+		Refs: []check.Ref{refWSTGConf04, {Title: "OWASP Secrets Management Cheat Sheet", URL: "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html"},
+			{Title: "Composer, Authentication for Private Packages (auth.json)", URL: "https://getcomposer.org/doc/articles/authentication-for-private-packages.md"}, {Title: "npm Docs, npmrc", URL: "https://docs.npmjs.com/cli/v11/configuring-npm/npmrc/"}, {Title: "CVE-2018-17207", URL: "https://www.cve.org/CVERecord?id=CVE-2018-17207"}},
 		Standards: check.Standards{CWE: []string{"CWE-538", "CWE-552"}, OWASP: []string{"A02:2025"}, ASVS: []string{"13.4.7"}, WSTG: []string{"WSTG-CONF-04"}, NIST: []string{"SC-28", "CM-6"}},
 		Run: forEachRoot(func(r rootFiles) check.Result {
 			switch {
 			case r.review.n > 0:
-				return check.FailR(r.root, fmt.Sprintf("%d archive or certificate file(s) inside the web root to review", r.review.n), append(r.review.evidence(), r.expected.evidence()...)...)
+				return check.FailR(r.root, fmt.Sprintf("%d file(s) inside the web root to review", r.review.n), append(r.review.evidence(), r.expected.evidence()...)...)
 			case !r.complete:
 				return check.IncompleteR(r.root, "Web root could not be fully walked")
 			}
-			return check.PassR(r.root, fmt.Sprintf("No archives or certificates to review among %d files", r.files), r.expected.evidence()...)
+			return check.PassR(r.root, fmt.Sprintf("No archives, certificates or leftover files to review among %d files", r.files), r.expected.evidence()...)
 		}),
 	})
 

@@ -184,11 +184,8 @@ func init() {
 						}
 					case "rewrite":
 						// An internal rewrite never puts the path into a
-						// response header. Only a redirect does: the redirect
-						// or permanent flag, or an absolute replacement.
-						repl, flag := n.arg(1), strings.ToLower(n.arg(2))
-						abs := strings.HasPrefix(repl, "http://") || strings.HasPrefix(repl, "https://") || strings.HasPrefix(repl, "$scheme")
-						if ngxURIVar.MatchString(repl) && (abs || flag == "redirect" || flag == "permanent") {
+						// response header. Only a redirect does.
+						if ngxURIVar.MatchString(n.arg(1)) && ngxRedirectingRewrite(n) {
 							bad = append(bad, n.File+": "+n.raw())
 						}
 					case "merge_slashes":
@@ -356,10 +353,10 @@ func init() {
 		Effort:    check.EffortLow,
 		CVSS:      "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:L/A:N",
 		Summary:   "Apache has ProxyRequests On without an access restriction, or nginx sends requests to whatever host the client names, so anyone can relay traffic through this server.",
-		Rationale: "A forward proxy fetches any address its client asks for. Left open, it lets strangers reach services that only this machine can see (cloud metadata addresses, admin panels on loopback, internal databases with web interfaces) and hide abuse of other sites behind this server's address. Apache documents that ProxyRequests must stay off unless the proxy is restricted. nginx becomes the same thing when proxy_pass is built from $http_host or $host, because the client chooses that value.",
-		Detection: "Apache: reads the configuration tree for ProxyRequests On and then for a <Proxy> or <ProxyMatch> block that limits clients (a Require directive other than Require all granted, or Deny from all with Allow from); fails when forward proxying is on and no such block exists. nginx: parses the configuration tree and fails on every proxy_pass whose target names its upstream (the host and port part, before the path) with $http_host or $host; a resolver directive in effect is reported as evidence, because with one nginx will look up any name, and without one it still forwards to literal addresses. No proxy request is sent.",
-		Fix:       "Apache: set  ProxyRequests Off  (a reverse proxy with ProxyPass does not need it). If a forward proxy is really wanted, limit it:  <Proxy \"*\"> Require ip 192.0.2.0/24 </Proxy> . nginx: give proxy_pass a fixed upstream, for example  proxy_pass http://127.0.0.1:3000; , and pass the host name with  proxy_set_header Host $host;  instead.",
-		Verify:    "grep -rni ProxyRequests /etc/apache2 /etc/httpd ; nginx -T | grep -nE 'proxy_pass.*\\$(http_)?host'  should show Off, and no proxy_pass built from the host name.",
+		Rationale: "A forward proxy fetches any address its client asks for. Left open, it lets strangers reach services that only this machine can see (cloud metadata addresses, admin panels on loopback, internal databases with web interfaces) and hide abuse of other sites behind this server's address. Apache documents that ProxyRequests must stay off unless the proxy is restricted. nginx becomes the same thing when the host of proxy_pass comes from the Host header or from another value that the client writes: an argument, a cookie, a header or a part of the path.",
+		Detection: "Apache: reads the configuration tree for ProxyRequests On and then for a <Proxy> or <ProxyMatch> block that limits clients (a Require directive other than Require all granted, or Deny from all with Allow from); fails when forward proxying is on and no such block exists. nginx: parses the configuration tree and fails on every proxy_pass whose target names its upstream (the host and port part, before the path) with $http_host or $host. It also fails when that part holds an $arg_, $cookie_ or $http_ variable, when the target is a scheme with one slash followed by $request_uri or $uri, or when that part holds a regular expression capture that can match a dot, unless the capture must begin with a slash or a fixed domain follows it that the capture cannot cut off. These further cases are not reported in an internal location, behind deny all or authentication, or where an if in an enclosing block tests the same variable; a value that goes through map or set is not judged. A resolver directive in effect is reported as evidence, because with one nginx will look up any name, and without one it still forwards to literal addresses. No proxy request is sent.",
+		Fix:       "Apache: set  ProxyRequests Off  (a reverse proxy with ProxyPass does not need it). If a forward proxy is really wanted, limit it:  <Proxy \"*\"> Require ip 192.0.2.0/24 </Proxy> . nginx: give proxy_pass a fixed upstream, for example  proxy_pass http://127.0.0.1:3000; , and pass the host name with  proxy_set_header Host $host;  instead. Where the client must choose, turn its value into a fixed upstream with a map that has a safe default.",
+		Verify:    "grep -rni ProxyRequests /etc/apache2 /etc/httpd ; nginx -T | grep -nE 'proxy_pass.*\\$(http_)?host'  should show Off, and no proxy_pass built from the host name. Read every other proxy_pass with a variable before its first path slash as well.",
 		Refs:      []check.Ref{refApacheProxy, refNginxProxy, {Title: "OWASP WSTG-INPV-19, Testing for Server-Side Request Forgery", URL: "https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/07-Input_Validation_Testing/19-Testing_for_Server-Side_Request_Forgery/"}},
 		Standards: check.Standards{CWE: []string{"CWE-441", "CWE-918"}, OWASP: []string{"A01:2025", "A02:2025"}, ASVS: []string{"13.2.5"}, WSTG: []string{"WSTG-INPV-19"}, NIST: []string{"SC-7", "AC-4"}, CISTopic: "Web server proxy access control"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
@@ -367,10 +364,14 @@ func init() {
 				bad = append(bad, apacheOpenProxy(cs.apache)...)
 				if cs.nginx.tree != nil {
 					for _, p := range cs.nginx.tree.find("proxy_pass") {
-						if !ngxHostVar.MatchString(ngxAuthority(p.arg(0))) {
-							continue
-						}
 						ev := p.File + ": " + p.raw()
+						if !ngxHostVar.MatchString(ngxAuthority(p.arg(0))) {
+							why := ngxClientHost(p)
+							if why == "" {
+								continue
+							}
+							ev += ", " + why
+						}
 						if r := p.Parent.effective("resolver"); len(r) > 0 {
 							ev += " (with " + r[0].raw() + ", any host name is looked up)"
 						} else {
@@ -383,6 +384,13 @@ func init() {
 			})
 		},
 	})
+}
+
+// ngxRedirectingRewrite reports a rewrite that sends a redirect: the
+// redirect or permanent flag, or an absolute replacement.
+func ngxRedirectingRewrite(n *ngxNode) bool {
+	repl, flag := n.arg(1), strings.ToLower(n.arg(2))
+	return strings.HasPrefix(repl, "http://") || strings.HasPrefix(repl, "https://") || strings.HasPrefix(repl, "$scheme") || flag == "redirect" || flag == "permanent"
 }
 
 // ngxAuthority returns the host and port part of a proxy_pass target: what

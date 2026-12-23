@@ -7,6 +7,7 @@ All notable changes are documented here. This project follows Semantic Versionin
 ### Added
 
 - 12 new checks for the server and its firewall, all from files and commands that OpenVAPT already read: sudo rules whose command limit can be bypassed (HOST-SUDO-004), accounts in groups that equal root (HOST-USR-011), account records that hide access (HOST-USR-012), empty passwords accepted at login (HOST-PAM-010), secrets in container environment variables (HOST-CTR-016), SSH logins not limited to named users (HOST-SSH-017) and short RSA keys (HOST-SSH-018), a log service open to the network (HOST-LOG-005), network shares without nosuid or nodev (HOST-FS-025), weakened package download checks (HOST-PKG-007), access policy changes not audited (HOST-AUD-014), and a firewall that does not come back after a restart or is managed twice (NET-FW-007).
+- 9 new website checks: nginx access lists that restrict nobody (WEB-NGX-014), captures that can hold a line break (WEB-NGX-015), the raw Host header (WEB-NGX-016), logging (WEB-NGX-017) and default server and resolver review (WEB-NGX-018), Apache sites without an access log (WEB-APA-013), plain HTTP content on an HTTPS home page (WEB-TLS-002), third-party files without an integrity value (WEB-SEC-002), and code from domains reported to have served malware (WEB-SEC-003).
 - `--profile accounts|containers|network|updates|web` runs one group of checks, and says how many others do not run.
 - A suppression entry can name one `advisory` (a CVE or advisory id), so accepting one flaw in a package no longer hides the next one. An advisory that stands for several CVEs is accepted only when each of them is.
 - Known-vulnerability results name their advisory in `report.json` and CSV, and `openvapt diff` says which advisories are new and which are gone.
@@ -17,6 +18,7 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 ### Changed
 
+- WEB-APA-012 also finds an nginx proxy_pass whose host comes from an argument, a cookie, a header or a path capture. WEB-PHP-001 also looks for PHP error messages on the home page and on a missing page. WEB-DOC-001 and WEB-DOC-003 know more names of secret and leftover files. WEB-HDR-005 also fails `no-referrer-when-downgrade`, and WEB-HDR-007 also reports debug headers and private network addresses. NET-TLS-004 also offers the TLS 1.2 suites that lack forward secrecy.
 - OpenVAPT now says plainly that it is free for personal and business use on your own servers, including production servers, and what is not provided with it: no warranty or guarantee, no service level, no support obligation, no indemnity and no insurance cover. It must not be used on high-risk systems, such as medical, aviation, nuclear, transport control or industrial safety systems. Own use already covered business use; selling it or providing services with it is still not allowed. Legal documents: EULA 2.9, Disclaimer 2.1, Acceptable Use Policy 1.7, acknowledgements 2.0.
 - Website redesigned: simpler, lighter pages with fewer words, where the details open one click away. The home page chart uses React, self-hosted like every other library.
 

@@ -260,6 +260,12 @@ func exposureCheck(r exposureRule) *check.Check {
 						if headOnlyPaths[p.path] {
 							fetch = st.Head
 						}
+						if p.path == baselinePath { // the one answer every check shares
+							fetch = func(ctx context.Context, s sys.System, _ string) (sys.HTTPResponse, error) {
+								r, _ := softBaseline(ctx, s, st)
+								return r, nil
+							}
+						}
 						resp, err := fetch(ctx, s, p.path)
 						if err != nil || !p.marker(resp) {
 							continue
