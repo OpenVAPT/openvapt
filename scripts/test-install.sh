@@ -342,6 +342,26 @@ bundles "$NEWFORMAT"
 printf '{"base64Signature":"MEUC","cert":"LS0t"}\n' >"$W/rel/download/v0.0.0-alpha.1/SHA256SUMS.sigstore.json"
 if PATH="$W/cosign-ok:$PATH" sh "$W/install.sh" --version v0.0.0-alpha.1 --dir "$W/b3old" >"$W/o" 2>&1; then fail "an old-format SHA256SUMS bundle installed"; fi
 [ ! -e "$W/b3old/openvapt" ] || fail "an old-format SHA256SUMS bundle left a binary"
+# A search that fails (out of memory, killed) must not count as "not found",
+# and a bundle far larger than a real one is refused without a search.
+mkdir -p "$W/badgrep"
+cat >"$W/badgrep/grep" <<EOD
+#!/bin/sh
+case "\$*" in *'[Cc][Ee]'* | *'u00[4-7]'*) exit "\${GREP_FAILS_WITH:-2}" ;; esac
+PATH=\$(printf '%s' "\$PATH" | sed "s|$W/badgrep:||")
+exec grep "\$@"
+EOD
+chmod 0755 "$W/badgrep/grep"
+: >"$W/cosign.log"
+for code in 2 137; do
+	bundles "{$M,\"base64Signature\":\"MEUC\",\"cert\":\"LS0t\"}"
+	if GREP_FAILS_WITH=$code PATH="$W/badgrep:$W/cosign-ok:$PATH" sh "$W/install.sh" --version v0.0.0-alpha.1 --dir "$W/b3old" >"$W/o" 2>&1; then fail "a bundle was accepted although grep failed with $code"; fi
+	grep -q "is not in the format OpenVAPT releases use" "$W/o" || { cat "$W/o"; fail "grep failed with $code: unclear message"; }
+done
+bundles "$NEWFORMAT"
+head -c 1100000 /dev/zero | tr '\0' ' ' >>"$W/rel/download/v0.0.0-alpha.1/SHA256SUMS.sigstore.json"
+if PATH="$W/cosign-ok:$PATH" sh "$W/install.sh" --version v0.0.0-alpha.1 --dir "$W/b3old" >"$W/o" 2>&1; then fail "a bundle larger than 1 MiB was accepted"; fi
+[ ! -e "$W/b3old/openvapt" ] || fail "a refused bundle left a binary"
 bundles "$NEWFORMAT"
 pass "an old-format signature bundle is refused before cosign sees it, and nothing is installed"
 

@@ -211,9 +211,16 @@ sha256() { # sha256 FILE -> hex digest
 # replaces a release file also chooses its bundle, so the format is checked here
 # for every cosign version. The old format needs a "cert" field: refuse it in
 # any letter case (Go ignores case) and any escaped letter that could hide it.
+# Only "not found" (grep exit 1) counts as clean, so a grep that fails refuses
+# the bundle too. Bundles of this project are about 10 KB; 1 MiB is the limit.
 new_format() {
+	[ "$(wc -c <"$1")" -le 1048576 ] || return 1
 	LC_ALL=C grep -q '"mediaType": *"application/vnd\.dev\.sigstore\.bundle' "$1" || return 1
-	if LC_ALL=C grep -qi '"cert"' "$1" || LC_ALL=C grep -q '\\u00[4-7]' "$1"; then return 1; fi
+	for hidden in '"[Cc][Ee][Rr][Tt]"' '\\u00[4-7]'; do
+		rc=0
+		LC_ALL=C grep -q "$hidden" "$1" || rc=$?
+		[ "$rc" -eq 1 ] || return 1
+	done
 }
 
 # fetch_channels downloads the public channel list (release/channels.txt in
