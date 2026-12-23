@@ -16,6 +16,8 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 ### Fixed
 
+- HOST-CTR-004 read only the `Binds` field of a Docker container. A path mounted with `--mount`, or with the long form in Docker Compose, is kept in a second field, so a container that mounted the host's root folder that way passed. Both fields are read now. The check also names the containerd, Podman and CRI-O sockets, more host folders and shared mount propagation, and reports Incomplete instead of Pass when a container's configuration cannot be read.
+- HOST-CTR-003 also reports the host UTS and user namespaces, raw disk and memory devices, three more capabilities, and capabilities written with the `CAP_` prefix.
 - Text in a file that is included inside an Apache `<VirtualHost>` or nginx `server` block now counts for that block. Before, such a file with `SSLEngine on` made the Apache main server look like an HTTPS site, and a name in it was taken as the main server's name.
 
 ### Security
