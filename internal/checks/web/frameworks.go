@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -79,12 +80,18 @@ func parseDotenv(text string) map[string]string {
 // file as Laravel and vice versa). A file that is there but could not be read
 // comes back as an Incomplete result, never silently left out.
 func envFiles(ctx context.Context, s sys.System, markers ...string) (out []envFile, unread []check.Result) {
-	for _, p := range collect.ProjectFiles(ctx, s, ".env") {
+	paths := collect.ProjectFiles(ctx, s, ".env")
+	for _, p := range paths {
 		r, err := sys.ReadFileNoFollow(ctx, s, p)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		if err != nil {
+			// Release folders often link to one shared .env. When that file is
+			// itself on the list, the link leaves nothing unjudged.
+			if fi, serr := s.Stat(p); serr == nil && fi.Target != nil && slices.Contains(paths, fi.Target.Path) {
+				continue
+			}
 			unread = append(unread, check.IncompleteR(p, "File could not be read, so it is not known whether this check applies to it"))
 			continue
 		}
@@ -186,8 +193,9 @@ func init() {
 			// Permissions need no read, so a file this user cannot open is judged too.
 			paths := collect.ProjectFiles(ctx, s, ".env")
 			return perFile(paths, func(p string) []string {
-				st, err := s.Stat(p)
-				if err != nil {
+				fi, err := s.Stat(p)
+				st, ok := fi.Effective() // a link itself is always 0777; judge the file it leads to
+				if err != nil || !ok {
 					return []string{unreadable}
 				}
 				if st.Mode.Perm()&0o004 != 0 {
@@ -318,6 +326,10 @@ func init() {
 			}, "Spring Boot actuator endpoints are fully exposed", "No Spring Boot application properties found")
 			spring := len(paths) > 0
 			var sites []check.Result
+			if spring {
+				// Sites whose home page did not answer cannot be asked at all.
+				sites = append(sites, discover(ctx, s).failed...)
+			}
 			for _, st := range Sites(ctx, s) {
 				r, err := st.Get(ctx, s, "/actuator/env")
 				if err != nil {

@@ -650,7 +650,7 @@ next_steps() {
 	# sudo has its own PATH, which on Ubuntu and others leaves out a folder
 	# in your home, so the root command names the file unless it is a system folder.
 	case "$DIR" in
-	/usr/local/bin | /usr/bin) ROOTCMD=$CMD ;;
+	/usr/bin) ROOTCMD=$CMD ;;
 	*) ROOTCMD="$DIR/openvapt" ;;
 	esac
 	say ""

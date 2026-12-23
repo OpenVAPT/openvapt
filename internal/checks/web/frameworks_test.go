@@ -244,4 +244,34 @@ func TestFrameworkGapsAreReported(t *testing.T) {
 	f = appFake(map[string]string{"/opt/api/application.properties": "management.endpoints.web.exposure.include=health\n"})
 	f.HTTPErr = map[string]error{"https://app.example.test/actuator/env": errors.New("timeout")}
 	has("WEB-APP-006", "app.example.test", check.Incomplete)
+
+	// The whole site is down: it is not among the sites that can be asked.
+	f = appFake(map[string]string{"/opt/api/application.properties": "management.endpoints.web.exposure.include=health\n"})
+	delete(f.HTTPResp, "https://app.example.test/")
+	f.HTTPErr = map[string]error{"https://app.example.test/": errors.New("timeout")}
+	has("WEB-APP-006", "app.example.test", check.Incomplete)
+}
+
+// releases/1/.env is a link to shared/.env, a common deployment layout.
+func TestLinkedEnvFile(t *testing.T) {
+	const link, shared = "/srv/app/.env", "/srv/shared/.env"
+	for _, tc := range []struct {
+		mode fs.FileMode
+		want check.Status
+	}{{0o600, check.Pass}, {0o644, check.Fail}} {
+		f := appFake(map[string]string{link: "", shared: "APP_KEY=base64:x\nAPP_DEBUG=false\n"})
+		target := sys.FileInfo{Path: shared, Mode: tc.mode}
+		f.Infos[shared] = target
+		f.Infos[link] = sys.FileInfo{Path: link, Mode: fs.ModeSymlink | 0o777, Target: &target}
+		for _, r := range check.Get("WEB-APP-002").Run(context.Background(), f) {
+			if r.Status != tc.want {
+				t.Errorf("mode %04o: %s is %s, want %s", tc.mode, r.Target, r.Status, tc.want)
+			}
+		}
+		for _, r := range check.Get("WEB-APP-001").Run(context.Background(), f) {
+			if r.Status != check.Pass {
+				t.Errorf("WEB-APP-001: %+v, want only the shared file, passing", r)
+			}
+		}
+	}
 }
