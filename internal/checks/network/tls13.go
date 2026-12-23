@@ -35,7 +35,7 @@ func init() {
 			var out []check.Result
 			for _, t := range targets {
 				target := t[1] + " on port " + t[0]
-				info, err := s.TLS(ctx, t[0], t[1], tls.VersionTLS12, tls.VersionTLS13)
+				info, err := handshake(ctx, s, t)
 				switch {
 				case err != nil:
 					out = append(out, check.IncompleteR(target, "No TLS handshake succeeded, so TLS 1.3 support could not be verified", err.Error()))

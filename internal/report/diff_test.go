@@ -54,6 +54,37 @@ func TestCompareNeverCallsAnUndecidedCheckFixed(t *testing.T) {
 	}
 }
 
+// A pass on another machine is no fix, and a secret in an old or edited
+// report must not reach the new one through the comparison.
+func TestCompareOtherMachineAndRedaction(t *testing.T) {
+	old, cur := &Report{Findings: []Finding{one("A", check.Fail)}}, &Report{Findings: []Finding{one("A", check.Pass)}}
+	old.Scan.Host, cur.Scan.Host = "web1", "web2"
+	if c := Compare(old, cur); len(c.Fixed) != 0 || ids(c.Unconfirmed) != "A" {
+		t.Errorf("a pass on another machine was reported as fixed: %+v", c)
+	}
+	old.Scan.Host, cur.Scan.Host = "lab-vulnerable (simulated)", "lab-hardened (simulated)"
+	if c := Compare(old, cur); ids(c.Fixed) != "A" {
+		t.Errorf("the labs must stay comparable: %+v", c)
+	}
+	cur.Scan.Host = old.Scan.Host
+	old.Findings[0].Title = "password=hunter2secret"
+	old.Findings[0].Results[0].Target = "mysql --password=hunter2secret"
+	cur.Findings[0] = one("A", check.Fail)
+	cur.Findings = append(cur.Findings, one("B", check.Pass))
+	old.Findings = append(old.Findings, old.Findings[0])
+	old.Findings[1].ID = "GONE"
+	c := Compare(old, cur)
+	if len(c.Open) != 1 || len(c.NotRun) != 1 {
+		t.Fatalf("unexpected comparison: %+v", c)
+	}
+	var b bytes.Buffer
+	c.Print(&b, false)
+	cur.Comparison = c
+	if text := b.String() + cur.Markdown(); strings.Contains(text, "hunter2secret") {
+		t.Errorf("a secret from the older report was copied:\n%s", text)
+	}
+}
+
 // A Pass in one place must not hide a place that failed before and was not
 // judged this time.
 func TestComparePlaces(t *testing.T) {
@@ -90,6 +121,7 @@ func TestComparePlaces(t *testing.T) {
 		{"fixed beside a new skipped site", old, rep(web("medium", res(P, "a.com"), res(P, "b.com"), res(S, "www.a.com")), "a.com", "b.com", "www.a.com"), "Fixed", ""},
 		{"root, then not root", root, rep(web("medium", res(P, "b.com")), "a.com", "b.com"), "Not Confirmed", "not listed by this scan, which did not run as root: a.com"},
 		{"place gone", old, rep(web("medium", res(P, "b.com")), "a.com", "b.com"), "Fixed", "no longer listed: a.com"},
+		{"another place", rep(web("medium", res(F, "a.com"))), rep(web("medium", res(P, "b.com"))), "Fixed", "failed before in a.com, passes now in b.com"},
 		{"no results", old, rep(empty), "Not Confirmed", "passes, but the report does not say what was looked at"},
 		{"skipped both times", rep(web("medium", res(F, "a.com"), res(S, "c.com"))), rep(web("medium", res(P, "a.com"), res(S, "c.com"))), "Fixed", ""},
 		{"moved", old, rep(web("medium", res(F, "b.com"), res(P, "a.com"))), "Still Open", "new place: b.com; no longer failing: a.com"},

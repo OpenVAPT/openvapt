@@ -65,7 +65,7 @@
         <p class="path-h">What It Does</p>
         <ol class="path-steps">
           <li>Checks the machine is Linux on amd64 or arm64.</li>
-          <li>Reads the public channel list and picks the most stable channel with a release. While there is no Stable release, it says which pre-release channel it uses and warns you.</li>
+          <li>Reads the public release list and picks the newest Stable release.{{if ne $i.ReleaseName "Stable"}} There is none yet, so it picks the last pre-release and warns you.{{end}}</li>
           <li>Downloads the binary and <code>SHA256SUMS</code> from GitHub Releases over HTTPS only.</li>
           <li>Refuses to install unless the SHA-256 checksum matches; also verifies the Sigstore signature when <code>cosign</code> is installed. Without <code>cosign</code> it warns that the signature was not checked and continues on the checksum alone.</li>
           <li>Refuses to replace a newer installed release with an older one, unless you name the release with <code>--version</code>.</li>
@@ -100,7 +100,7 @@ Installed (Download Only). Nothing has been scanned.</pre>
       <div class="path-more-body">
       {{if $i.Release}}
         <p class="m-0">For machines without Go, or when you prefer to check every step yourself. These links are the {{$i.ReleaseName}} release <a class="font-mono" href="{{$i.ReleasePage}}">{{$i.Release.Version}}</a>, the one the installer picks today, built only by GitHub Actions from a public tagged commit.{{if ne $i.ReleaseName "Stable"}} It is a pre-release: it may be incomplete or wrong, so use it only on a test machine.{{end}}</p>
-        <div class="table-wrap"><table>
+        <div class="table-wrap"><table class="table">
           <thead><tr><th>File</th><th>What It Is</th></tr></thead>
           <tbody>{{range $i.Assets}}<tr><td class="font-mono"><a href="{{.URL}}">{{.Name}}</a></td><td>{{.Note}}</td></tr>{{end}}</tbody>
         </table></div>
@@ -151,18 +151,9 @@ Reports (only on this machine, readable only by you):
   <p class="sr-only" role="status" aria-live="polite" data-copy-status></p>
   </div>
 
-  <h3>Release Channels</h3>
-  <p>Without <code>--channel</code> the installer uses the most stable channel that has a release. To test a specific pre-release on a test machine, add <code>--channel</code>; a channel with no release stops with a clear message. Current builds per <a href="channels.html">release channel</a>:</p>
-  <div class="table-wrap">
-  <table>
-  <thead><tr><th>Channel</th><th>Current Build</th><th>Install Option</th></tr></thead>
-  <tbody>
-  {{range $d.Channels.Views}}<tr><td>{{.Name}}</td><td class="font-mono">{{if .Release}}{{.Release.Version}}{{else}}Not Released Yet{{end}}</td><td class="font-mono">{{.Install}}</td></tr>
-  {{end}}
-  </tbody>
-  </table>
-  </div>
-<pre class="term">curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/install.sh | sh -s -- --channel beta</pre>
+  <h3>Choosing a Version</h3>
+  <p>The installer takes the newest release. To install another published version, name it. See <a href="whats-new.html">What's New</a> for the releases and <a href="channels.html">Release Gates</a> for the gates and the evidence recorded for each release.</p>
+<pre class="term">curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/install.sh | sh -s -- --version v{{$d.CiteVersion}}</pre>
   <p>The installer downloads only over HTTPS with TLS 1.2 or newer, including redirects. When <code>cosign</code> is missing, Download Only continues with the checksum alone and says so; to refuse installation unless the Sigstore signature is verified, set <code>OPENVAPT_REQUIRE_SIGNATURE=1</code>. On the checksum alone the installer does not execute the downloaded binary, not even to print its version. Download and Scan (<code>--run</code>) and the installer's <code>--dry-run</code> execute it, so they always need a verified signature unless you set <code>OPENVAPT_ALLOW_UNSIGNED_RUN=1</code>. Piping a script into a shell trusts whoever serves it; if you prefer, download it, read it, then run it:</p>
 <pre class="term">curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/install.sh | OPENVAPT_REQUIRE_SIGNATURE=1 sh
 
@@ -188,7 +179,7 @@ CGO_ENABLED=0 go build -trimpath -o openvapt ./cmd/openvapt
 # 5. Read the acknowledgements again, then check the version
 ./openvapt terms
 ./openvapt version</pre>
-  <p>To build exactly a released version, check out its tag first, for example <code>git checkout v{{$d.CiteVersion}}</code> (the newest released build; see <a href="channels.html">Release Channels</a> for every channel). To build the same bytes as the official release binary, use the same Go version and flags as the release (shown in its release notes and in the <code>Makefile</code>):</p>
+  <p>To build exactly a released version, check out its tag first, for example <code>git checkout v{{$d.CiteVersion}}</code> (the newest released build; see <a href="channels.html">Release Gates</a> for every release). To build the same bytes as the official release binary, use the same Go version and flags as the release (shown in its release notes and in the <code>Makefile</code>):</p>
 <pre class="term">git checkout v{{$d.CiteVersion}}
 make release VERSION=v{{$d.CiteVersion}}
 sha256sum dist/release/openvapt_linux_amd64   # compare with the published SHA256SUMS</pre>

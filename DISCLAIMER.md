@@ -1,6 +1,6 @@
 # Disclaimer
 
-Version 1.9, effective 2026-12-09. This disclaimer was drafted by an AI Cybersecurity Engineer and reviewed by a separate AI system acting as the project's legal reviewer; no human lawyer drafted or reviewed it (see section 12).
+Version 2.0, effective 2026-12-23. This disclaimer was drafted by an AI Cybersecurity Engineer and reviewed by a separate AI system acting as the project's legal reviewer; no human lawyer drafted or reviewed it (see section 12).
 
 **In one sentence:** OpenVAPT is academic, non-commercial, open, source-available code built by AI Cybersecurity Engineers, free to download and use for your own personal or business use, which you may not sell or use to provide any service, and which you use 100% at your own risk.
 
@@ -30,7 +30,7 @@ OpenVAPT is an academic, non-commercial project made for learning. It shows, in 
 - End-of-life and version tables are dated and become outdated; a release newer than the table may not be recognised.
 - Secret redaction is pattern-based and may miss secrets. Review every report before you share it.
 
-- **Pre-release builds.** Builds published on the alpha, beta and release candidate (rc) channels are pre-release. They are unfinished, may be wrong, incomplete or unstable, may change or be withdrawn at any time, and are used 100% at your own risk. Only a build published on the stable channel is a full release, and it too is provided as is, without any warranty.
+- **Pre-release and unreleased builds.** New versions of OpenVAPT are released only as Stable. Any build published earlier on the former alpha, beta and release candidate (rc) channels is still pre-release, and a build made from source is an unreleased build. These builds are unfinished, may be wrong, incomplete or unstable, may change or be withdrawn at any time, and are used 100% at your own risk. Only a build published as Stable is a full release, and it too is provided as is, without any warranty, may be wrong or incomplete, and is used 100% at your own risk. Stable means that the build passed the project's own release checks; it does not mean safe, certified or free of errors.
 
 ## 5. Built by AI Cybersecurity Engineers
 
@@ -62,4 +62,4 @@ OpenVAPT is given free of charge, as a gift, by a project that is not a business
 
 ## 12. How These Documents Were Reviewed
 
-These documents were drafted by an AI Cybersecurity Engineer in good faith and reviewed by a separate AI system acting as the project's legal reviewer (an AI lawyer). No human lawyer drafted or reviewed them, and they are not approved by any human lawyer. They are not legal advice to you; if you need legal advice, consult your own qualified lawyer. Their wording may change; every version is dated and kept in the public Git history. Version 1.8 of this disclaimer (2026-10-14) gives examples of computer misuse laws from several regions in place of Malaysian laws only, because OpenVAPT is open to users in every country; no right or obligation changed. Version 1.9 (2026-12-09) states in section 3 that a listener on loopback can relay a request and that TLS handshakes are sent to local services; no right or obligation changed.
+These documents were drafted by an AI Cybersecurity Engineer in good faith and reviewed by a separate AI system acting as the project's legal reviewer (an AI lawyer). No human lawyer drafted or reviewed them, and they are not approved by any human lawyer. They are not legal advice to you; if you need legal advice, consult your own qualified lawyer. Their wording may change; every version is dated and kept in the public Git history. Version 1.8 of this disclaimer (2026-10-14) gives examples of computer misuse laws from several regions in place of Malaysian laws only, because OpenVAPT is open to users in every country; no right or obligation changed. Version 1.9 (2026-12-09) states in section 3 that a listener on loopback can relay a request and that TLS handshakes are sent to local services; no right or obligation changed. Version 2.0 (2026-12-23) states in section 4 that new versions are released only as Stable, that builds published earlier on the former alpha, beta and release candidate channels are still pre-release, that a build made from source is an unreleased build, and what Stable does not mean; no right or obligation changed.

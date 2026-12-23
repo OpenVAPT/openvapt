@@ -150,7 +150,7 @@ func moduleMarkdown(m *academy.Module, lastMod string) string {
 		}
 	}
 	if len(m.Quiz) > 0 {
-		b.WriteString("\n## Check Yourself\n\nAnswer keys are public for every channel (see Teaching With OpenVAPT).\n")
+		b.WriteString("\n## Check Yourself\n\nAnswer keys are public for every release (see Teaching With OpenVAPT).\n")
 		for i, q := range m.Quiz {
 			fmt.Fprintf(&b, "\n%d. %s\n", i+1, q.Q)
 			for j, o := range q.Options {
@@ -293,7 +293,7 @@ func feedReleases(sc siteChannels) []channels.Release {
 func buildFeed(sc siteChannels) atomFeed {
 	siteURL := root()
 	f := atomFeed{NS: "http://www.w3.org/2005/Atom", Title: "OpenVAPT Releases", ID: siteURL + "/feed.xml",
-		Subtitle: "Every OpenVAPT release on the Alpha, Beta, Release Candidate and Stable channels, with the evidence each promotion gate recorded. Academic, non-commercial, source-available, built by AI Cybersecurity Engineers.",
+		Subtitle: "Every recorded OpenVAPT release, with the evidence each release gate recorded. Academic, non-commercial, source-available, built by AI Cybersecurity Engineers.",
 		Links:    []atomLink{{Href: siteURL + "/feed.xml", Rel: "self", Type: "application/atom+xml"}, {Href: siteURL + "/channels.html", Rel: "alternate", Type: "text/html"}},
 		Author:   atomAuthor{Name: "OpenVAPT", URI: siteURL + "/"},
 		Rights:   "OpenVAPT Source-Available Licence 1.3: own use only, no services, no selling. Provided as is, at your own risk."}
@@ -310,7 +310,7 @@ func buildFeed(sc siteChannels) atomFeed {
 		if len(r.Evidence) > 0 {
 			c.WriteString(" Evidence: " + strings.Join(r.Evidence, "; ") + ".")
 		}
-		c.WriteString(" Release, checksums and build attestation: " + tag + ". Release channels and gates: " + siteURL + "/channels.html. Changelog: " + repoURL + "/blob/" + r.Commit + "/CHANGELOG.md.")
+		c.WriteString(" Release, checksums and build attestation: " + tag + ". Release gates: " + siteURL + "/channels.html. Changelog: " + repoURL + "/blob/" + r.Commit + "/CHANGELOG.md.")
 		f.Entries = append(f.Entries, atomEntry{Title: "OpenVAPT " + r.Version + " (" + name + ")", ID: tag, Updated: when,
 			Links:   []atomLink{{Href: tag, Rel: "alternate", Type: "text/html"}},
 			Summary: fmt.Sprintf("%s channel release %s, %s.", name, r.Version, r.Decision),

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/openvapt/openvapt/internal/check"
+	"github.com/openvapt/openvapt/internal/checks/collect"
 	"github.com/openvapt/openvapt/internal/sys"
 )
 
@@ -31,10 +32,16 @@ func init() {
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			return ForEachSite(ctx, s, func(st Site) check.Result {
 				r, err := st.Home, error(nil)
+				if own := !st.HTTPS && st.Port != "" && st.Port != sys.DefaultPort("http"); !own && collect.OffLoopback(s, st.Name, sys.DefaultPort("http")) {
+					return check.IncompleteR(st.Name, "Plain HTTP was not assessed: "+collect.ErrOffLoopback.Error())
+				}
 				if st.HTTPS || st.Port == "" || st.Port == sys.DefaultPort("http") {
 					r, err = s.HTTPDo(ctx, sys.HTTPRequest{Scheme: "http", Vhost: st.Name, Port: sys.DefaultPort("http"), Path: "/"})
 				}
 				if err != nil {
+					if ls, _ := collect.Listeners(s); notServed(err) && collect.ListensOn(ls, 80) {
+						return check.IncompleteR(st.Name, "Plain HTTP was not assessed: port 80 is refused on 127.0.0.1 but open on another address of this machine")
+					}
 					if notServed(err) {
 						return check.PassR(st.Name, "Plain HTTP is not served (connection refused on port 80)")
 					}

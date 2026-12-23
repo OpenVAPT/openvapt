@@ -119,7 +119,7 @@ pass "non-HTTPS OPENVAPT_CHANNELS_URL and OPENVAPT_BASE_URL are refused with a c
 
 # 2. Channel fallback and Download Only.
 sh "$W/install.sh" --dir "$W/b1" >"$W/o" 2>&1 || { cat "$W/o"; fail "default install"; }
-grep -q "there is no Stable release yet" "$W/o" || fail "no pre-release warning"
+grep -q "no Stable release is listed yet" "$W/o" || fail "no pre-release warning"
 grep -q "from the Alpha channel (v0.0.0-alpha.1)" "$W/o" || fail "warning does not name the channel"
 grep -q "Installed (Download Only). Nothing has been scanned." "$W/o" || fail "no Download Only message"
 for want in "scan --dry-run" "sudo .*openvapt scan" "openvapt-reports"; do grep -q "$want" "$W/o" || fail "next steps miss $want"; done
@@ -156,6 +156,16 @@ pass "beta is preferred over alpha"
 if sh "$W/install.sh" --channel stable --dir "$W/b2" >"$W/o" 2>&1; then fail "--channel stable installed without a release"; fi
 grep -q "no stable release is published (channels with a release: alpha v0.0.0-alpha.1)" "$W/o" || { cat "$W/o"; fail "unclear message"; }
 pass "--channel stable without a release fails and lists the channels that have one"
+for c in rc beta alpha; do
+	if sh "$W/install.sh" --channel "$c" --dir "$W/b2" >"$W/o" 2>&1; then fail "the retired $c channel was accepted"; fi
+	grep -q "the $c channel was retired" "$W/o" || { cat "$W/o"; fail "retired $c: unclear message"; }
+done
+printf 'alpha v0.0.0-alpha.2 0 2026-10-14\nstable v0.0.0 0 2026-12-23\n' >"$W/channels-stable.txt"
+release v0.0.0 "$W/real-openvapt"
+OPENVAPT_CHANNELS_URL="file://$W/channels-stable.txt" sh "$W/install.sh" --channel stable --dir "$W/b2s" >"$W/o" 2>&1 || { cat "$W/o"; fail "stable install"; }
+grep -q "release v0.0.0, linux" "$W/o" || { cat "$W/o"; fail "Stable was not chosen"; }
+if grep -q "pre-release" "$W/o"; then cat "$W/o"; fail "a Stable install warns about a pre-release"; fi
+pass "Stable is chosen without a pre-release warning; retired channels are refused with a reason"
 
 # 4. Option errors.
 for opt in --sudo --open "--out $W/x"; do

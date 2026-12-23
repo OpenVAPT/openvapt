@@ -93,12 +93,19 @@ func Exists(s sys.System, path string) bool {
 func ProjectFiles(ctx context.Context, s sys.System, names ...string) []string {
 	bases := []string{"/srv", "/opt", "/var/www", "/home/*"}
 	for _, r := range DocRoots(ctx, s) {
-		bases = append(bases, r, filepath.Dir(r))
+		bases = append(bases, r)
+		// A site in /site has the root folder above it: never search all of /.
+		if up := filepath.Dir(r); up != "/" {
+			bases = append(bases, up)
+		}
 	}
 	set := map[string]bool{}
 	for _, b := range bases {
 		for _, depth := range []string{"/", "/*/", "/*/*/", "/*/*/*/"} {
 			for _, n := range names {
+				if ctx.Err() != nil {
+					return nil // the engine reports the check as stopped
+				}
 				m, _ := s.Glob(b + depth + n)
 				for _, p := range m {
 					set[p] = true

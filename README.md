@@ -18,7 +18,7 @@ OpenVAPT runs read-only checks on the Linux machine it is installed on (and only
 >
 > AI Cybersecurity Engineers are AI systems (Claude by Anthropic, through Claude Code, and OpenAI Codex) acting in a cyber security engineering role. They are not people, not registered or professional engineers, and provide no professional engineering or security service.
 
-> **Pre-release.** Builds on the alpha, beta and release candidate (rc) channels are pre-release: they may be wrong, incomplete or unstable and are used 100% at your own risk. Only stable builds are full releases, and they too come with no warranty.
+> **Pre-release and unreleased builds.** New versions are released only as Stable. Builds published earlier on the former alpha, beta and release candidate (rc) channels are still pre-release, and a build made from source is an unreleased build: they may be wrong, incomplete or unstable and are used 100% at your own risk. Only Stable builds are full releases, and they too come with no warranty, may be wrong and are used 100% at your own risk. Stable does not mean safe, certified or free of errors.
 
 ## Cite OpenVAPT
 
@@ -84,7 +84,7 @@ Release builds run the same generator (see `docs/VULNDB.md`). Every report heade
 
 ### One-Command Install
 
-One command downloads the Linux binary for your CPU from the most stable release channel that has a release (Stable, then Release Candidate, then Beta, then Alpha; it warns and names the channel when that is a pre-release, and `--channel NAME` forces one), verifies its SHA-256 checksum (always) and its Sigstore signature (when `cosign` is installed), and installs it to `~/.local/bin` without root. It refuses to replace a newer installed release with an older one unless you name the release with `--version`. Read [scripts/install.sh](scripts/install.sh) first. There are two ways to run it.
+One command downloads the Linux binary for your CPU from the latest Stable release (until the first Stable release exists, it offers the last alpha and warns you; `--channel stable` accepts only a Stable release), verifies its SHA-256 checksum (always) and its Sigstore signature (when `cosign` is installed), and installs it to `~/.local/bin` without root. It refuses to replace a newer installed release with an older one unless you name the release with `--version`. Read [scripts/install.sh](scripts/install.sh) first. There are two ways to run it.
 
 **Download Only** (the default) installs, verifies and prints the next steps. It scans nothing; you scan later with `openvapt scan --dry-run`, then `sudo ~/.local/bin/openvapt scan` (sudo on Ubuntu and others does not look in `~/.local/bin`, so give the path). The installer executes the downloaded binary (to print its version) only when the signature was verified. With the checksum alone it does not run the binary at all: it prints where the file is and how to verify it first.
 
@@ -98,7 +98,7 @@ curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/inst
 curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/install.sh | sh -s -- --run
 ```
 
-Options: `--sudo` (with `--run`) runs only the scan with sudo for full coverage, `--out DIR` chooses a new report folder, `--open` opens `report.html` with `xdg-open` only in a desktop session, `--dry-run` (which executes the downloaded binary, so it needs `cosign` or `OPENVAPT_ALLOW_UNSIGNED_RUN=1`) previews what a scan would read and run without scanning (fixed operations one by one, machine-dependent ones by pattern), `--version vX.Y.Z` pins a release, `--dir DIR` chooses the install folder. A forced channel with no release fails and lists the channels that have one.
+Options: `--sudo` (with `--run`) runs only the scan with sudo for full coverage, `--out DIR` chooses a new report folder, `--open` opens `report.html` with `xdg-open` only in a desktop session, `--dry-run` (which executes the downloaded binary, so it needs `cosign` or `OPENVAPT_ALLOW_UNSIGNED_RUN=1`) previews what a scan would read and run without scanning (fixed operations one by one, machine-dependent ones by pattern), `--version vX.Y.Z` pins a release, `--dir DIR` chooses the install folder. With `--channel stable`, the installer stops if no Stable release exists.
 
 The installer downloads only over HTTPS with TLS 1.2 or newer, including redirects. To refuse installation unless the Sigstore signature is verified (instead of continuing with the checksum alone when `cosign` is missing, which the download-only mode otherwise does with a warning), set `OPENVAPT_REQUIRE_SIGNATURE=1`:
 
@@ -108,7 +108,7 @@ curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/inst
 
 ### Verify
 
-**Optional verified binaries.** For machines without Go, each release publishes Linux binaries built only by GitHub Actions through the promotion workflow (promote.yml, after every channel gate passed), with `SHA256SUMS`, Sigstore signature bundles, build provenance, an SBOM and a source archive. See [docs/REPORT_SIGNING.md](docs/REPORT_SIGNING.md) for the `gh attestation verify` and `cosign verify-blob` commands. You can rebuild the same bytes yourself with `GOTOOLCHAIN=go1.26.12 make release VERSION=<tag>` using the same Go version, and compare checksums.
+**Optional verified binaries.** For machines without Go, each release publishes Linux binaries built only by GitHub Actions through the promotion workflow (promote.yml, after every gate that applied to that release passed), with `SHA256SUMS`, Sigstore signature bundles, build provenance, an SBOM and a source archive. See [docs/REPORT_SIGNING.md](docs/REPORT_SIGNING.md) for the `gh attestation verify` and `cosign verify-blob` commands. You can rebuild the same bytes yourself with `GOTOOLCHAIN=go1.26.12 make release VERSION=<tag>` using the same Go version, and compare checksums.
 
 ## VAPT Skill for AI Assistants
 
@@ -137,7 +137,7 @@ curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/inst
 
 Wherever a command takes a report, the `report.json` file or the folder it is in both work. With `--baseline`, what changed is printed and also written into the new report.
 
-The `plan` command, searching with `checks`, help for one command, report folders as arguments, and the comparison written into the report arrive in v0.2.0-alpha.3. OpenVAPT v0.2.0-alpha.2 and older cannot verify a report that contains a comparison and answer NOT VERIFIED; use v0.2.0-alpha.3 or later.
+The `plan` command, searching with `checks`, help for one command, report folders as arguments, and the comparison written into the report arrive in v0.2.0. OpenVAPT v0.2.0-alpha.2 and older cannot verify a report that contains a comparison and answer NOT VERIFIED; use v0.2.0 or later.
 
 Scan flags: `--out` (default: a new folder `~/openvapt-reports/<UTC time>/`, mode 0700, in the home folder named by HOME; under sudo that is usually root's, and when sudo keeps your HOME the folder and reports are given back to you), `--open` (opens `report.html` with `/usr/bin/xdg-open` only in a desktop session, never as root), `--format`, `--only`, `--skip`, `--baseline`, `--dry-run`, `--accept-terms`, `--no-sign`, `--quiet`, `--parallel` (1 to 32), `--timeout` (whole scan, for example `30m`), `--fail-on` (`critical`, `high`, `medium`, `low`, `info` or `none`; default `high`), `--suppress` (a suppression file, below).
 

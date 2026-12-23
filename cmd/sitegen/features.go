@@ -19,7 +19,7 @@ const featuresSince = "v0.1.0-alpha.4"
 
 // planSince is the first release with openvapt plan, openvapt checks WORDS
 // and report folders as arguments. The download page shows them only then.
-const planSince = "v0.2.0-alpha.3"
+const planSince = "v0.2.0"
 
 // Features is what the website says about features newer than the release
 // people download today.
@@ -64,8 +64,7 @@ func versionAtLeast(v, min string) bool {
 }
 
 // featuresFor decides from the release record. It looks at the release the
-// installer picks without --channel (the most stable channel with a
-// release), because that is the build a new user gets.
+// installer picks, because that is the build a new user gets.
 func featuresFor(sc siteChannels) Features {
 	f := Features{Since: featuresSince}
 	if sc.Default != nil {

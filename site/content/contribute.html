@@ -19,7 +19,7 @@
 <ul>
 <li><strong>Semantic Versioning</strong>: MAJOR for breaking changes to the CLI or report schema, MINOR for new checks, PATCH for fixes.</li>
 <li><strong>Conventional Commits</strong> feed the changelog.</li>
-<li>Releases are built only by GitHub Actions through the promotion workflow, after every release channel gate has passed, with SHA-256 checksums, Sigstore signatures, build provenance and a software bill of materials (SBOM). Each release is created as a draft and published only after every file is verified.</li>
+<li>Releases are built only by GitHub Actions through the promotion workflow, after every gate that applies to the release has passed, with SHA-256 checksums, Sigstore signatures, build provenance and a software bill of materials (SBOM). Each release is created as a draft and published only after every file is verified.</li>
 <li>Any fixes are voluntary and, if made, go only into the latest minor version. There is no obligation to fix anything.</li>
 <li>Each report records the tool version and commit it was produced with.</li>
 </ul>

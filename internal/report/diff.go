@@ -9,6 +9,7 @@ import (
 	"unicode"
 
 	"github.com/openvapt/openvapt/internal/check"
+	"github.com/openvapt/openvapt/internal/redact"
 )
 
 // Change is the difference for one check between two reports.
@@ -90,6 +91,9 @@ func few(names []string) string {
 // a fix, or "" when it is. A Pass can stand beside places that were skipped
 // or could not be read, and a site that failed may not have been scanned.
 func unjudged(old, cur *Report, p, f Finding) string {
+	if otherMachine(old, cur) {
+		return "passes, but on a different machine"
+	}
 	if len(f.Results) == 0 {
 		return "passes, but the report does not say what was looked at"
 	}
@@ -130,6 +134,14 @@ func unjudged(old, cur *Report, p, f Finding) string {
 	return ""
 }
 
+// otherMachine reports whether the two reports are about different machines,
+// where a pass proves nothing about the older failure. The simulated labs are
+// made to be compared with each other.
+func otherMachine(old, cur *Report) bool {
+	const lab = " (simulated)"
+	return old.Scan.Host != cur.Scan.Host && !(strings.HasSuffix(old.Scan.Host, lab) && strings.HasSuffix(cur.Scan.Host, lab))
+}
+
 // onSite reports whether a place belongs to a website: checks write it as
 // a.com, a.com:8443, a.com/path or "a.com on port 443".
 func onSite(place, site string) bool {
@@ -142,7 +154,12 @@ func onSite(place, site string) bool {
 func noLongerListed(p, f Finding) string {
 	now := targets(f)
 	if len(without(now, targets(p))) == len(now) {
-		return "" // the two scans name nothing in common, so absence means nothing
+		// The two scans name nothing in common, so absence means nothing, but
+		// the reader should know that the pass was given for another place.
+		if was := without(targets(p, check.Fail), now); len(was) > 0 && len(now) > 0 {
+			return "failed before in " + few(was) + ", passes now in " + few(now)
+		}
+		return ""
 	}
 	if gone := without(targets(p, check.Fail), now); len(gone) > 0 {
 		return "no longer listed: " + few(gone)
@@ -229,8 +246,14 @@ func Compare(old, cur *Report) *Comparison {
 			c.NotRun = append(c.NotRun, Change{ID: p.ID, Title: p.Title, Severity: p.Severity, Before: p.Status})
 		}
 	}
+	// Both reports can come from a file, so nothing they say about a place is
+	// copied into a new report without the redaction every result gets.
+	c.Notes = redact.All(c.Notes)
 	for _, g := range c.Groups() {
 		cs := g.Changes
+		for i := range cs {
+			cs[i].Title, cs[i].Note = redact.String(cs[i].Title), redact.String(cs[i].Note)
+		}
 		sort.SliceStable(cs, func(i, j int) bool {
 			a, b := check.Severity(cs[i].Severity).Rank(), check.Severity(cs[j].Severity).Rank()
 			if a != b {

@@ -1,13 +1,16 @@
-// Package channels is OpenVAPT's release channel model: one codebase moves
-// through Alpha, Beta, Release Candidate and Stable, and a build is promoted
-// to the next channel only when every gate for that channel passes.
+// Package channels is OpenVAPT's release model. There is one channel, Stable:
+// a build is released only when every gate passes on that exact commit.
 //
 // The gates are decided by evidence, not by opinion: CI results, the
-// simulated lab, the installer test, release signing, time spent in the
-// previous channel and the AI legal reviewer's record. The state of every
-// channel and the full promotion history live in release/channels.json, so
-// each promotion is traceable to the evidence that allowed it, as an
-// assessment record should be (NIST SP 800-115, reporting and records).
+// simulated lab, the installer test, release signing and the AI legal
+// reviewer's record for that commit. The state and the full release history
+// live in release/channels.json, so each release is traceable to the evidence
+// that allowed it, as an assessment record should be (NIST SP 800-115,
+// reporting and records).
+//
+// Alpha, Beta and Release Candidate were retired on 2026-12-23 (ADR 0011).
+// Their names stay here because the builds published under them, and their
+// history entries, still exist and must keep reading correctly.
 package channels
 
 import (
@@ -34,7 +37,8 @@ const (
 	Dev    Channel = "dev" // a local build that was never promoted
 )
 
-// Order lists the channels from least to most mature.
+// Order lists every channel a published build can belong to, from least to
+// most mature. Only Stable accepts new builds; the others are retired.
 var Order = []Channel{Alpha, Beta, RC, Stable}
 
 // Info describes a channel for people.
@@ -43,15 +47,17 @@ type Info struct {
 	Name     string
 	Audience string
 	Meaning  string
-	SoakDays int // minimum days the build must spend in the previous channel
 }
+
+// Retired reports whether c takes no new builds any more.
+func Retired(c Channel) bool { return c == Alpha || c == Beta || c == RC }
 
 // Infos describes each channel in order.
 var Infos = []Info{
-	{Alpha, "Alpha", "Contributors and AI Cybersecurity Engineers", "Every change that passes CI. Incomplete and may be wrong; for testing the project itself.", 0},
-	{Beta, "Beta", "Early testers on test machines", "An alpha that passed the full lab, the legal review and at least 7 days without regressions.", 7},
-	{RC, "Release Candidate", "Testers preparing to rely on it", "A beta that is signed, has provenance and an SBOM, installs cleanly, and spent at least 7 days in beta.", 7},
-	{Stable, "Stable", "Everyone, for their own use", "A release candidate that spent at least 14 days without regressions and has the legal reviewer's sign-off for public release.", 14},
+	{Alpha, "Alpha", "Nobody new: retired on 2026-12-23", "An early pre-release. It may be incomplete or wrong."},
+	{Beta, "Beta", "Nobody new: retired on 2026-12-23", "A pre-release channel that never had a build."},
+	{RC, "Release Candidate", "Nobody new: retired on 2026-12-23", "A pre-release channel that never had a build."},
+	{Stable, "Stable", "Everyone, for their own use", "A build that passed every gate on its exact commit. It is provided as is and may still be wrong."},
 }
 
 // InfoFor returns the description of a channel.
@@ -62,16 +68,6 @@ func InfoFor(c Channel) Info {
 		}
 	}
 	return Info{ID: c, Name: "Unreleased Build", Audience: "The person who built it", Meaning: "Built from source and never promoted."}
-}
-
-// Previous returns the channel a build is promoted from ("" for Alpha).
-func Previous(c Channel) Channel {
-	for i, x := range Order {
-		if x == c && i > 0 {
-			return Order[i-1]
-		}
-	}
-	return ""
 }
 
 var semver = regexp.MustCompile(`^v(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.(\d+))?$`)
@@ -112,7 +108,7 @@ type Release struct {
 // State is the content of release/channels.json.
 type State struct {
 	Schema  string              `json:"schema"`
-	Next    string              `json:"next"` // the stable version the current cycle leads to
+	Next    string              `json:"next"` // the version the next release gets
 	Current map[Channel]Release `json:"current"`
 	History []Release           `json:"history"`
 }
@@ -169,27 +165,12 @@ func (s *State) Highest() Channel {
 	return h
 }
 
-// NextVersion returns the version a promotion to c would publish.
-func (s *State) NextVersion(c Channel) string {
-	if c == Stable {
-		return s.Next
-	}
-	n := 0
-	for _, r := range s.History {
-		if r.Channel == c && Base(r.Version) == s.Next {
-			if m := semver.FindStringSubmatch(r.Version); m != nil {
-				if k, _ := strconv.Atoi(m[5]); k > n {
-					n = k
-				}
-			}
-		}
-	}
-	return fmt.Sprintf("%s-%s.%d", s.Next, c, n+1)
-}
-
 // LegalReview is release/legal-review.json, written by the AI legal reviewer.
 type LegalReview struct {
-	Version              string `json:"version"`
+	Version string `json:"version"`
+	// Commit is the exact build commit the review read. A record without it
+	// covers a working tree only and can never release anything.
+	Commit               string `json:"commit,omitempty"`
 	Reviewed             string `json:"reviewed"`
 	Reviewer             string `json:"reviewer"`
 	OpenHighRisks        int    `json:"open_high_risks"`
@@ -211,6 +192,16 @@ func LoadLegal(path string) (LegalReview, error) {
 	b, err := os.ReadFile(path) // #nosec G304 -- the repository's own release/legal-review.json
 	if err != nil {
 		return l, err
+	}
+	// Without the field the count would read as 0, so it must be there.
+	var has struct {
+		Open *int `json:"open_high_risks"`
+	}
+	if err := json.Unmarshal(b, &has); err != nil {
+		return l, err
+	}
+	if has.Open == nil {
+		return l, fmt.Errorf("%s does not state open_high_risks", path)
 	}
 	return l, json.Unmarshal(b, &l)
 }
@@ -238,10 +229,11 @@ func (l LegalReview) StaleDocuments(root string) []string {
 // Evidence is what CI observed for the candidate commit.
 type Evidence struct {
 	Commit       string
-	CIGreen      bool // format, vet, race tests, static analysis, security scan
-	LabPass      bool // every check fails on the vulnerable lab and passes on the hardened lab
-	InstallerE2E bool // the installer installs a verified build and refuses a tampered one
-	Signed       bool // the previous channel's release has Sigstore bundles, provenance and an SBOM
+	CIGreen      bool   // format, vet, race tests, static analysis, security scan
+	LabPass      bool   // every check fails on the vulnerable lab and passes on the hardened lab
+	InstallerE2E bool   // the installer installs a verified build and refuses a tampered one
+	Signed       bool   // this version's own files carry verified Sigstore bundles, provenance and an SBOM
+	Run          string // link to the workflow run that produced the evidence
 	Legal        LegalReview
 	LegalErr     error
 	Now          time.Time
@@ -254,66 +246,39 @@ type Check struct {
 	Detail string
 }
 
-// Gate evaluates every condition for promoting a build to channel c. The
-// promotion is allowed only if every check passes; there is no override.
-func Gate(s *State, c Channel, e Evidence) (bool, []Check) {
+// Gate evaluates every condition for releasing the build in e as s.Next. The
+// release is allowed only if every check passes; there is no override.
+func Gate(s *State, e Evidence) (bool, []Check) {
 	var out []Check
 	add := func(name string, ok bool, detail string) { out = append(out, Check{name, ok, detail}) }
 
 	add("CI Green", e.CIGreen, "format, vet, race tests, static analysis, security and vulnerability scans")
 	add("Lab Proof", e.LabPass, "every check fails on the vulnerable lab and passes on the hardened lab")
 
-	prev := Previous(c)
-	candidate := e.Commit
-	if prev != "" {
-		src, ok := s.Current[prev]
-		if !ok {
-			add("Previous Channel", false, "no "+InfoFor(prev).Name+" release exists yet")
-			return false, out
-		}
-		candidate = src.Commit
-		add("Previous Channel", true, InfoFor(prev).Name+" "+src.Version+" at commit "+short(src.Commit))
-		if cur, ok := s.Current[c]; ok && cur.Commit == src.Commit {
-			add("New Build", false, "this build is already "+InfoFor(c).Name+" "+cur.Version)
-		}
-		if e.Commit != src.Commit {
-			add("Same Build Tested", false, "CI evidence is for commit "+short(e.Commit)+", not the "+InfoFor(prev).Name+" commit "+short(src.Commit))
-		}
-		if Base(src.Version) != s.Next {
-			add("Same Cycle", false, src.Version+" does not belong to the "+s.Next+" cycle")
-		}
-		days := daysSince(src.Date, e.Now)
-		need := InfoFor(c).SoakDays
-		add("Soak Time", days >= need, fmt.Sprintf("%d of %d days in %s", days, need, InfoFor(prev).Name))
-	} else {
-		if cur, ok := s.Current[Alpha]; ok && cur.Commit == e.Commit {
-			add("New Build", false, "commit "+short(e.Commit)+" is already Alpha "+cur.Version)
-		}
-	}
-	if candidate == "" {
-		add("Candidate Commit", false, "no commit to promote")
+	switch cur, ok := s.Current[Stable]; {
+	case e.Commit == "":
+		add("New Build", false, "no commit to release")
+	case ok && cur.Commit == e.Commit:
+		add("New Build", false, "commit "+short(e.Commit)+" is already Stable "+cur.Version)
+	default:
+		add("New Build", true, "commit "+short(e.Commit)+" has not been released as Stable")
 	}
 
-	if c == Beta || c == RC || c == Stable {
-		promoted := s.Current[prev].Version
-		switch {
-		case e.LegalErr != nil:
-			add("Legal Review", false, "no legal review record: "+e.LegalErr.Error())
-		case e.Legal.Version != promoted:
-			add("Legal Review", false, "the legal review covers "+e.Legal.Version+", not the build being promoted, "+promoted)
-		case e.Legal.OpenHighRisks > 0:
-			add("Legal Review", false, fmt.Sprintf("%d open High legal risks", e.Legal.OpenHighRisks))
-		default:
-			add("Legal Review", true, "reviewed "+e.Legal.Reviewed+" by "+e.Legal.Reviewer)
-		}
+	switch {
+	case e.LegalErr != nil:
+		add("Legal Review", false, "no legal review record: "+e.LegalErr.Error())
+	case e.Legal.Version != s.Next:
+		add("Legal Review", false, "the legal review covers "+e.Legal.Version+", not "+s.Next)
+	case e.Legal.Commit == "" || e.Legal.Commit != e.Commit:
+		add("Legal Review", false, "the legal review does not name commit "+short(e.Commit))
+	case e.Legal.OpenHighRisks != 0:
+		add("Legal Review", false, fmt.Sprintf("%d open High legal risks", e.Legal.OpenHighRisks))
+	default:
+		add("Legal Review", true, "commit "+short(e.Commit)+" reviewed "+e.Legal.Reviewed+" by "+e.Legal.Reviewer)
 	}
-	if c == RC || c == Stable {
-		add("Installer Test", e.InstallerE2E, "verified install succeeds and a tampered binary is refused")
-		add("Signed Release", e.Signed, "Sigstore bundles, build provenance and SBOM on the "+InfoFor(prev).Name+" release")
-	}
-	if c == Stable {
-		add("Public Release Sign-Off", e.LegalErr == nil && e.Legal.PublicLaunchApproved, "the AI legal reviewer approved public release")
-	}
+	add("Public Release Sign-Off", e.LegalErr == nil && e.Legal.PublicLaunchApproved, "the AI legal reviewer's record approves public release")
+	add("Installer Test", e.InstallerE2E, "verified install succeeds and a tampered binary is refused")
+	add("Signed Release", e.Signed, "Sigstore bundles, build provenance and SBOM on the files of "+s.Next)
 
 	ok := true
 	for _, x := range out {
@@ -322,22 +287,26 @@ func Gate(s *State, c Channel, e Evidence) (bool, []Check) {
 	return ok, out
 }
 
-// Promote records a promotion that passed its gate and returns the release.
-func (s *State) Promote(c Channel, e Evidence, checks []Check) Release {
-	commit := e.Commit
-	if p := Previous(c); p != "" {
-		commit = s.Current[p].Commit
-	}
-	r := Release{Channel: c, Version: s.NextVersion(c), Commit: commit, Date: e.Now.UTC().Format("2006-01-02"),
-		Decision: "promoted automatically: every gate passed"}
+// Promote records a build that passed the gate and returns the release. The
+// retired channels stop being offered from the first Stable release on; their
+// builds stay in the history, which is never edited.
+func (s *State) Promote(e Evidence, checks []Check) Release {
+	r := Release{Channel: Stable, Version: s.Next, Commit: e.Commit, Date: e.Now.UTC().Format("2006-01-02"),
+		Decision: "released automatically: every gate passed"}
 	for _, x := range checks {
 		r.Evidence = append(r.Evidence, x.Name+": "+x.Detail)
 	}
-	s.Current[c] = r
-	s.History = append(s.History, r)
-	if c == Stable {
-		s.Next = bumpMinor(s.Next)
+	if e.Run != "" {
+		r.Evidence = append(r.Evidence, "Workflow Run: "+e.Run)
 	}
+	for c := range s.Current {
+		if Retired(c) {
+			delete(s.Current, c)
+		}
+	}
+	s.Current[Stable] = r
+	s.History = append(s.History, r)
+	s.Next = bumpMinor(s.Next)
 	return r
 }
 
@@ -345,14 +314,6 @@ func bumpMinor(v string) string {
 	m := semver.FindStringSubmatch(v)
 	minor, _ := strconv.Atoi(m[2])
 	return fmt.Sprintf("v%s.%d.0", m[1], minor+1)
-}
-
-func daysSince(date string, now time.Time) int {
-	t, err := time.Parse("2006-01-02", date)
-	if err != nil {
-		return 0
-	}
-	return int(now.UTC().Sub(t).Hours() / 24)
 }
 
 func short(c string) string { return c[:min(12, len(c))] }

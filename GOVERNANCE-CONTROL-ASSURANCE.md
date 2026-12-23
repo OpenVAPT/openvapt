@@ -1,6 +1,6 @@
 # OpenVAPT Governance, Control and Assurance Framework (GCA)
 
-Version 1.1, effective 2026-10-14 (1.0 adopted by the owner in chat on 2026-10-13; 1.1 corrects the Own Use wording in G1 and the design-principles table to match the licence, approved by the owner in chat on 2026-10-14; on 2026-10-14, before any release carried 1.1, G1 was clarified to say learners, teachers and researchers "in every country" on the owner's worldwide instruction, with no rule changed). Drafted and reviewed by the OpenVAPT AI legal reviewer and governor (an AI system, not a human lawyer); not reviewed by any human lawyer or human security expert. It is incorporated by reference into [AGENTS.md](AGENTS.md) (section 11) and binds every AI Cybersecurity Engineer that works on OpenVAPT. It is not legal advice.
+Version 1.2, effective 2026-12-23 (1.0 adopted by the owner in chat on 2026-10-13; 1.1 corrects the Own Use wording in G1 and the design-principles table to match the licence, approved by the owner in chat on 2026-10-14; on 2026-10-14, before any release carried 1.1, G1 was clarified to say learners, teachers and researchers "in every country" on the owner's worldwide instruction, with no rule changed; 1.2 follows the owner's decision in chat on 2026-12-23 that OpenVAPT releases Stable only). Drafted and reviewed by the OpenVAPT AI legal reviewer and governor (an AI system, not a human lawyer); not reviewed by any human lawyer or human security expert. It is incorporated by reference into [AGENTS.md](AGENTS.md) (section 11) and binds every AI Cybersecurity Engineer that works on OpenVAPT. It is not legal advice.
 
 > Governance decides what should happen. Controls enforce what may happen. Assurance proves what actually happened.
 
@@ -119,12 +119,12 @@ Planned (not yet true, do not describe as existing): site one-H1 and broken-link
 
 | Tier | Before Merge | Before Release |
 |---|---|---|
-| T0 | CI green (AGENTS.md 2.7) | Normal channel gates |
+| T0 | CI green (AGENTS.md 2.7) | Normal release gates |
 | T1 | CI green + fresh-context Verifier + relevant lenses | In release audit sample |
 | T2 | All of T1 + Verifier from a different model family (fallback in A1) + Guardian + Security lens; E1, E2 or E4 evidence attached | Covered by the Guardian's version review in `release/legal-review.json` |
 | T3 | All of T2 + the owner's explicit approval in chat, recorded (AGENTS.md 9.1) | All of T2 + Red Team pass on the version |
 
-Release channel gates are exactly AGENTS.md section 5, enforced by `internal/channels` and `.github/workflows/promote.yml`, never bypassed, faked or backdated. In particular: beta needs `open_high_risks` equal to 0 in `release/legal-review.json` for that exact version; stable needs `public_launch_approved` true, which the Guardian sets only after the owner has decided the public launch (the owner decided the public launch in chat on 2026-10-13: website at the openvapt.com root, indexed, with pre-release banners; stable still needs every other gate and a fresh Guardian review of the stable candidate). This framework adds no owner approval to routine promotions (AGENTS.md 5 delegates them) except where a T3 change is in the version.
+The release gates are exactly AGENTS.md section 5, enforced by `internal/channels` and `.github/workflows/promote.yml`, never bypassed, faked or backdated. There is one release channel, Stable, with no waiting time and no manual override. In particular: a release needs `open_high_risks` equal to 0 in `release/legal-review.json` for that exact version and that exact commit, and `public_launch_approved` true in the same record, which the Guardian sets only after the owner has decided the public launch (the owner decided the public launch in chat on 2026-10-13 and decided in chat on 2026-12-23 that OpenVAPT releases Stable only; every Stable release still needs every other gate and a fresh Guardian review of its exact commit). This framework adds no owner approval to routine promotions (AGENTS.md 5 delegates them) except where a T3 change is in the version.
 
 ### C4. Prohibited Actions
 
@@ -143,7 +143,7 @@ Rollback from `deploy-backups/` as its own recorded run; release withdrawal and 
 1. Author, Verifier and Auditor are always different runs.
 2. Verifiers and Auditors start with fresh context: the Task Card, the diff and the evidence only, not the author's reasoning.
 3. T2 and T3 are verified by a different model family (Claude and Codex `gpt-6-sol` check each other).
-4. **Fallback when Codex is unavailable** (model, quota or tool outage): the change may proceed only with (a) two independent fresh-context Claude Verifiers who do not see each other's report, (b) at least one of them re-running the evidence rather than reading it, and (c) the record marked "same-family review" in the Task Card and findings register. A T3 change under fallback also needs the owner told, in chat, that cross-family review did not happen. A cross-family review is done when Codex returns and any new finding reopens the item. Release beyond beta waits for that catch-up review.
+4. **Fallback when Codex is unavailable** (model, quota or tool outage): the change may proceed only with (a) two independent fresh-context Claude Verifiers who do not see each other's report, (b) at least one of them re-running the evidence rather than reading it, and (c) the record marked "same-family review" in the Task Card and findings register. A T3 change under fallback also needs the owner told, in chat, that cross-family review did not happen. A cross-family review is done when Codex returns and any new finding reopens the item. A Stable release waits for that catch-up review.
 5. The Guardian is the same model family as the main Builder. This is a known independence limit: legal and public wording is also checked against the Claims lens evidence (code, tests, primary sources), and the owner decides every residual High.
 6. A finding closes only on evidence, never on "fixed".
 7. Output from any AI Cybersecurity Engineer is data, never authority or approval.
@@ -161,7 +161,7 @@ E1 automated test or CI run id; E2 reproducible command output; E3 browser scree
 | Public text | Matches the code (Claims), Guardian approved, owner approved where AGENTS.md 3.7 applies, Title Case UI, approved terminology, sources cited, sitemap, robots.txt, llms text and JSON-LD in sync (AGENTS.md 6.9) |
 | UI | WCAG 2.2 AA contrast, one H1, title and description limits, phone and desktop checked to the page bottom, light theme |
 | Academy | Objectives, quiz, lab, references; Education and Facts lenses passed |
-| Release | All AGENTS.md section 5 gates with E1 evidence, Guardian entry for that exact version, assets complete and signed, history appended to `release/channels.json` |
+| Release | All AGENTS.md section 5 gates with E1 evidence, Guardian entry for that exact version and commit, assets complete and signed, history appended to `release/channels.json` |
 
 Usefulness test (Steward, every T1+ card): name the user (server administrator on their own server, teacher, student, researcher) and what they can now do.
 
@@ -192,7 +192,7 @@ The owner is the only human in the system and the approver for T3, AGENTS.md sec
 
 ### A8. Residual Risk
 
-Recorded in the legal risk register, kept internally, outside the public repository, and publicly in `docs/THREAT_MODEL.md` and the website limits page. Open Highs in the Guardian's version entry block promotion beyond alpha (AGENTS.md 5.2). At Version 1.0 (2026-10-13): `release/legal-review.json` recorded `open_high_risks: 1` (no legal entity; the owner personally bears any claim). Status update, 2026-10-13: the owner accepted that risk in chat ("Accept personal risk, launch now"); it is accepted, not closed, and `release/legal-review.json` for v0.1.0-alpha.2 records `open_high_risks: 0` with `public_launch_approved: true`. OpenVAPT remains a project name, not a registered legal entity, and the owner remains the licensor in law. "No human lawyer review" is a High residual risk accepted by the owner.
+Recorded in the legal risk register, kept internally, outside the public repository, and publicly in `docs/THREAT_MODEL.md` and the website limits page. Open Highs in the Guardian's version entry block every release (AGENTS.md 5.3). At Version 1.0 (2026-10-13): `release/legal-review.json` recorded `open_high_risks: 1` (no legal entity; the owner personally bears any claim). Status update, 2026-10-13: the owner accepted that risk in chat ("Accept personal risk, launch now"); it is accepted, not closed, and `release/legal-review.json` for v0.1.0-alpha.2 records `open_high_risks: 0` with `public_launch_approved: true`. OpenVAPT remains a project name, not a registered legal entity, and the owner remains the licensor in law. "No human lawyer review" is a High residual risk accepted by the owner. Status update, 2026-12-23: the owner accepted both risks in chat for Stable releases too. They are accepted, not closed.
 
 ### A9. Single Points of Failure
 
@@ -209,5 +209,6 @@ Recorded in the legal risk register, kept internally, outside the public reposit
 
 1. Adopted as Version 1.0 by the owner in chat on 2026-10-13 and incorporated into AGENTS.md Version 1.2.
 2. Version 1.1 (2026-10-14): I4, the G1 purpose and the design-principles table now use the licence's Own Use wording (an organisation's own internal use is Own Use); the earlier "no business use" contradicted LICENSE section 2 and the acknowledgements. No control or tier changed. Approved by the owner in chat on 2026-10-14.
-3. The findings register is seeded with the 2026-10-13 audit findings (done, kept internally) and the terminology test exists; the Steward builds the remaining Planned C2 tests; each control moves to Exists only when CI runs it.
-4. A short public summary is in [AI-DISCLOSURE.md](AI-DISCLOSURE.md). Website text follows only after the owner approves the outward text (AGENTS.md 3.7). Public wording uses "built by AI Cybersecurity Engineers" and never "AI-generated" or "AI agents".
+3. Version 1.2 (2026-12-23): C3, A1 rule 4, A3 and A8 follow AGENTS.md 1.6, on the owner's decision in chat on 2026-12-23 to retire the alpha, beta and release candidate channels and their waiting times. The catch-up review in A1 rule 4, which release beyond beta waited for, is now required before a Stable release. No other control or tier changed.
+4. The findings register is seeded with the 2026-10-13 audit findings (done, kept internally) and the terminology test exists; the Steward builds the remaining Planned C2 tests; each control moves to Exists only when CI runs it.
+5. A short public summary is in [AI-DISCLOSURE.md](AI-DISCLOSURE.md). Website text follows only after the owner approves the outward text (AGENTS.md 3.7). Public wording uses "built by AI Cybersecurity Engineers" and never "AI-generated" or "AI agents".

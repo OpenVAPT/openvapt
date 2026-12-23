@@ -60,6 +60,15 @@ func tlsTargets(s sys.System) [][2]string {
 	return out
 }
 
+// handshake performs one ordinary TLS handshake with a (port, name) pair.
+// It connects to nothing when another site would answer on loopback.
+func handshake(ctx context.Context, s sys.System, t [2]string) (sys.TLSInfo, error) {
+	if collect.OffLoopback(s, t[1], t[0]) {
+		return sys.TLSInfo{}, collect.ErrOffLoopback
+	}
+	return s.TLS(ctx, t[0], t[1], tls.VersionTLS12, tls.VersionTLS13)
+}
+
 // webTLSTargets returns the (port, name) pairs the local web server
 // configuration serves over https.
 func webTLSTargets(s sys.System) [][2]string {
@@ -137,7 +146,7 @@ func init() {
 			var out []check.Result
 			for _, t := range targets {
 				target := t[1] + " on port " + t[0]
-				if _, err := s.TLS(ctx, t[0], t[1], tls.VersionTLS12, tls.VersionTLS13); err != nil {
+				if _, err := handshake(ctx, s, t); err != nil {
 					out = append(out, check.IncompleteR(target, "Modern TLS handshake failed, so legacy protocol rejection could not be verified", err.Error()))
 					continue
 				}
@@ -186,8 +195,12 @@ func init() {
 			var out []check.Result
 			for _, t := range targets {
 				target := t[1] + " on port " + t[0]
-				info, err := s.TLS(ctx, t[0], t[1], tls.VersionTLS12, tls.VersionTLS13)
-				if err != nil || info.NotAfter.IsZero() {
+				info, err := handshake(ctx, s, t)
+				if err != nil {
+					out = append(out, check.IncompleteR(target, "The certificate could not be read, so it was not assessed", err.Error()))
+					continue
+				}
+				if info.NotAfter.IsZero() {
 					continue
 				}
 				left := time.Until(info.NotAfter)
@@ -236,8 +249,12 @@ func init() {
 				if t[0] != "443" {
 					name += " on port " + t[0]
 				}
-				info, err := s.TLS(ctx, t[0], t[1], tls.VersionTLS12, tls.VersionTLS13)
-				if err != nil || info.NotAfter.IsZero() {
+				info, err := handshake(ctx, s, t)
+				if err != nil {
+					out = append(out, check.IncompleteR(name, "The certificate could not be read, so it was not assessed", err.Error()))
+					continue
+				}
+				if info.NotAfter.IsZero() {
 					continue
 				}
 				switch {

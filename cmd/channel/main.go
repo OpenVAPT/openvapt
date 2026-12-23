@@ -1,20 +1,21 @@
-// Command channel runs OpenVAPT's release channel gates. It is used by the
-// promote workflow (.github/workflows/promote.yml) and can be run locally to
-// see where every channel stands:
+// Command channel runs OpenVAPT's release gate. It is used by the promote
+// workflow (.github/workflows/promote.yml) and can be run locally to see
+// where the next release stands:
 //
 //	go run ./cmd/channel status
 //	go run ./cmd/channel head
-//	go run ./cmd/channel plan    --head <sha> [--signed v0.1.0-beta.1,...]
+//	go run ./cmd/channel plan    --head <sha>
 //	go run ./cmd/channel notes
-//	go run ./cmd/channel promote <channel> --commit <sha> --ci-green --lab-pass [--installer-e2e] [--signed ...]
+//	go run ./cmd/channel promote stable --commit <sha> --ci-green --lab-pass --installer-e2e --signed
 //
 // head prints the newest commit that changed a build file: a commit that only
-// records a promotion (release/, CITATION.cff, CHANGELOG.md) is never a new
-// build. plan picks the most mature channel whose time, legal and history
-// gates pass, assuming the candidate build will pass verification. The
-// workflow then verifies that exact commit and calls promote with the real
-// evidence; promote evaluates every gate again and refuses if any fails.
-// notes prints the CHANGELOG.md [Unreleased] section as release notes.
+// records a release or a legal review (release/, CITATION.cff, CHANGELOG.md)
+// is never a new build. plan says whether that commit may be released,
+// assuming it will pass verification; the legal review must already name it.
+// The workflow then verifies that exact commit, publishes it and calls
+// promote with the real evidence; promote evaluates every gate again and
+// refuses if any fails. notes prints the CHANGELOG.md [Unreleased] section as
+// release notes.
 package main
 
 import (
@@ -44,8 +45,9 @@ func main() {
 	ci := fs.Bool("ci-green", false, "CI passed on the commit")
 	lab := fs.Bool("lab-pass", false, "lab tests passed on the commit")
 	inst := fs.Bool("installer-e2e", false, "installer end-to-end test passed")
-	signed := fs.String("signed", "", "comma-separated release versions verified to carry signatures, provenance and SBOM")
+	signed := fs.Bool("signed", false, "this version's published files carry verified signatures, provenance and an SBOM")
 	today := fs.String("today", "", "override today's date (YYYY-MM-DD), for tests")
+	run := fs.String("run", "", "link to the workflow run that produced the evidence")
 	expect := fs.String("version", "", "the version the plan published; promote refuses if it would record another")
 
 	var target string
@@ -63,18 +65,8 @@ func main() {
 		must(err)
 	}
 	lr, lerr := channels.LoadLegal(*legal)
-	signedSet := map[string]bool{}
-	for _, v := range strings.Split(*signed, ",") {
-		if v = strings.TrimSpace(v); channels.Of(v) != channels.Dev {
-			signedSet[v] = true
-		}
-	}
-	evidence := func(c channels.Channel, commit string, ci, lab, inst bool) channels.Evidence {
-		e := channels.Evidence{Commit: commit, CIGreen: ci, LabPass: lab, InstallerE2E: inst, Legal: lr, LegalErr: lerr, Now: now}
-		if p := channels.Previous(c); p != "" {
-			e.Signed = signedSet[s.Current[p].Version]
-		}
-		return e
+	evidence := func(commit string, ci, lab, inst, signed bool) channels.Evidence {
+		return channels.Evidence{Commit: commit, CIGreen: ci, LabPass: lab, InstallerE2E: inst, Signed: signed, Legal: lr, LegalErr: lerr, Now: now}
 	}
 
 	switch cmd {
@@ -89,47 +81,42 @@ func main() {
 		fmt.Println(releaseNotes(string(b)))
 		return
 	case "status":
-		fmt.Printf("Next stable: %s\n", s.Next)
+		fmt.Printf("Next release: %s\n", s.Next)
 		for _, c := range channels.Order {
 			info := channels.InfoFor(c)
 			if r, ok := s.Current[c]; ok {
 				fmt.Printf("%-18s %-16s %s  %s\n", info.Name, r.Version, r.Date, r.Commit[:min(12, len(r.Commit))])
-			} else {
+			} else if !channels.Retired(c) {
 				fmt.Printf("%-18s %s\n", info.Name, "not released yet")
 			}
 		}
 	case "plan":
-		// Most mature first, so a build moves up as soon as it may.
-		for i := len(channels.Order) - 1; i >= 0; i-- {
-			c := channels.Order[i]
-			cand := *head
-			if p := channels.Previous(c); p != "" {
-				cand = s.Current[p].Commit
-			}
-			ok, checks := channels.Gate(s, c, evidence(c, cand, true, true, true))
-			fmt.Fprintf(os.Stderr, "%s: %v\n", c, summary(checks))
-			if ok && cand != "" {
-				output("target", string(c))
-				output("commit", cand)
-				output("version", s.NextVersion(c))
-				output("prerelease", fmt.Sprint(c != channels.Stable))
-				return
-			}
+		ok, checks := channels.Gate(s, evidence(*head, true, true, true, true))
+		fmt.Fprintf(os.Stderr, "%s: %v\n", s.Next, summary(checks))
+		if !ok {
+			output("target", "")
+			fmt.Fprintln(os.Stderr, "Nothing is ready for release.")
+			return
 		}
-		output("target", "")
-		fmt.Fprintln(os.Stderr, "No channel is ready for promotion.")
+		output("target", string(channels.Stable))
+		output("commit", *head)
+		output("version", s.Next)
 	case "promote":
-		c := channels.Channel(target)
-		if channels.InfoFor(c).SoakDays == 0 && c != channels.Alpha {
-			die("unknown channel %q", target)
+		if target != string(channels.Stable) {
+			die("only stable releases exist, got %q", target)
 		}
 		if !commitRe.MatchString(*commit) {
 			die("--commit must be the full 40-character commit that was verified")
 		}
-		if *expect != "" && s.NextVersion(c) != *expect {
-			die("the record would be %s but the plan published %s; nothing was promoted", s.NextVersion(c), *expect)
+		if *expect != "" && s.Next != *expect {
+			die("the record would be %s but the plan published %s; nothing was recorded", s.Next, *expect)
 		}
-		ok, checks := channels.Gate(s, c, evidence(c, *commit, *ci, *lab, *inst))
+		if *run != "" && !runRe.MatchString(*run) {
+			die("--run must link to a GitHub Actions run")
+		}
+		e := evidence(*commit, *ci, *lab, *inst, *signed)
+		e.Run = *run
+		ok, checks := channels.Gate(s, e)
 		for _, x := range checks {
 			mark := "PASS"
 			if !x.Passed {
@@ -138,19 +125,15 @@ func main() {
 			fmt.Printf("%s  %s: %s\n", mark, x.Name, x.Detail)
 		}
 		if !ok {
-			die("gate for %s failed; nothing was promoted", c)
+			die("the gate for %s failed; nothing was recorded", s.Next)
 		}
-		r := s.Promote(c, evidence(c, *commit, *ci, *lab, *inst), checks)
+		r := s.Promote(e, checks)
 		must(s.Save(*state))
 		must(os.WriteFile(*text, []byte(s.Text()), 0o644)) // #nosec G306 -- public release list
 		must(updateCitation(*citation, s))
 		note := "No changelog entry was written for this build (commit " + r.Commit[:min(12, len(r.Commit))] + ")."
-		p := channels.Previous(c)
-		if p != "" {
-			note = "Same build as " + s.Current[p].Version + " (commit " + r.Commit[:min(12, len(r.Commit))] + "), promoted to " + channels.InfoFor(c).Name + "."
-		}
-		must(updateChangelog(*changelog, r.Version, r.Date, note, p != ""))
-		fmt.Printf("Promoted %s to %s (%s)\n", r.Commit, channels.InfoFor(c).Name, r.Version)
+		must(updateChangelog(*changelog, r.Version, r.Date, note))
+		fmt.Printf("Released %s as Stable (%s)\n", r.Commit, r.Version)
 	default:
 		usage()
 	}
@@ -202,6 +185,7 @@ func summary(cs []channels.Check) string {
 
 var (
 	commitRe  = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	runRe     = regexp.MustCompile(`^https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/actions/runs/[0-9]+$`)
 	safeValue = regexp.MustCompile(`^[A-Za-z0-9.\-]*$`)
 )
 
@@ -223,7 +207,7 @@ func output(k, v string) {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: channel status | head | notes | plan --head <sha> | promote <alpha|beta|rc|stable> --commit <sha> [evidence flags]")
+	fmt.Fprintln(os.Stderr, "usage: channel status | head | notes | plan --head <sha> | promote stable --commit <sha> [evidence flags]")
 	os.Exit(2)
 }
 

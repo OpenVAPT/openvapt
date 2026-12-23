@@ -616,11 +616,6 @@ var (
 	vhostOnce sync.Map // per System, cached for the duration of one scan
 )
 
-// WebTarget is one configured site: its name, scheme and the TCP port its
-// own listen, Listen or <VirtualHost addr:port> directive names (always a
-// decimal port from 1 to 65535; 80 or 443 when the block names none).
-type WebTarget struct{ Name, Scheme, Port string }
-
 // VHosts returns the host names configured in Apache, nginx or LiteSpeed on
 // this machine. Only these names are ever requested, and every connection
 // is made to 127.0.0.1. The scan itself never connects to another machine;
@@ -646,99 +641,6 @@ func VHosts(s sys.System) []string {
 	return out
 }
 
-func WebTargets(s sys.System) []WebTarget {
-	var out []WebTarget
-	seen := map[string]bool{}
-	for _, pat := range vhostPatterns {
-		files, _ := s.Glob(pat)
-		for _, f := range files {
-			collectWebTargets(s, f, &out, seen, map[string]bool{}, 0)
-		}
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Name == out[j].Name {
-			if out[i].Scheme == out[j].Scheme {
-				// Numeric order, so the default port comes first.
-				return len(out[i].Port) < len(out[j].Port) || len(out[i].Port) == len(out[j].Port) && out[i].Port < out[j].Port
-			}
-			return out[i].Scheme < out[j].Scheme
-		}
-		return out[i].Name < out[j].Name
-	})
-	if len(out) > 50 {
-		out = out[:50]
-	}
-	return out
-}
-
-func collectWebTargets(s sys.System, path string, out *[]WebTarget, seen, visiting map[string]bool, depth int) {
-	if depth > 16 || visiting[path] || len(*out) >= 50 {
-		return
-	}
-	visiting[path] = true
-	defer delete(visiting, path)
-	r, err := s.ReadFile(context.Background(), path)
-	if err != nil || !r.Complete {
-		return
-	}
-	text := string(r.Data)
-	for _, raw := range strings.Split(text, "\n") {
-		line := strings.TrimSpace(strings.SplitN(raw, "#", 2)[0])
-		fields := strings.Fields(strings.TrimSuffix(line, ";"))
-		if len(fields) < 2 {
-			continue
-		}
-		key := strings.ToLower(fields[0])
-		if key == "include" || key == "includeoptional" {
-			for _, p := range fields[1:] {
-				if !safeConfigPattern(p) {
-					continue
-				}
-				files, _ := s.Glob(strings.Trim(p, `"'`))
-				sort.Strings(files)
-				for _, f := range files {
-					collectWebTargets(s, f, out, seen, visiting, depth+1)
-				}
-			}
-			continue
-		}
-	}
-	add := func(scheme, port, name string) {
-		if !sys.ValidPort(port) {
-			port = sys.DefaultPort(scheme)
-		}
-		key := scheme + "://" + name + ":" + port
-		if !seen[key] {
-			seen[key] = true
-			*out = append(*out, WebTarget{Name: name, Scheme: scheme, Port: port})
-		}
-	}
-	// Decide the scheme per <VirtualHost> or server {} block, so an http-only
-	// name in a file that also holds an https block is not tagged https (a
-	// fetch that then fails would hide the site). Names outside any block
-	// (LiteSpeed vhdomain, bare includes) use the file-level heuristic.
-	blocks, rest := vhostBlocks(text)
-	for _, b := range blocks {
-		for _, name := range parseVHostNames(b.text) {
-			add(b.scheme, b.port, name)
-		}
-	}
-	scheme := "http"
-	lower := strings.ToLower(text)
-	if strings.Contains(lower, "<virtualhost") && strings.Contains(lower, ":443") || strings.Contains(lower, "listen 443") || strings.Contains(lower, "ssl on") || strings.Contains(lower, "ssl_certificate") {
-		scheme = "https"
-	}
-	for _, name := range parseVHostNames(rest) {
-		add(scheme, "", name)
-	}
-}
-
-type vhostBlock struct {
-	scheme string
-	port   string // "" when the block names no usable port
-	text   string
-}
-
 // listenPort returns the TCP port in one nginx listen argument, Apache
 // Listen argument or <VirtualHost> address: "8080", "127.0.0.1:8080",
 // "[::]:8443", "*:443". It returns "" for a unix socket, a variable, a
@@ -760,94 +662,9 @@ func listenPort(arg string) string {
 	return ""
 }
 
-// vhostBlocks splits a web server configuration into its Apache
-// <VirtualHost> blocks and nginx server {} blocks, each with the scheme its
-// own directives imply (a :443 or ssl listener, SSLEngine on, ssl on or an
-// ssl_certificate), and returns the text outside every block.
-func vhostBlocks(text string) ([]vhostBlock, string) {
-	var blocks []vhostBlock
-	var rest, cur strings.Builder
-	depth := 0 // nginx brace depth inside a server block
-	inApache, inNginx := false, false
-	https := false
-	// plainPort and tlsPort are the first port the block listens on without
-	// and with TLS. An Apache block has one address list, kept in plainPort.
-	plainPort, tlsPort := "", ""
-	flush := func() {
-		// An nginx block marked https only by "ssl on" or a certificate
-		// speaks TLS on every listen socket, so plainPort is right there too.
-		scheme, port := "http", plainPort
-		if https {
-			scheme = "https"
-			if tlsPort != "" {
-				port = tlsPort
-			}
-		}
-		blocks = append(blocks, vhostBlock{scheme: scheme, port: port, text: cur.String()})
-		cur.Reset()
-		https = false
-		plainPort, tlsPort = "", ""
-	}
-	for _, raw := range strings.Split(unfoldServerLines(text), "\n") {
-		line := strings.TrimSpace(strings.SplitN(raw, "#", 2)[0])
-		lower := strings.ToLower(line)
-		switch {
-		case !inApache && !inNginx && strings.HasPrefix(lower, "<virtualhost"):
-			inApache = true
-			https = strings.Contains(lower, ":443")
-			if f := strings.Fields(strings.TrimSuffix(line, ">")); len(f) > 1 {
-				plainPort = listenPort(f[1])
-			}
-			cur.WriteString(raw + "\n")
-			continue
-		case inApache:
-			cur.WriteString(raw + "\n")
-			if strings.HasPrefix(lower, "sslengine") && strings.Contains(lower, "on") {
-				https = true
-			}
-			if strings.HasPrefix(lower, "</virtualhost") {
-				inApache = false
-				flush()
-			}
-			continue
-		case !inApache && !inNginx && (lower == "server {" || lower == "server{" || strings.HasPrefix(lower, "server ") && strings.HasSuffix(lower, "{")):
-			inNginx = true
-			depth = 1
-			cur.WriteString(raw + "\n")
-			continue
-		case inNginx:
-			cur.WriteString(raw + "\n")
-			if f := strings.Fields(strings.TrimSuffix(lower, ";")); len(f) > 1 && f[0] == "listen" {
-				p := listenPort(f[1])
-				if strings.Contains(lower, "443") || strings.Contains(lower, " ssl") {
-					https = true
-					if tlsPort == "" {
-						tlsPort = p
-					}
-				} else if plainPort == "" {
-					plainPort = p
-				}
-			} else if strings.HasPrefix(lower, "ssl on") || strings.HasPrefix(lower, "ssl_certificate ") {
-				https = true
-			}
-			depth += strings.Count(line, "{") - strings.Count(line, "}")
-			if depth <= 0 {
-				inNginx = false
-				flush()
-			}
-			continue
-		}
-		rest.WriteString(raw + "\n")
-	}
-	if cur.Len() > 0 { // unterminated block: judge what was seen
-		flush()
-	}
-	return blocks, rest.String()
-}
-
 // unfoldServerLines rewrites an nginx server block written on one line
 // ("server { listen 80; server_name a.example; }") as one statement per
-// line, which is the form the line reader above understands.
+// line, and joins a brace on its own line to its "server", which is the form the line reader above understands.
 func unfoldServerLines(text string) string {
 	if !strings.Contains(text, "{") {
 		return text
@@ -855,6 +672,18 @@ func unfoldServerLines(text string) string {
 	lines := strings.Split(text, "\n")
 	for i, raw := range lines {
 		line := strings.TrimSpace(strings.SplitN(raw, "#", 2)[0])
+		if strings.EqualFold(line, "server") { // the brace is on a later line
+			for j := i + 1; j < len(lines); j++ {
+				next := strings.TrimSpace(strings.SplitN(lines[j], "#", 2)[0])
+				if strings.HasPrefix(next, "{") {
+					lines[i], lines[j] = "", "server "+next
+				}
+				if next != "" {
+					break
+				}
+			}
+			continue
+		}
 		if len(line) < 7 || !strings.EqualFold(line[:6], "server") {
 			continue
 		}

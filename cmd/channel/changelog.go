@@ -44,14 +44,11 @@ func releaseNotes(changelog string) string {
 }
 
 // updateChangelog turns the [Unreleased] section into the section for version
-// (keep-a-changelog style, "## [vX.Y.Z-channel.N] - YYYY-MM-DD") and opens a
+// (keep-a-changelog style, "## [vX.Y.Z] - YYYY-MM-DD") and opens a
 // fresh [Unreleased] section above it. When [Unreleased] is empty the new
 // section records note instead, so every published version has a section and
-// release notes never show "Unreleased". sameBuild is for a build that was
-// already released in one channel and moves up to the next: anything in
-// [Unreleased] was written after that build, so it stays there, and the new
-// section holds the note only.
-func updateChangelog(path, version, date, note string, sameBuild bool) error {
+// release notes never show "Unreleased".
+func updateChangelog(path, version, date, note string) error {
 	b, err := os.ReadFile(path) // #nosec G304 -- fixed repository file chosen by the operator
 	if err != nil {
 		return err
@@ -68,13 +65,11 @@ func updateChangelog(path, version, date, note string, sameBuild bool) error {
 	} else {
 		j = len(s)
 	}
-	section, left := body, unreleasedEmpty
+	section := body
 	if section == "" || section == unreleasedEmpty {
 		section = "- " + strings.TrimSpace(note)
-	} else if sameBuild {
-		section, left = "- "+strings.TrimSpace(note), body
 	}
-	out := s[:i] + unreleasedHeading + "\n\n" + left + "\n\n" +
+	out := s[:i] + unreleasedHeading + "\n\n" + unreleasedEmpty + "\n\n" +
 		"## [" + version + "] - " + date + "\n\n" + section + "\n\n" + s[j:]
 	return os.WriteFile(path, []byte(strings.TrimRight(out, "\n")+"\n"), 0o644) // #nosec G306 -- public changelog
 }

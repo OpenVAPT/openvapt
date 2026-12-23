@@ -10,10 +10,10 @@ All code, tests, documentation, website content, course material and legal draft
 
 - **Claude Opus 5.5** (Anthropic), through **Claude Code**: primary author of everything.
 - **GPT-5.6** (OpenAI, `gpt-5.6-sol`), through **Codex CLI 0.162.1**: independent code review, fixes, network and data-service checks, report redesign.
-- **GPT-6** (OpenAI, `gpt-6-sol`), through **Codex CLI 0.162.1**: offline vulnerability matching engine.
+- **GPT-6** (OpenAI, `gpt-6-sol`), through **Codex CLI 0.162.1 and 0.172.0**: offline vulnerability matching engine; independent review of the 2026-12-23 round.
 - **Claude Fable 5.1** (Anthropic), through **Claude Code**: the 2026-10-14 review and build round.
 - **Claude Fable 5.2** (Anthropic), through **Claude Code**: the 2026-12-09 review and build round (41 new checks, check and engine fixes, 12 Academy modules, current standards editions), with separate fresh-context review runs by the same model.
-- **Claude Opus 5.6** (Anthropic), through **Claude Code**: the 2026-12-23 usability round (`plan` command, check search, command help, report comparison), with separate fresh-context review runs by the same model.
+- **Claude Opus 5.6** (Anthropic), through **Claude Code**: the 2026-12-23 usability round (`plan` command, check search, command help, report comparison) and the change to Stable-only releases, with separate fresh-context review runs by the same model.
 
 ## 2. Included in the Compiled Program
 

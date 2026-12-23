@@ -9,6 +9,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 
@@ -78,7 +79,11 @@ func discover(ctx context.Context, s sys.System) discovered {
 	judged := map[string]bool{}
 	for _, t := range collect.WebTargets(s) {
 		f := fetched{site: Site{Name: t.Name, HTTPS: t.Scheme == "https", Port: t.Port}}
-		f.site.Home, f.err = s.HTTPDo(ctx, f.site.request("/"))
+		if t.OffLoopback {
+			f.err = collect.ErrOffLoopback
+		} else {
+			f.site.Home, f.err = s.HTTPDo(ctx, f.site.request("/"))
+		}
 		httpsOK[t.Name] = httpsOK[t.Name] || f.site.HTTPS && f.err == nil
 		all = append(all, f)
 	}
@@ -91,6 +96,10 @@ func discover(ctx context.Context, s sys.System) discovered {
 	for _, f := range all {
 		if f.err == nil || !f.site.HTTPS && judged[f.site.Name] {
 			continue // answered, or the name answered on another target
+		}
+		if errors.Is(f.err, collect.ErrOffLoopback) {
+			d.failed = append(d.failed, check.IncompleteR(f.site.Label(), "Not assessed: "+f.err.Error()))
+			continue
 		}
 		req := f.site.request("/")
 		d.failed = append(d.failed, check.IncompleteR(f.site.Label(), "Configured site did not answer over "+req.Scheme+" on 127.0.0.1 port "+req.EffectivePort()+"; it was not assessed"))

@@ -26,8 +26,9 @@ type releaseNote struct {
 // releaseNotes is newest first. An entry is shown as "Coming Next" until its
 // version is in the release record.
 var releaseNotes = []releaseNote{
-	{Version: planSince, Headline: "Know What to Fix First",
+	{Version: planSince, Headline: "Stable Releases Only, and Know What to Fix First",
 		Highlights: []Highlight{
+			{"One Kind of Release", "Alpha, Beta and Release Candidate are gone. A build is published as Stable when it passes every release gate. Stable does not mean free of errors."},
 			{"A Fix List From Any Report", "`openvapt plan` followed by a report folder lists what to fix first, the places affected, the fix and how to verify it."},
 			{"Honest Before and After", "When you compare two scans, a check that could not be decided the second time is listed as Not Confirmed, not as Fixed."},
 			{"Reports That Are Easier to Read", "The HTML report has a Fix First list of up to ten steps. Findings open and close, and you can filter them by severity and area. It still has no script and loads nothing."},

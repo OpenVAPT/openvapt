@@ -26,7 +26,7 @@ func TestUpdateChangelogRenamesUnreleased(t *testing.T) {
 	if err := os.WriteFile(p, []byte(changelogFixture), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := updateChangelog(p, "v0.1.0-alpha.3", "2026-10-15", "unused", false); err != nil {
+	if err := updateChangelog(p, "v0.1.0-alpha.3", "2026-10-15", "unused"); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(p)
@@ -39,37 +39,20 @@ func TestUpdateChangelogRenamesUnreleased(t *testing.T) {
 		t.Fatal("the fresh [Unreleased] section must read as empty")
 	}
 
-	// A second promotion of the same build (alpha to beta) records the note.
-	if err := updateChangelog(p, "v0.1.0-beta.1", "2026-10-22", "Same build as v0.1.0-alpha.3, promoted to Beta.", true); err != nil {
+	// A release with nothing recorded gets the note.
+	if err := updateChangelog(p, "v0.2.0", "2026-10-22", "No changelog entry was written."); err != nil {
 		t.Fatal(err)
 	}
 	b, _ = os.ReadFile(p)
-	if !strings.Contains(string(b), "## [v0.1.0-beta.1] - 2026-10-22\n\n- Same build as v0.1.0-alpha.3, promoted to Beta.\n\n## [v0.1.0-alpha.3]") {
+	if !strings.Contains(string(b), "## [v0.2.0] - 2026-10-22\n\n- No changelog entry was written.\n\n## [v0.1.0-alpha.3]") {
 		t.Fatalf("got:\n%s", b)
 	}
-	if err := updateChangelog(filepath.Join(t.TempDir(), "x.md"), "v1", "d", "n", false); err == nil {
+	if err := updateChangelog(filepath.Join(t.TempDir(), "x.md"), "v1", "d", "n"); err == nil {
 		t.Fatal("missing file must fail")
 	}
 	q := filepath.Join(t.TempDir(), "CHANGELOG.md")
 	_ = os.WriteFile(q, []byte("# Changelog\n"), 0o600)
-	if err := updateChangelog(q, "v1", "d", "n", false); err == nil {
+	if err := updateChangelog(q, "v1", "d", "n"); err == nil {
 		t.Fatal("a changelog without [Unreleased] must fail")
-	}
-}
-
-// Work written after a build must not be listed under that build when it moves
-// up a channel.
-func TestPromotionKeepsLaterWorkUnreleased(t *testing.T) {
-	p := filepath.Join(t.TempDir(), "CHANGELOG.md")
-	if err := os.WriteFile(p, []byte(changelogFixture), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := updateChangelog(p, "v0.1.0-beta.1", "2026-10-22", "Same build as v0.1.0-alpha.2, promoted to Beta.", true); err != nil {
-		t.Fatal(err)
-	}
-	b, _ := os.ReadFile(p)
-	want := "## [Unreleased]\n\n### Stream: pipeline\n- Fixed a thing.\n\n## [v0.1.0-beta.1] - 2026-10-22\n\n- Same build as v0.1.0-alpha.2, promoted to Beta.\n\n## [v0.1.0-alpha.2] - 2026-10-13\n\n- Older.\n"
-	if !strings.HasSuffix(string(b), want) {
-		t.Fatalf("got:\n%s", b)
 	}
 }

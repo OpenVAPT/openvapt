@@ -26,6 +26,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/openvapt/openvapt/internal/scope"
@@ -344,7 +345,8 @@ func safePHP(expr string) bool { return safePHPRe.MatchString(expr) }
 
 // Live is the real implementation used by "openvapt scan".
 type Live struct {
-	client *http.Client
+	client  *http.Client
+	folders sync.Map // folder path to its sorted subfolder names, for Glob
 }
 
 // NewLive builds a Live system whose network access is confined to loopback.
@@ -469,8 +471,6 @@ func (l *Live) Stat(path string) (FileInfo, error) {
 	}
 	return fi, nil
 }
-
-func (l *Live) Glob(pattern string) ([]string, error) { return filepath.Glob(pattern) }
 
 func (l *Live) Walk(ctx context.Context, root string, maxFiles int) (WalkResult, error) {
 	return l.WalkPrune(ctx, root, maxFiles, nil)

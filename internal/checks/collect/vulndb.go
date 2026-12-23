@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/openvapt/openvapt/internal/sys"
 	"github.com/openvapt/openvapt/internal/vulndb"
+	"io/fs"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -300,6 +301,9 @@ func WebInventory(ctx context.Context, s sys.System) ([]Installed, bool) {
 		limit := 5000
 		if n >= docRoots {
 			limit = 50000
+		}
+		if st, e := s.Stat(root); e == nil && st.Mode&fs.ModeSymlink != 0 {
+			complete = false // a linked folder is not followed, so its files are unknown
 		}
 		w, e := s.Walk(ctx, root, limit)
 		if e != nil || !w.Complete {

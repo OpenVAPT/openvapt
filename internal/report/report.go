@@ -40,7 +40,7 @@ type Report struct {
 type Tool struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
-	Channel string `json:"channel"` // alpha, beta, rc, stable or dev
+	Channel string `json:"channel"` // stable or dev; alpha, beta or rc in older reports
 	Commit  string `json:"commit"`
 	URL     string `json:"url"`
 }

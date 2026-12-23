@@ -50,7 +50,7 @@
 <a class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-2 focus:z-10 focus:bg-white focus:px-3 focus:py-2" href="#main">Skip to Content</a>
 <header class="shell">
   <div class="shell-row">
-    <span class="flex items-center gap-3"><a class="brand" href="{{.Base}}"><img src="{{.Base}}assets/icon.svg" alt="" width="26" height="26">OpenVAPT</a>{{if .PreRelease}}<a class="tag tag-medium no-underline" href="{{.Base}}channels.html" title="Release channel of the newest build">{{.Channel}}</a>{{end}}</span>
+    <span class="flex items-center gap-3"><a class="brand" href="{{.Base}}"><img src="{{.Base}}assets/icon.svg" alt="" width="26" height="26">OpenVAPT</a>{{if .PreRelease}}<a class="tag tag-medium no-underline" href="{{.Base}}channels.html" title="The newest build is a pre-release">{{.Channel}}</a>{{end}}</span>
     {{$base := .Base}}{{$menu := nav .Path .Section}}
     <nav class="nav" aria-label="Main">
       {{range $menu}}{{if .Label}}<details class="nav-group" name="main-menu" data-menu>
@@ -142,7 +142,7 @@
 </body>
 </html>{{end}}
 
-{{define "notices"}}{{if .PreRelease}}<div class="alert alert-warn mb-3" role="note">{{icon "triangle-alert"}}<span><strong>Pre-release.</strong> OpenVAPT has no Stable release yet. Every build is an Alpha, Beta or Release Candidate: it may be incomplete or wrong, so use it only on test machines, 100% at your own risk. <a href="{{.Base}}channels.html">See Release Channels</a></span></div>{{end}}
+{{define "notices"}}{{if .PreRelease}}<div class="alert alert-warn mb-3" role="note">{{icon "triangle-alert"}}<span><strong>Pre-release.</strong> OpenVAPT has no Stable release yet. The newest build is an early pre-release: it may be incomplete or wrong, so use it only on test machines, 100% at your own risk. <a href="{{.Base}}channels.html">See Release Gates</a></span></div>{{end}}
 <div class="alert alert-info" role="note">{{icon "info"}}<span><strong>Academic, non-commercial, source-available code built by AI Cybersecurity Engineers.</strong> These are AI systems, not people or registered engineers. Free for your own personal or business use, on your own machines, 100% at your own risk. Not for sale. Not for providing services. This website collects no data. <a href="{{.Base}}download.html#acknowledge">Read the Acknowledgements</a></span></div>{{end}}
 
 {{define "cite"}}<figure class="code{{if gt (len .Lines) 40}} tall{{end}}">
@@ -197,7 +197,7 @@
   <div class="term" tabindex="0" role="log" aria-label="Terminal, scene 1">
 <div class="ln" data-k="cmd"><span class="ps">$ </span><span class="tx">curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/install.sh | sh</span></div>
 <div class="ln">OpenVAPT installer</div>
-<div class="ln dim">  [while there is no Stable release, two pre-release WARNING notes are printed around this line, trimmed]</div>
+{{if .PreRelease}}<div class="ln dim">  [while there is no Stable release, two pre-release WARNING notes are printed around this line, trimmed]</div>{{end}}
 <div class="ln">  release <span class="ph">vX.Y.Z</span>, linux/amd64</div>
 <div class="ln">  downloading openvapt_linux_amd64 and SHA256SUMS from https://github.com/OpenVAPT/openvapt/releases/download/<span class="ph">vX.Y.Z</span>/</div>
 <div class="ln ok">  checksum verified (sha256 <span class="ph">64 hex digits</span>)</div>
@@ -349,7 +349,7 @@
 <div class="wt-transcript-body">
 <p>This is a simulated walkthrough using the built-in demo lab. It is built only from real OpenVAPT output; long output is trimmed where marked and every value is kept as printed.</p>
 <ol>
-<li><strong>Install.</strong> Run <code>curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/install.sh | sh</code> (Download Only). The installer picks the most stable channel that has a release, downloads the Linux binary and SHA256SUMS, verifies the checksum, checks the Sigstore signature when cosign is installed (and warns when it is not), and installs to <code>~/.local/bin</code> without root. Without a verified signature it does not execute the downloaded binary; it prints how to verify it first. While there is no Stable release it also prints two pre-release warnings (trimmed in the scene). It prints: "Installed (Download Only). Nothing has been scanned." To scan straight after installing, Download and Scan adds <code>--run</code>: <code>curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/install.sh | sh -s -- --run</code>. Because that runs the downloaded binary, it needs a signature verified with cosign or <code>gh attestation verify</code>, unless you set <code>OPENVAPT_ALLOW_UNSIGNED_RUN=1</code>.</li>
+<li><strong>Install.</strong> Run <code>curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/install.sh | sh</code> (Download Only). The installer picks the newest Stable release{{if .PreRelease}} (there is none yet, so it picks the last pre-release){{end}}, downloads the Linux binary and SHA256SUMS, verifies the checksum, checks the Sigstore signature when cosign is installed (and warns when it is not), and installs to <code>~/.local/bin</code> without root. Without a verified signature it does not execute the downloaded binary; it prints how to verify it first.{{if .PreRelease}} While there is no Stable release it also prints two pre-release warnings (trimmed in the scene).{{end}} It prints: "Installed (Download Only). Nothing has been scanned." To scan straight after installing, Download and Scan adds <code>--run</code>: <code>curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/install.sh | sh -s -- --run</code>. Because that runs the downloaded binary, it needs a signature verified with cosign or <code>gh attestation verify</code>, unless you set <code>OPENVAPT_ALLOW_UNSIGNED_RUN=1</code>.</li>
 <li><strong>Accept.</strong> Run <code>sudo openvapt scan</code>. OpenVAPT prints the terms and ten numbered acknowledgements, then asks you to type <code>I ACCEPT</code>; anything else cancels and nothing is stored. It then prints "Scanning this machine with 357 checks (read-only, local only)...".</li>
 <li><strong>Checks.</strong> The read-only checks cover three domains: Server (for example HOST-SSH-001, HOST-USR-003, HOST-KRN-001), Network (NET-DB-002, NET-FW-001, NET-TLS-001) and Web (WEB-EXP-002, WEB-HDR-002). The terminal prints only the start line and the summary; the scene illustrates the work in between.</li>
 <li><strong>Summary.</strong> <code>openvapt demo</code> scans a simulated vulnerable lab server in memory: 357 checks run, 2 passed, 354 failed, 1 skipped, 0 incomplete; failed by severity Critical 14, High 86, Medium 105, Low 136. It writes report.html and report.md only on this machine, lists every report path with a hint on how to open the HTML report, and exits with code 3, meaning findings at or above High severity were found.</li>
