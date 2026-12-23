@@ -9,7 +9,7 @@ Amendment (2026-10-13): version 1.1 (`LicenseRef-OpenVAPT-SAL-1.1`) adds the Tea
 
 Amendment (2026-10-13): version 1.2 (`LicenseRef-OpenVAPT-SAL-1.2`) adds the definitions of OpenVAPT Material and Credit and a reasonable-manner Credit condition (section 5.4) for copying, quoting, sharing, adapting or presenting OpenVAPT Material; citation for ideas, facts and Own Use is requested, not required. Canonical citations are in CITING.md.
 
-Amendment (2026-10-14): version 1.3 (`LicenseRef-OpenVAPT-SAL-1.3`) adds DISCLAIMER.md to the documents that travel with shared copies (section 3.4) and section 10(d), by which contributors authorise the licensor to accept the EULA's contributor protections on their behalf. Section 15 now names the commit that introduced each version. Approved by the owner in chat on 2026-10-14.
+Amendment (2026-10-14): version 1.3 (`LicenseRef-OpenVAPT-SAL-1.3`) adds DISCLAIMER.md to the documents that travel with shared copies (section 3.4) and section 10(d), by which contributors authorise the licensor to accept the EULA's contributor protections on their behalf. Section 15 lists each version (commit references were removed on 2026-12-23, because those commits are not in the public history). Approved by the owner in chat on 2026-10-14.
 
 ## Reason
 PolyForm Noncommercial on its own permits unpaid noncommercial services by people who never accepted the EULA. Placing the services ban in the licence itself closes that gap. The change was made before any release, when all code had been built by AI Cybersecurity Engineers for the owner, so relicensing cost nothing.

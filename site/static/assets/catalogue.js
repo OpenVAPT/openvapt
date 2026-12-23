@@ -111,9 +111,13 @@
     paginationPageSize: 20,
     paginationPageSizeSelector: [20, 50, 100],
     rowHeight: 48,
+    // The grid keeps focus on cells, not on the link inside: Enter opens the check.
+    onCellKeyDown: function (p) {
+      if (p.event && p.event.key === 'Enter' && p.colDef.field === 'title') location.href = p.data.id + '.html';
+    },
     defaultColDef: { sortable: true, resizable: true, filter: true, floatingFilter: false },
     columnDefs: [
-      { field: 'id', headerName: 'ID', width: 140, cellClass: 'font-mono', pinned: 'left' },
+      { field: 'id', headerName: 'ID', width: 175, cellClass: 'font-mono', pinned: 'left' },
       { field: 'title', headerName: 'Check', flex: 2, minWidth: 260, cellRenderer: link },
       { field: 'category', headerName: 'Category', width: 210 },
       { field: 'domain', headerName: 'Domain', width: 120, valueFormatter: function (p) { return domainName[p.value] || p.value; } },

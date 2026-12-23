@@ -56,6 +56,20 @@ func citeVersion() string {
 	}
 	return strings.TrimPrefix(version.Version, "v")
 }
+
+// citeCommit is the commit the cited version was built from. The website is
+// usually built from a later one, so that commit would not match the version.
+func citeCommit() string {
+	if siteChannel.State != nil {
+		for _, r := range siteChannel.State.Current {
+			if strings.TrimPrefix(r.Version, "v") == citeVersion() && r.Commit != "" {
+				return r.Commit
+			}
+		}
+	}
+	return commit
+}
+
 func citeYear() string { return built.Format("2006") }
 
 // plainDates fills the date tokens with the build date (for files).
@@ -124,11 +138,12 @@ func citeStyles() []CiteStyle {
 // citeExtras are the commit and Academy references on the How to Cite page.
 func citeExtras() map[string][]CiteBox {
 	v, y := citeVersion(), citeYear()
-	short := commit[:min(12, len(commit))]
+	full := citeCommit()
+	short := full[:min(12, len(full))]
 	return map[string][]CiteBox{
 		"Commit": {
-			box("x-commit", "APA 7 With Commit", "", "OpenVAPT. ("+y+"). OpenVAPT: An open academic vulnerability assessment tool (Version "+v+", commit "+short+") [Computer software]. "+repoURL+"/tree/"+commit),
-			box("x-commit-bib", "BibTeX or BibLaTeX Field", "biblatex-software reads commit; for other styles put it in note.", "commit       = {"+commit+"},")},
+			box("x-commit", "APA 7 With Commit", "", "OpenVAPT. ("+y+"). OpenVAPT: An open academic vulnerability assessment tool (Version "+v+", commit "+short+") [Computer software]. "+repoURL+"/tree/"+full),
+			box("x-commit-bib", "BibTeX or BibLaTeX Field", "biblatex-software reads commit; for other styles put it in note.", "commit       = {"+full+"},")},
 		"Academy": {
 			box("x-academy", "The Academy (APA 7)", "", "OpenVAPT. ("+y+"). OpenVAPT Academy [Online course]. Retrieved "+dUS+", from "+root()+"/academy/"),
 			box("x-module-apa", "One Module or Page (APA 7)", "Replace the parts in angle brackets.", "OpenVAPT. ("+y+"). <Module or page title>. OpenVAPT Academy. Retrieved <Month Day, Year>, from <web address of the page>"),

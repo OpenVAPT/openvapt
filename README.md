@@ -7,14 +7,14 @@
 [![Cite](https://img.shields.io/badge/cite-CITATION.cff-1677ff)](CITATION.cff)
 [![Website](https://img.shields.io/badge/website-openvapt.com-1677ff)](https://openvapt.com/)
 
-An open academic project that shows, in full and in public, how a vulnerability assessment tool is designed, built, tested and released.
+An open academic project that shows, in public, how a vulnerability assessment tool is designed, built, tested and released.
 
 OpenVAPT runs read-only checks on the Linux machine it is installed on (and only that machine) to **identify** weaknesses in the server, its network exposure and its websites, **evaluate** them with CVSS v3.1 ratings, **propose fixes** with cited sources, and **verify** them. It writes a report to your own disk and is designed never to send data anywhere.
 
 > **Academic. Non-commercial. Built by AI Cybersecurity Engineers. Open, source-available code. Free to download and use, for your own personal or business use, 100% at your own risk. Open to anyone, in any country.**
 > You may download and use OpenVAPT on computers and servers you own or control (or that your employer owns or controls and has authorised you to assess), for your own use. You may **not** sell it and you may **not** provide any service to anyone else with anything from or produced by OpenVAPT (no consulting, no scanning for clients, no hosted service, no reselling reports), paid or unpaid, even with their permission. The project itself is not a business and accepts no payments or donations. It comes as is, with no warranty, and the developers accept no responsibility for anything that happens.
 >
-> **All of OpenVAPT was researched, developed and built by AI Cybersecurity Engineers** (Claude by Anthropic through Claude Code, with code review, fixes and some checks and components built by OpenAI Codex), directed and approved by the human project owner. It has not been audited by an independent human security expert. The legal documents were drafted by an AI Cybersecurity Engineer and reviewed by a separate AI system acting as the project's legal reviewer; no human lawyer drafted or reviewed them. See [AI-DISCLOSURE.md](AI-DISCLOSURE.md).
+> **All of OpenVAPT was researched, developed and built by AI Cybersecurity Engineers** (Claude by Anthropic through Claude Code, with code review, fixes and some checks and components built by OpenAI Codex), directed by the human project owner. It has not been audited by an independent human security expert. The legal documents were drafted by an AI Cybersecurity Engineer and reviewed by a separate AI system acting as the project's legal reviewer; no human lawyer drafted or reviewed them. See [AI-DISCLOSURE.md](AI-DISCLOSURE.md).
 >
 > AI Cybersecurity Engineers are AI systems (Claude by Anthropic, through Claude Code, and OpenAI Codex) acting in a cyber security engineering role. They are not people, not registered or professional engineers, and provide no professional engineering or security service.
 
@@ -27,7 +27,7 @@ Using OpenVAPT in research, teaching or a report? Please cite it, with the versi
 The citation always names the exact version, so take it from one of these (each is generated from the same source and kept current by the release pipeline):
 
 - **Your copy of the tool:** `openvapt cite` (APA) or `openvapt cite --format bibtex` (also ieee, harvard, mla, chicago, ris, csl, cff). Every report also ends with a How to Cite block for the version that produced it.
-- **GitHub:** the **Cite this repository** button on this page, generated from [CITATION.cff](CITATION.cff).
+- **GitHub:** the **Cite this repository** button on this page, generated from [CITATION.cff](CITATION.cff). That file is current on the main branch; in a downloaded source archive it names the release before it.
 - **Website:** [openvapt.com/cite.html](https://openvapt.com/cite.html), with one-click copy in 14 styles and .bib, .ris and CSL-JSON downloads.
 
 The general form (APA 7) is:
@@ -46,12 +46,12 @@ Before downloading or running OpenVAPT, read, study and understand the [EULA](EU
 4. I will not sell OpenVAPT, include it in a product, or use it to provide services of any kind to anyone else, paid or unpaid.
 5. I understand that automated results can be wrong or incomplete, and that a report without findings does not prove a system is secure.
 6. I acknowledge, agree to and accept that I use OpenVAPT 100% at my own risk, and that I alone am responsible for every risk and every consequence, including damage, data loss, downtime, security incidents and legal liability.
-7. I agree that OpenVAPT is a free gift from people who are not in business, provided as is, without any warranty, and that, to the fullest extent the law allows, the developers and contributors owe me no duty and accept no responsibility or liability of any kind, and I release them from every claim.
+7. I agree that OpenVAPT is a free gift, not given in the course of any business, provided as is, without any warranty, and that, to the fullest extent the law allows, the developers and contributors owe me no duty and accept no responsibility or liability of any kind, and I release them from every claim.
 8. I am solely responsible for complying with all laws that apply to me wherever I am, including computer misuse, cyber security, data protection and export laws, such as the Computer Fraud and Abuse Act (United States), the Computer Misuse Act 1990 (United Kingdom), Directive 2013/40/EU (European Union) and the Computer Crimes Act 1997 (Malaysia).
 9. I understand that OpenVAPT's code, documentation, website and legal texts were researched, developed, built and reviewed by AI Cybersecurity Engineers (AI systems, not people or registered engineers) under the direction of the project owner, may contain mistakes, and have not been audited by a human security expert or drafted or reviewed by a human lawyer.
 10. I am at least 18 years old (or the age of majority where I live), or my parent or guardian has read these statements and accepts them for me in their own name; and where I act for an organisation, I am authorised to bind it.
 
-Website: https://openvapt.com (generated from this repository; every check page cites its source file and line numbers). Every component, standard, source and AI tool used is credited in [CREDITS.md](CREDITS.md).
+Website: https://openvapt.com (generated from this repository; every check page cites its source file and line numbers). The components, standards and AI tools used are credited in [CREDITS.md](CREDITS.md), and the sources that the checks and the Academy cite are in [SOURCES.md](SOURCES.md).
 
 **Quick links:** [Check Catalogue](https://openvapt.com/checks/) (every check with its source) · [Academy](https://openvapt.com/academy/) (free course) · [FAQ](https://openvapt.com/faq.html) · [Download](https://openvapt.com/download.html) · [Releases feed](https://openvapt.com/feed.xml) · [For Machines and AI](https://openvapt.com/machine-readable.html) (llms.txt, Markdown twins, JSON catalogue, codemeta) · [Support](SUPPORT.md)
 
@@ -84,7 +84,7 @@ Release builds run the same generator (see `docs/VULNDB.md`). Every report heade
 
 ### One-Command Install
 
-One command downloads the Linux binary for your CPU from the latest Stable release (until the first Stable release exists, it offers the last alpha and warns you; `--channel stable` accepts only a Stable release), verifies its SHA-256 checksum (always) and its Sigstore signature (when `cosign` is installed), and installs it to `~/.local/bin` without root. It refuses to replace a newer installed release with an older one unless you name the release with `--version`. Read [scripts/install.sh](scripts/install.sh) first. There are two ways to run it.
+One command downloads the Linux binary for your CPU from the latest Stable release, verifies its SHA-256 checksum (always) and its Sigstore signature (when `cosign` is installed), and installs it to `~/.local/bin` without root. When the installed copy was installed with a verified signature, it refuses to replace a newer release with an older one unless you name the release with `--version`. Read [scripts/install.sh](scripts/install.sh) first. There are two ways to run it.
 
 **Download Only** (the default) installs, verifies and prints the next steps. It scans nothing; you scan later with `openvapt scan --dry-run`, then `sudo ~/.local/bin/openvapt scan` (sudo on Ubuntu and others does not look in `~/.local/bin`, so give the path). The installer executes the downloaded binary (to print its version) only when the signature was verified. With the checksum alone it does not run the binary at all: it prints where the file is and how to verify it first.
 
@@ -92,7 +92,7 @@ One command downloads the Linux binary for your CPU from the latest Stable relea
 curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/install.sh | sh
 ```
 
-**Download and Scan** (`--run`) installs, verifies, then scans this machine in the same terminal. Because `--run` executes the downloaded binary (as root with `--sudo`), the installer refuses it unless the signature was verified, with `cosign` or with `gh attestation verify` when the GitHub CLI is signed in; in that case nothing is installed. Setting `OPENVAPT_ALLOW_UNSIGNED_RUN=1` lets `--run` continue on the checksum alone, with a warning, at your own risk. The scan still shows the acknowledgements and waits for you to type `I ACCEPT` (read from the terminal even when the script is piped; the installer never accepts for you, and with no terminal it refuses). It writes every report (HTML, JSON, SARIF, Markdown, signed) to a new folder `~/openvapt-reports/<UTC time>/` (mode 0700), then prints the severity summary, the exit code and what it means, every report path and how to open the HTML report.
+**Download and Scan** (`--run`) installs, verifies, then scans this machine in the same terminal. Because `--run` executes the downloaded binary (as root with `--sudo`), the installer refuses it unless the signature was verified, with `cosign` or with `gh attestation verify` when the GitHub CLI is signed in; in that case nothing is installed. Setting `OPENVAPT_ALLOW_UNSIGNED_RUN=1` lets `--run` continue on the checksum alone, with a warning, at your own risk. The scan still shows the acknowledgements and waits for you to type `I ACCEPT` (read from the terminal even when the script is piped; the installer never accepts for you, and with no terminal it refuses). It writes every report (HTML, JSON, SARIF, Markdown; `report.json` is signed) to a new folder `~/openvapt-reports/<UTC time>/` (mode 0700), then prints the severity summary, the exit code and what it means, every report path and how to open the HTML report.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/install.sh | sh -s -- --run
@@ -137,7 +137,7 @@ curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/inst
 
 Wherever a command takes a report, the `report.json` file or the folder it is in both work. With `--baseline`, what changed is printed and also written into the new report.
 
-The `plan` command, searching with `checks`, help for one command, report folders as arguments, and the comparison written into the report arrive in v0.2.0. OpenVAPT v0.2.0-alpha.2 and older cannot verify a report that contains a comparison and answer NOT VERIFIED; use v0.2.0 or later.
+The `plan` command, searching with `checks`, help for one command, report folders as arguments, and the comparison written into the report are in v0.2.0 and later. OpenVAPT v0.2.0-alpha.2 and older cannot verify a report that contains a comparison and answer NOT VERIFIED; use v0.2.0 or later.
 
 Scan flags: `--out` (default: a new folder `~/openvapt-reports/<UTC time>/`, mode 0700, in the home folder named by HOME; under sudo that is usually root's, and when sudo keeps your HOME the folder and reports are given back to you), `--open` (opens `report.html` with `/usr/bin/xdg-open` only in a desktop session, never as root), `--format`, `--only`, `--skip`, `--baseline`, `--dry-run`, `--accept-terms`, `--no-sign`, `--quiet`, `--parallel` (1 to 32), `--timeout` (whole scan, for example `30m`), `--fail-on` (`critical`, `high`, `medium`, `low`, `info` or `none`; default `high`), `--suppress` (a suppression file, below).
 
@@ -214,4 +214,4 @@ OpenVAPT Source-Available Licence 1.3 (`LicenseRef-OpenVAPT-SAL-1.3`, file [LICE
 
 See [Cite OpenVAPT](#cite-openvapt) above. Ready-to-copy APA, IEEE, Harvard, MLA, Chicago, Vancouver, BibTeX, BibLaTeX, RIS and CSL-JSON citations are in [CITING.md](CITING.md), on [openvapt.com/cite.html](https://openvapt.com/cite.html) and from `openvapt cite`.
 
-Names of other projects and products in this repository (for example Lynis, OpenVAS, ZAP, WordPress, Apache Tomcat, Node.js and Django) identify them only. Their owners do not sponsor, endorse or have any connection with OpenVAPT.
+Names of other projects and products in this repository (for example Lynis, OpenVAS, ZAP, WordPress, Apache Tomcat, Node.js and Django) identify them only. Their owners do not sponsor or endorse OpenVAPT and are not affiliated with it.

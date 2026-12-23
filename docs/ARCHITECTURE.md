@@ -2,8 +2,9 @@
 
 ```
             +-------------------- cmd/openvapt (CLI) --------------------+
-            | scan | demo | checks | explain | diff | verify | terms     |
-            | learn | teach | vulndb | cite | man | completion | version |
+            | scan | demo | plan | checks | explain | diff | verify     |
+            | learn | teach | vulndb | cite | terms | man | completion   |
+            | version | help                                            |
             +-------+--------------------+-----------------------+-------+
                     |                    |                       |
           internal/academy               |                internal/vulndb

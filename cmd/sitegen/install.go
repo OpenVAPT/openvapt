@@ -41,8 +41,8 @@ func installBoxes(sc siteChannels) map[string]any {
 		b.WriteString("cosign verify-blob --certificate-identity-regexp '^https://github\\.com/OpenVAPT/openvapt/\\.github/workflows/release\\.yml@refs/heads/main$' \\\n")
 		b.WriteString("  --certificate-oidc-issuer https://token.actions.githubusercontent.com \\\n")
 		b.WriteString("  --bundle openvapt_linux_amd64.sigstore.json openvapt_linux_amd64\n")
-		b.WriteString("install -m 0755 openvapt_linux_amd64 ~/.local/bin/openvapt\n")
-		b.WriteString("openvapt version")
+		b.WriteString("install -D -m 0755 openvapt_linux_amd64 ~/.local/bin/openvapt\n")
+		b.WriteString("~/.local/bin/openvapt version")
 		m["Manual"] = box("cmd-manual", "Manual Download and Verification", b.String(), "")
 		m["Assets"] = []map[string]string{
 			{"Name": "openvapt_linux_amd64", "URL": base + "openvapt_linux_amd64", "Note": "Linux, 64-bit Intel or AMD"},

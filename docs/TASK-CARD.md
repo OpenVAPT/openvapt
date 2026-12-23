@@ -25,7 +25,7 @@ Answer each line Yes, No or Not Affected. Any No stops the work and goes to the 
 | I1 | Scans only the machine it runs on (literal loopback addresses only) | |
 | I2 | Read-only, detection only, no exploit code, changes nothing on the scanned machine | |
 | I3 | Collects, stores and sends no data, from the tool or the website | |
-| I4 | Own use and free Teaching only: no selling, no services, no business use, no payments or donations | |
+| I4 | Own Use (personal, or your own organisation's internal use) and free Teaching only: no selling, no services, no payments or donations | |
 | I5 | Described as academic, free, source-available and non-commercial; never "open source", "non-profit", a business or a product | |
 | I6 | Every claim true, sourced and reproducible; no safety absolutes | |
 | I7 | Honest AI disclosure: built by AI Cybersecurity Engineers; reviews called "AI-reviewed"; no human review claimed | |

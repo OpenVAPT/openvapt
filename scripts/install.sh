@@ -34,7 +34,8 @@
 #   6. With --run only: starts a read-only scan of THIS machine. The scan
 #      shows the acknowledgements and waits for you to type I ACCEPT on the
 #      terminal; the installer never accepts for you. Reports (html, json,
-#      sarif, md, signed) go to ~/openvapt-reports/<UTC time>/ (mode 0700).
+#      sarif, md; report.json is signed) go to
+#      ~/openvapt-reports/<UTC time>/ (mode 0700).
 #      Immediately before the scan, with or without --sudo, it hashes the
 #      installed copy again and refuses to run it when the copy, its folder
 #      or a folder above it is writable by group or others or belongs to

@@ -6,4 +6,4 @@ Status: Accepted (2026-10-13)
 OpenVAPT implements the Planning, Discovery and Reporting phases of the four-phase NIST SP 800-115 methodology (Planning, Discovery, Attack, Reporting) and omits the Attack phase; analysis of findings happens within Discovery. No exploit code, payloads, brute force or denial-of-service techniques are included.
 
 ## Consequences
-Safe to run on production; lower dual-use and export-control concern; cannot demonstrate real impact the way a penetration test can, which every report says.
+Designed to be read-only, which lowers the risk on a production machine; lower dual-use and export-control concern; cannot demonstrate real impact the way a penetration test can, which every report says.

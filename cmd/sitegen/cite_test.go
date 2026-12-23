@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openvapt/openvapt/internal/channels"
 	"github.com/openvapt/openvapt/internal/cite"
 )
 
@@ -48,5 +49,21 @@ func TestWebsiteCitationFromSingleSource(t *testing.T) {
 	}
 	if printCite() != plainDates(w.APA()) {
 		t.Error("print citation differs")
+	}
+}
+
+// The cited commit is the one the cited version was built from, not the later
+// one the website is built from.
+func TestCiteCommitMatchesVersion(t *testing.T) {
+	old, oldCommit := siteChannel, commit
+	defer func() { siteChannel, commit = old, oldCommit }()
+	commit = "website"
+	siteChannel.State = &channels.State{Current: map[channels.Channel]channels.Release{channels.Stable: {Version: "v9.8.7", Commit: "release"}}}
+	if citeVersion() != "9.8.7" || citeCommit() != "release" {
+		t.Errorf("version %s, commit %s", citeVersion(), citeCommit())
+	}
+	siteChannel.State = nil
+	if citeCommit() != "website" {
+		t.Error("without a release the build commit is cited")
 	}
 }

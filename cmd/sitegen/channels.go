@@ -23,7 +23,7 @@ type ReleaseGate struct{ Name, Text string }
 // releaseGates describes the gate that internal/channels enforces.
 var releaseGates = []ReleaseGate{
 	{"CI Green", "Format, vet, tests with the race detector, static analysis, security scans and a known vulnerability scan pass on the exact commit."},
-	{"Lab Proof", "Every check fails on the simulated vulnerable lab and passes on the hardened lab."},
+	{"Lab Proof", "Every check passes on the simulated hardened lab and fails on the vulnerable lab, except three informational checks named in the engine test."},
 	{"New Build", "The commit is not already the current Stable release."},
 	{"Installer Test", "A verified build installs, and a tampered one is refused."},
 	{"Legal Review", "The AI legal reviewer's record names this exact version and commit, with no open High legal risk. A later change to the code needs a new review."},

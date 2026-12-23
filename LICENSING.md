@@ -1,6 +1,6 @@
 # Licence
 
-Version 2.3, effective 2026-10-14. Drafted by an AI Cybersecurity Engineer and reviewed by a separate AI system acting as the project's legal reviewer; no human lawyer drafted or reviewed it. This page summarises the licence; the file `LICENSE` is the legal text and prevails.
+Version 2.3, effective 2026-10-14. Drafted by an AI Cybersecurity Engineer and reviewed by a separate AI system acting as the project's legal reviewer; no human lawyer drafted or reviewed it. This page summarises the licence; the file `LICENSE` is the legal text and prevails. On 2026-12-23 this page received factual corrections (the citation styles in `CITING.md`, the licence before the first release, what we mean by "open", and where sources and tools are credited); no right or obligation changed, and the version number is unchanged.
 
 ## In Short
 
@@ -26,11 +26,11 @@ The licence has two layers on attribution.
 1. **Required Credit (licence section 5.4).** Whenever you copy, quote, share, translate, adapt or present any OpenVAPT Material (code, documentation, Academy modules, worksheets, check descriptions, report templates, website text, figures or screenshots), in any medium, you must credit OpenVAPT: name "OpenVAPT", give openvapt.com or the GitHub address, give the version where you know it, and say if you adapted it. Any normal academic citation does this. Credit may be given in any reasonable way for the medium, and at the first practical place where it does not fit at the point of use. It must not suggest endorsement.
 2. **Requested citation.** For running the tool, reporting its results, or using ideas and knowledge learned from it, no Credit is legally required, because copyright does not protect ideas, facts or methods and a licence cannot change fair dealing under the Copyright Act 1987. We still ask you to cite OpenVAPT, and academic integrity rules usually require it.
 
-Ready-to-copy citations in every common style are in `CITING.md`; `CITATION.cff` is the machine-readable form.
+Ready-to-copy citations in the most common styles are in `CITING.md`; `CITATION.cff` is the machine-readable form.
 
 ## Earlier Licence
 
-Before its public release, the repository carried the PolyForm Noncommercial License 1.0.0 with an OpenVAPT Additional Permission. No release was published under those terms. They were replaced on 2026-10-13 by the OpenVAPT Source-Available Licence 1.0 so that the ban on services is part of the licence itself.
+Before the first release, the repository carried the PolyForm Noncommercial License 1.0.0 with an OpenVAPT Additional Permission. No release was published under those terms. They were replaced on 2026-10-13 by the OpenVAPT Source-Available Licence 1.0 so that the ban on services is part of the licence itself.
 
 ## Licence Versions
 
@@ -38,11 +38,11 @@ Release v0.1.0-alpha.1 was published on 2026-10-13 under version 1.0 of the Open
 
 ## Why We Say Source-Available
 
-The source code is fully public, for everyone to read and review, and you may modify it within the licence. The licence restricts use to Own Use, so OpenVAPT is not "open source" under the Open Source Initiative's definition. The accurate term is **source-available**. We use "open" on this website only in its plain sense: nothing about the code is hidden.
+The source code is fully public, for everyone to read and review, and you may modify it within the licence. The licence restricts use to Own Use, so OpenVAPT is not "open source" under the Open Source Initiative's definition. The accurate term is **source-available**. We use "open" on this website only in its plain sense: anyone can read all of the current source code.
 
 ## Third-Party Code
 
-The compiled program contains OpenVAPT's own code, the Go standard library (BSD 3-Clause licence) and, in release builds, an embedded snapshot of public vulnerability advisory data (OSV ecosystem exports and the CISA Known Exploited Vulnerabilities catalogue). The advisory data belongs to its publishers and is used under their terms, listed in `THIRD_PARTY_NOTICES.md`; the snapshot in the source repository is a small test fixture. The website also uses self-hosted copies of AG Grid Community (MIT), Apache ECharts (Apache-2.0), Lucide icons (ISC) and the IBM Plex fonts (SIL Open Font License 1.1). Each component's own licence applies to that component and is listed in `THIRD_PARTY_NOTICES.md`. Every source and tool used is credited in `CREDITS.md`.
+The compiled program contains OpenVAPT's own code, the Go standard library (BSD 3-Clause licence) and, in release builds, an embedded snapshot of public vulnerability advisory data (OSV ecosystem exports and the CISA Known Exploited Vulnerabilities catalogue). The advisory data belongs to its publishers and is used under their terms, listed in `THIRD_PARTY_NOTICES.md`; the snapshot in the source repository is a small test fixture. The website also uses self-hosted copies of AG Grid Community (MIT), Apache ECharts (Apache-2.0), Lucide icons (ISC) and the IBM Plex fonts (SIL Open Font License 1.1). Each component's own licence applies to that component and is listed in `THIRD_PARTY_NOTICES.md`. The sources and tools used are credited in `CREDITS.md` and `SOURCES.md`.
 
 ## Built by AI Cybersecurity Engineers, and Copyright
 

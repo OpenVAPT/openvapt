@@ -2,13 +2,13 @@
 
 OpenVAPT is transparent and open about where every line of code comes from, because it exists for own use and academic purposes: a reader should be able to trace any file back to its author, its exact upstream source and its licence. This file lists everything OpenVAPT uses, includes, refers to, applies, integrates or was built with, so that every source is cited accurately and honestly. If you find something missing or wrong, please open an issue.
 
-**Forked code:** none. OpenVAPT does not fork or copy any other project's source code. The only third-party texts included word for word are licence texts (listed below), and the only third-party code shipped is the self-hosted website libraries listed below, unmodified.
+**Forked code:** none. OpenVAPT does not fork or copy any other project's source code. The only third-party texts included word for word are licence texts (listed below), and the only third-party code shipped is the Go standard library and runtime in the program and the self-hosted website libraries listed below.
 
 ## 1. Authorship
 
 All code, tests, documentation, website content, course material and legal drafts were researched, developed and built by AI Cybersecurity Engineers under the direction of the project owner. See [AI-DISCLOSURE.md](AI-DISCLOSURE.md) for the exact systems, models, versions and roles:
 
-- **Claude Opus 5.5** (Anthropic), through **Claude Code**: primary author of everything.
+- **Claude Opus 5.5** (Anthropic), through **Claude Code**: the original design and most of the code, website, course and legal drafts of the first builds.
 - **GPT-5.6** (OpenAI, `gpt-5.6-sol`), through **Codex CLI 0.162.1**: independent code review, fixes, network and data-service checks, report redesign.
 - **GPT-6** (OpenAI, `gpt-6-sol`), through **Codex CLI 0.162.1 and 0.172.0**: offline vulnerability matching engine; four independent reviews of the 2026-12-23 round.
 - **Claude Fable 5.1** (Anthropic), through **Claude Code**: the 2026-10-14 review and build round.
@@ -37,17 +37,18 @@ Exact versions are also recorded in `site/static/assets/vendor/VERSIONS.txt`, an
 
 ### 3a. File-by-File Inventory of Third-Party Code
 
-Every third-party file served by the website, the exact upstream file it was copied from (by `site/scripts/vendor.mjs`, byte for byte, unmodified), its copyright holder, licence, and SHA-256. A test (`internal/sources/vendor_test.go`) fails the build if any served third-party file's hash, licence text or version stops matching this table.
+Every third-party file served by the website, the exact upstream file it was copied from (by `site/scripts/vendor.mjs`, byte for byte, unmodified, except the AG Grid icon font, which is decoded from a data URL), its copyright holder, licence, and SHA-256. A test (`internal/sources/vendor_test.go`) fails the build if any served third-party file's hash, licence text or version stops matching this table.
 
 | Published File | Upstream Source (npm Package Path) | Copyright | Licence | SHA-256 |
 |---|---|---|---|---|
 | `assets/vendor/ag-grid-community.min.js` | `ag-grid-community@36.2.0/dist/ag-grid-community.min.noStyle.js` | (c) 2015-2026 AG GRID LTD | MIT | `3b05777f78aa10b6d7fd020bc2076936b889e5a0ff9c1a764fdbe6aa19456993` |
 | `assets/vendor/ag-grid.min.css` | `ag-grid-community@36.2.0/styles/ag-grid.min.css` | (c) 2015-2026 AG GRID LTD | MIT | `f1cab681a9157b54dc8124e3add01c0189c9f20cc86f09879702c44f4411e778` |
 | `assets/vendor/ag-theme-quartz.min.css` | `ag-grid-community@36.2.0/styles/ag-theme-quartz-no-font.min.css` | (c) 2015-2026 AG GRID LTD | MIT | `d8a81f37f3f2f9a93cfbcfd715c415a8c190e19d1f9a577309d61cf1f530ba89` |
+| `assets/vendor/ag-grid-quartz.woff2` | the icon font held as a data URL in `ag-grid-community@36.2.0/styles/agGridQuartzFont.css`, decoded to a file by `site/scripts/vendor.mjs` | (c) 2015-2026 AG GRID LTD | MIT | `43d1b0e2ef6a157ab6b7823fd20692d589837772d3cf304dec7c82c2f11c87f0` |
 | `assets/vendor/echarts.min.js` | `echarts@6.1.0/dist/echarts.min.js` | (c) 2017-2026 The Apache Software Foundation; bundles ZRender 6.1.0 ((c) 2017 Baidu Inc.) and code derived from d3.js ((c) 2010-2016 Mike Bostock) | Apache-2.0; ZRender BSD 3-Clause; d3 parts BSD 3-Clause | `b66b25aeb4df84e33199dc21694014d336d222cbd9deb0e5a7c14bd6aa0d0fd0` |
 | `assets/fonts/IBMPlexSans-{Regular,Medium,SemiBold,Bold}.woff2` | `@ibm/plex-sans@1.1.0/fonts/complete/woff2/` | (c) 2017 IBM Corp., Reserved Font Name "Plex" | SIL OFL 1.1 | Regular `ba711a3085ff9f27440b6b9c4550cfc47c97bf36591d5da958b975bb3add8c1a`; Medium `5660f8a658f8bb50dbc005232f885eadffd2bc1c235c4f6fbb63469d1f9cde6d`; SemiBold `f78048030eab62e860efa39a0df79e2e5581bf122eb95b9bc42c0b8a4988d205`; Bold `fa7130d854a660b39a7fc9e6e0f2dc23dba5f1346e2adea3e1fe37b6d884133d` |
 | `assets/fonts/IBMPlexMono-{Regular,Medium}.woff2` | `@ibm/plex-mono@2.5.0/fonts/complete/woff2/` | (c) 2017 IBM Corp., Reserved Font Name "Plex" | SIL OFL 1.1 | Regular `ba204497f16b6d334cee9d1e963a831b73e3a56e1d6300a8489d18df7214b350`; Medium `33faf307fa6031fb4062276d7320a6d632de890cbb347576fd80cfa01077bc25` |
-| Inline SVG icons (26): shield-check, calendar, code-xml, book-open, download, git-pull-request, list-checks, scale, server, network, globe, search, wrench, circle-check, triangle-alert, info, external-link, file-text, lock, eye-off, ban, graduation-cap, chevron-right, flask-conical, quote, gauge | `lucide-static@1.55.0/icons/<name>.svg`, copied to `site/icons/` and inlined into pages at build time | (c) 2026 Lucide Icons and Contributors; calendar, chevron-right, download, external-link, info, lock, search and server are derived from Feather, (c) 2013-present Cole Bemis | ISC; Feather-derived icons also MIT | per icon, see `site/icons/` |
+| Inline SVG icons (39): shield-check, calendar, code-xml, book-open, download, git-pull-request, list-checks, scale, server, network, globe, search, wrench, circle-check, triangle-alert, info, external-link, file-text, lock, eye-off, ban, graduation-cap, chevron-right, flask-conical, quote, gauge, book-marked, bot, check, chevron-down, copy, database, file-down, menu, mouse-pointer-2, pause, play, rotate-ccw, rss | `lucide-static@1.55.0/icons/<name>.svg`, copied to `site/icons/` and inlined into pages at build time | (c) 2026 Lucide Icons and Contributors; calendar, check, chevron-down, chevron-right, database, download, external-link, info, lock, rss, search and server are derived from Feather, (c) 2013-present Cole Bemis | ISC; Feather-derived icons also MIT | per icon, see `site/icons/` |
 | `assets/site.css` (generated) | Generated by Tailwind CSS 4.3.3 from `site/styles/site.css`; embeds Tailwind's preflight base styles (`tailwindcss@4.3.3/preflight.css`, which itself credits CSS Remedy and modern-normalize) | Utility output and preflight (c) Tailwind Labs, Inc.; the project's own styles are OpenVAPT's | MIT (Tailwind parts); OpenVAPT Licence (own styles) | changes with every build; not pinned |
 
 Published licence texts: `assets/vendor/LICENSES/ag-grid-community.txt`, `echarts.txt`, `echarts-NOTICE.txt`, `zrender.txt`, `d3.txt`, `lucide.txt` (includes Feather's MIT notice), `ibm-plex.txt`, `tailwindcss.txt`.
@@ -63,9 +64,10 @@ Everything else in the repository (all Go code under `cmd/` and `internal/`, tem
 | staticcheck | 2025.1.1 | MIT | Static analysis in CI |
 | gosec | v2.22.0 | Apache-2.0 | Security static analysis in CI |
 | govulncheck | v1.1.4 | BSD 3-Clause | Known-vulnerability scanning in CI |
-| cosign, installed by sigstore/cosign-installer v3.9.1 (pinned to commit 398d4b0) | as installed by that action | Apache-2.0 | Keyless signing of release binaries |
+| ShellCheck | as installed on the GitHub runner | GPL-3.0 | Checking the shell scripts in CI |
+| cosign, installed by sigstore/cosign-installer v4.1.2 (pinned to commit 6f9f177) | v3.0.6 | Apache-2.0 | Keyless signing of release binaries |
 | cyclonedx-gomod | v1.8.0 | Apache-2.0 | Software bill of materials for releases |
-| GitHub Actions: actions/checkout v4.4.0 (commit 11d5960), actions/setup-go v5.6.0 (40f1582), actions/setup-node v4.4.0 (49933ea), actions/attest-build-provenance v2.4.0 (e8998f9) | pinned by full commit SHA in `.github/workflows/` | MIT | CI and release automation |
+| GitHub Actions: actions/checkout v7.0.1 (commit 3d3c42e), actions/setup-go v7.0.0 (b7ad1da), actions/setup-node v7.1.0 (949feb2), actions/upload-artifact v7.0.2 (cf430e0), actions/download-artifact v8.0.2 (9000827), actions/attest-build-provenance v4.2.2 (4d10147), github/codeql-action v4.38.3 (24c5418) | pinned by full commit SHA in `.github/workflows/` | MIT | CI and release automation |
 | Git, GitHub, GitHub CLI | current | various | Version control, hosting, repository settings |
 
 ## 5. Licence and Legal Texts Used
@@ -119,16 +121,16 @@ OpenVAPT cites these sources by title, identifier and link and does not copy the
 
 | Source | Used For | Licence |
 |---|---|---|
-| OSV (osv.dev) ecosystem exports | Advisories for Debian, Ubuntu, AlmaLinux, Rocky Linux, Alpine, Packagist, npm, PyPI, RubyGems, Go and crates.io, downloaded only in the release pipeline by `cmd/vulndbgen` | Aggregated by OSV; each advisory is licensed by its originating database (GitHub Advisory Database CC BY 4.0; distribution security teams' terms). Recorded in the snapshot header and THIRD_PARTY_NOTICES.md (see docs/VULNDB.md) |
+| OSV (osv.dev) ecosystem exports | Advisories for Debian, Ubuntu, AlmaLinux, Rocky Linux, Alpine, Packagist, npm, PyPI, RubyGems, Go and crates.io, downloaded by `cmd/vulndbgen` in the release pipeline or when you run `make vulndb`, never during a scan | Aggregated by OSV; each advisory is licensed by its originating database (GitHub Advisory Database CC BY 4.0; distribution security teams' terms). Recorded in the snapshot header and THIRD_PARTY_NOTICES.md (see docs/VULNDB.md) |
 | CISA Known Exploited Vulnerabilities catalogue | Marking advisories that are known to be exploited | Work of the United States Government (public domain in the United States); recorded in the snapshot header |
 
 The repository currently ships a small, hand-written **test fixture** snapshot whose versions are illustrative, not authoritative.
 
 ## 8. Data Sources for Version Tables
 
-| Table | Location | Sources (Dated 2026-10-13) |
+| Table | Location | Sources (Dated 2026-10-13; Operating System Table Updated 2026-12-09) |
 |---|---|---|
-| Operating system end-of-life dates | `internal/checks/host/os_patch.go` | Ubuntu release cycle, Debian releases and LTS, Red Hat Enterprise Linux life cycle, endoflife.date (community data) |
+| Operating system end-of-life dates | `internal/checks/host/os_patch.go` | Ubuntu release cycle, Debian releases and LTS, Red Hat Enterprise Linux life cycle, Fedora and Alpine release pages, endoflife.date (community data) |
 | PHP end of security support | `internal/checks/web/php.go` | https://www.php.net/supported-versions.php |
 | Well-known service ports | `internal/checks/network/listeners.go` | IANA Service Name and Transport Protocol Port Number Registry |
 

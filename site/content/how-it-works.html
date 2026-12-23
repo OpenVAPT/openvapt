@@ -11,7 +11,7 @@
   <div class="min-w-0">
     <div class="card-layer">
       <h2 class="mt-0 mb-2 text-[1.25rem] leading-[1.4]">Design in One Paragraph</h2>
-      <p class="m-0">Checks are small Go files that describe one weakness and how to detect it. They never touch the operating system directly. Instead they receive a read-only <code>System</code>, whose network access is confined by the scope guard to this machine. The engine runs the checks, redacts secrets and writes the report to the local disk. The same checks run against simulated lab servers in the tests, which proves each one detects its weakness and stays silent once it is fixed.</p>
+      <p class="m-0">Checks are small Go files that describe one weakness and how to detect it. They never touch the operating system directly. Instead they receive a read-only <code>System</code>, whose network access is confined by the scope guard to this machine. The engine runs the checks, redacts secrets and writes the report to the local disk. The same checks run against simulated lab servers in the tests: all but three informational checks must fail on the vulnerable server, and none may fail on the hardened one.</p>
     </div>
     {{range $d.Walkthrough}}
     <section class="mt-14 border-t border-line-2 pt-8" id="{{slug .Path}}">

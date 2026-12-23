@@ -2,7 +2,7 @@
 <section class="hero">
   <span class="tag tag-plain mb-6 whitespace-normal">Academic &middot; Non-Commercial &middot; Built by AI Cybersecurity Engineers &middot; Source-Available &middot; Free</span>
   <h1>See Exactly How a Vulnerability Assessment Tool Works</h1>
-  <p class="lead mb-8">Read every line, then run it on your own Linux server to find, rate and fix weaknesses. Free for your own use, 100% at your own risk.</p>
+  <p class="lead mb-8">Read every line, then run it on your own Linux server to find and rate weaknesses and see how to fix them. Free for your own use, 100% at your own risk.</p>
   <div class="flex flex-wrap gap-3">
     <a class="btn btn-primary" href="how-it-works.html">{{icon "code-xml"}}Read the Code</a>
     <a class="btn btn-default" href="download.html">{{icon "download"}}Download</a>
@@ -13,7 +13,7 @@
 
 <section class="mt-20 grid grid-cols-2 gap-8 border-y border-line-2 py-10 md:grid-cols-4">
   <div><div class="stat-title">Checks, Each Cited</div><div class="stat-value">{{$d.Counts.total}}</div></div>
-  <div><div class="stat-title">Bytes Sent Off the Machine</div><div class="stat-value">0</div></div>
+  <div><div class="stat-title">Bytes Sent Off the Machine, by Design</div><div class="stat-value">0</div></div>
   <div><div class="stat-title">Third-Party Go Modules</div><div class="stat-value">0</div></div>
   <div><div class="stat-title">Machines in Scope</div><div class="stat-value">1</div></div>
 </section>
@@ -27,7 +27,7 @@
 {{range $i, $p := $d.Pillars}}<div class="{{if ge $i 5}}rounded-card border border-red-3 bg-red-1 p-5{{else if eq $i 4}}rounded-card border border-blue-2 bg-blue-1 p-5{{else}}card p-5{{end}}">
   <h3 class="mt-0 text-[17px]">{{$p.Title}}</h3><p class="m-0 text-[15px] text-ink-2">{{$p.Text}}</p></div>
 {{end}}
-<a href="download.html#acknowledge" class="card flex flex-col justify-between p-5 hover:no-underline hover:border-blue-5"><h3 class="mt-0 text-[17px] text-blue-7">Read and Accept Before Use</h3><p class="m-0 text-[15px] text-ink-2">Nine short statements every user accepts before downloading, and again before every scan.</p></a>
+<a href="download.html#acknowledge" class="card flex flex-col justify-between p-5 hover:no-underline hover:border-blue-5"><h3 class="mt-0 text-[17px] text-blue-7">Read and Accept Before Use</h3><p class="m-0 text-[15px] text-ink-2">Ten short statements every user accepts before downloading, and again before every scan.</p></a>
 </div>
 
 <h2>Learn VAPT From Theory to Application</h2>
@@ -70,7 +70,7 @@
 
 <h2>See a Real Report</h2>
 <div class="card-layer flex flex-wrap items-center justify-between gap-4">
-  <p class="m-0 text-ink-2">Produced by the actual engine scanning a simulated, deliberately misconfigured server, and the same server after the fixes.</p>
+  <p class="m-0 text-ink-2">Produced by the actual engine scanning a simulated, deliberately misconfigured server, and the same server after the fixes. The website build makes these reports, so they name an unreleased build and use a small set of test vulnerability data.</p>
   <div class="flex flex-wrap gap-3">
     <a class="btn btn-default" href="sample/vulnerable/report.html">{{icon "file-text"}}Vulnerable Server Report</a>
     <a class="btn btn-default" href="sample/hardened/report.html">{{icon "circle-check"}}Hardened Server Report</a>

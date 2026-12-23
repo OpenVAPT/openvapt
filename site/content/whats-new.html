@@ -15,7 +15,7 @@
   </div>
   <div class="min-w-0">
     <h2>{{.Headline}}</h2>
-    {{with .Highlights}}<ul class="rel-points">{{range .}}<li><strong>{{.Title}}</strong><span>{{code .Text}}</span></li>{{end}}</ul>{{end}}
+    {{with .Highlights}}<ul class="rel-points">{{range .}}<li><strong>{{.Title}}<span class="sr-only">.</span></strong> <span>{{code .Text}}</span></li>{{end}}</ul>{{end}}
     {{with .Before}}<div class="alert alert-info" role="note">{{icon "info"}}<span><strong>Before You Update.</strong> {{code .}}</span></div>{{end}}
     {{with .Details}}<details class="rel-all">
       <summary><span class="chev">{{icon "chevron-right"}}</span>Every Change in Detail</summary>

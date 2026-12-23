@@ -1,6 +1,6 @@
 # ADR 0010: Protect the Main Branch With a Ruleset
 
-Status: Proposed (2026-10-14), applied only with the owner's approval in chat (AGENTS.md 3.10)
+Status: Accepted, applied 2026-10-14 with a deploy key bypass (see the last section). Note: the owner restarted the public repository with a clean history on 2026-11-04.
 
 ## Context
 Audit finding F-PIPE-01 (docs/audit/review-2026-10-14/03-github-pipeline.md): `main` has no branch protection and no ruleset. Nothing requires CI to pass, nothing blocks force-push or deletion, and the evidence files the channel gates trust (release/channels.json, release/legal-review.json) can be rewritten by any direct push. F-PIPE-02: no CODEOWNERS.

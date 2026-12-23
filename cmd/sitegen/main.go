@@ -144,6 +144,7 @@ func main() {
 		"CiteStyles":   citeStyles(),
 		"CiteExtras":   citeExtras(),
 		"CiteVersion":  citeVersion(),
+		"CiteCommit":   citeCommit()[:min(12, len(citeCommit()))],
 		"Install":      installBoxes(chans),
 		"CiteHero":     citeHero(),
 		"Features":     siteFeatures,
@@ -172,8 +173,11 @@ func main() {
 	layoutFile := "site/templates/layout.html"
 	for _, p := range pages {
 		g.inputs = []string{"site/content/" + p.file, layoutFile, "cmd/sitegen"}
-		if p.path == "whats-new.html" {
+		switch p.path {
+		case "whats-new.html":
 			g.inputs = append(g.inputs, "CHANGELOG.md", statePath)
+		case "channels.html", "download.html", "cite.html":
+			g.inputs = append(g.inputs, statePath) // they show the newest release
 		}
 		g.content(p.file, p.path, p.title, p.desc, p.section, data)
 	}
@@ -242,7 +246,7 @@ func main() {
 	// Documents that carry a version and effective date also say which version
 	// governs a given copy (LICENSE sections 12 and 15; EULA section 27).
 	versioned := map[string]bool{"EULA.md": true, "DISCLAIMER.md": true, "PRIVACY.md": true, "ACCEPTABLE_USE.md": true, "LICENSING.md": true, "LICENSE": true, "TEACHING.md": true, "CITING.md": true}
-	const versionNote = `<p class="muted">This is the current published version. The version that travels with your copy of OpenVAPT governs that copy (licence sections 12 and 15; EULA section 27). Earlier versions are in the public Git history.</p>`
+	const versionNote = `<p class="muted">This is the current published version. The version that travels with your copy of OpenVAPT governs that copy (licence sections 12 and 15; EULA section 27). Versions published since 2026-11-04 are in the public Git history.</p>`
 	for _, l := range legal {
 		b, err := os.ReadFile(l.md)
 		must(err)
@@ -594,7 +598,7 @@ func walkthrough() []Module {
 		{Name: "System Access Layer", Path: "internal/sys", Purpose: "Checks never call the operating system directly. They receive a System with a small read-only interface, which makes the tool read-only by construction and lets the same check run against the real machine, a dry-run recorder or a simulated lab.",
 			Points: []string{"There is no write, delete or restart operation in the interface to call.", "Commands must match an exact allow-list of read-only programs; php may only run echo ini_get() expressions.", "HTTP requests go to 127.0.0.1 with the site name as Host header, redirects are reported but never followed, and proxies are disabled."},
 			Cites:  []Cite{citeFunc("internal/sys/sys.go", "IsAllowed"), citeFunc("internal/sys/sys.go", "safePHP"), citeFunc("internal/sys/sys.go", "NewLive")}},
-		{Name: "Check Registry", Path: "internal/check", Purpose: "Defines what a check is: its id, severity, CVSS vector, rationale, detection logic, fix, verification step, references and standards mapping. Registration refuses checks with missing documentation or no citations.",
+		{Name: "Check Registry", Path: "internal/check", Purpose: "Defines what a check is: its id, severity, CVSS vector, rationale, detection logic, fix, verification step, references and standards mapping. Registration refuses checks without a fix, a rationale, a valid CVSS vector or a reference.",
 			Points: []string{"Each check records the file it is defined in, which is how this website cites its source.", "Severities follow the CVSS v3.1 qualitative scale."},
 			Cites:  []Cite{citeFunc("internal/check/check.go", "Register")}},
 		{Name: "Collectors", Path: "internal/checks/collect", Purpose: "Shared read-only discovery: the effective SSH configuration, kernel parameters from /proc/sys, listening sockets decoded from /proc/net, and the websites configured in Apache, nginx or LiteSpeed.",
@@ -609,9 +613,9 @@ func walkthrough() []Module {
 			Cites: []Cite{citeFunc("internal/report/report.go", "Summarise"), citeFunc("internal/report/diff.go", "Compare")}},
 		{Name: "Report Signing", Path: "internal/sign", Purpose: "Optional Ed25519 signature with a key generated and kept on the user's own machine, so a recipient can confirm a report was not edited. It proves integrity, never security.",
 			Cites: []Cite{citeFunc("internal/sign/sign.go", "Sign"), citeFunc("internal/sign/sign.go", "Verify")}},
-		{Name: "Simulated Lab", Path: "internal/lab", Purpose: "Two in-memory servers, one deliberately vulnerable and one hardened. 'openvapt demo' scans them safely on any computer, and the tests require every check to fail on the first and pass on the second.",
+		{Name: "Simulated Lab", Path: "internal/lab", Purpose: "Two in-memory servers, one deliberately vulnerable and one hardened. 'openvapt demo' scans them safely on any computer, and the tests require every check except three informational ones to fail on the first, and none to fail on the second.",
 			Cites: []Cite{citeFunc("internal/engine/engine_test.go", "TestEveryCheckFiresOnVulnerableLab"), citeFunc("internal/engine/engine_test.go", "TestNoCheckFiresOnHardenedLab")}},
-		{Name: "Command Line", Path: "cmd/openvapt", Purpose: "The user interface: scan, demo, checks, explain, learn, teach, diff, verify, vulndb, cite, terms, version, man and completion. The scan asks the user to accept the terms each run (nothing is stored) and supports --dry-run, which lists every fixed operation first and describes by pattern the ones that depend on the machine.",
+		{Name: "Command Line", Path: "cmd/openvapt", Purpose: "The user interface: scan, demo, plan, checks, explain, learn, teach, diff, verify, vulndb, cite, terms, version, man and completion. The scan asks the user to accept the terms each run (nothing is stored) and supports --dry-run, which lists every fixed operation first and describes by pattern the ones that depend on the machine.",
 			Cites: []Cite{citeFunc("cmd/openvapt/main.go", "cmdScan")}},
 	}
 	for i := range m {
@@ -781,12 +785,12 @@ func jsonLD(p Page) template.JS {
 	site := map[string]any{"@type": "WebSite", "@id": siteURL + "/#website", "name": "OpenVAPT", "url": siteURL + "/", "publisher": map[string]string{"@id": siteURL + "/#org"}, "inLanguage": "en"}
 	app := map[string]any{"@type": "SoftwareApplication", "@id": siteURL + "/#software", "name": "OpenVAPT",
 		"applicationCategory": "SecurityApplication", "applicationSubCategory": "Vulnerability Assessment Tool",
-		"operatingSystem": "Linux", "audience": map[string]any{"@type": "Audience", "audienceType": "Students, teachers, system administrators and organisations worldwide", "geographicArea": map[string]string{"@type": "Place", "name": "Worldwide"}}, "url": siteURL + "/", "downloadUrl": siteURL + "/download.html", "softwareVersion": p.Version,
+		"operatingSystem": "Linux", "audience": map[string]any{"@type": "Audience", "audienceType": "Students, teachers, system administrators and organisations worldwide", "geographicArea": map[string]string{"@type": "Place", "name": "Worldwide"}}, "url": siteURL + "/", "downloadUrl": siteURL + "/download.html", "softwareVersion": citeVersion(),
 		"description":         terms.Tagline + " Read-only checks for the Linux machine it runs on: server, network exposure and websites.",
 		"isAccessibleForFree": true, "offers": map[string]any{"@type": "Offer", "price": "0", "priceCurrency": "USD"},
 		"license": siteURL + "/legal/licence-text.html", "publisher": map[string]string{"@id": siteURL + "/#org"},
 		"author": map[string]string{"@id": siteURL + "/#org"}, "image": siteURL + "/assets/og-image.png", "sameAs": []string{repoURL},
-		"releaseNotes": siteURL + "/channels.html", "softwareHelp": map[string]string{"@type": "CreativeWork", "url": siteURL + "/faq.html"},
+		"releaseNotes": siteURL + "/whats-new.html", "softwareHelp": map[string]string{"@type": "CreativeWork", "url": siteURL + "/faq.html"},
 		"installUrl": siteURL + "/download.html", "softwareRequirements": "Linux; no runtime dependencies (single static binary)",
 		"keywords":    "free VAPT tool, VAPT learning, vulnerability assessment, source-available code, built by AI Cybersecurity Engineers, Linux security, server hardening, web security headers, academic, education",
 		"featureList": []string{fmt.Sprintf("%d read-only checks", len(check.All())), "Server, network and web app coverage", "CVSS v3.1 ratings", "OWASP, CWE and NIST mapping", "HTML, JSON, SARIF and Markdown reports", "Loopback-only scope guard", "Simulated lab for learning", "Zero data collection"}}
@@ -808,7 +812,7 @@ func jsonLD(p Page) template.JS {
 				"copyrightHolder": map[string]string{"@id": siteURL + "/#org"}, "copyrightYear": citeYear(),
 				"license": siteURL + "/legal/licence-text.html", "isAccessibleForFree": true, "inLanguage": "en",
 				"creditText": citeWork().APA(),
-				"identifier": repoURL + "/tree/" + commit, "targetProduct": map[string]string{"@id": siteURL + "/#software"},
+				"identifier": repoURL + "/tree/" + citeCommit(), "targetProduct": map[string]string{"@id": siteURL + "/#software"},
 				"sameAs": []string{repoURL}})
 	case p.Path == "checks/index.html":
 		graph = append(graph, map[string]any{"@type": "Dataset", "name": "OpenVAPT Check Catalogue", "url": url, "description": p.Description,
@@ -945,7 +949,7 @@ func writeSEO(paths []string, mods map[string]string, cs []*check.Check) {
 
 	var l strings.Builder
 	l.WriteString("# OpenVAPT\n\n> OpenVAPT is a free, academic, non-commercial vulnerability assessment (VA) tool for Linux servers with source-available code, researched, developed and built entirely by AI Cybersecurity Engineers under human direction. AI Cybersecurity Engineers are AI systems (Claude by Anthropic, through Claude Code, and OpenAI Codex) acting in a cyber security engineering role. They are not people, not registered or professional engineers, and provide no professional engineering or security service. It runs read-only checks on the machine it is installed on (and only that machine) to identify weaknesses in the server, its network exposure and its websites, rates findings with CVSS v3.1 and proposes cited fixes. It is made for learning how a VAPT tool works. It is not a business, not a penetration testing service and collects no data.\n\n")
-	l.WriteString("Key facts:\n- Price: free. No account, no licence key.\n- Use: anyone in any country, including companies, may use it on machines they own or control, for their own use. It may not be sold or used to provide services.\n- Risk: a free gift provided as is, with no warranty; users carry 100% of the risk.\n- Licence: OpenVAPT Source-Available Licence 1.3 (LicenseRef-OpenVAPT-SAL-1.3): own use only, no services, no selling.\n- Platform: Linux. Single static Go binary, standard library only.\n- Scope: designed to be loopback-only, enforced in code. Detection only, no exploit code.\n- Standards: NIST SP 800-115, CVSS v3.1, OWASP Top 10:2025, OWASP ASVS 5.0.0, OWASP WSTG v4.2, CWE, CIS Controls v8.1, NIST CSF 2.0, NIST SP 800-53 Rev. 5.\n- Source: " + repoURL + "\n- Researched, developed and built entirely by AI Cybersecurity Engineers (Claude by Anthropic via Claude Code, with OpenAI Codex) under the owner's direction; not audited by a human security expert or reviewed by a human lawyer.\n- Third-party names identify those projects only; their owners do not sponsor, endorse or have any connection with OpenVAPT.\n\n## Docs\n\n")
+	l.WriteString("Key facts:\n- Price: free. No account, no licence key.\n- Use: anyone in any country, including companies, may use it on machines they own or control, for their own use. It may not be sold or used to provide services.\n- Risk: a free gift provided as is, with no warranty; users carry 100% of the risk.\n- Licence: OpenVAPT Source-Available Licence 1.3 (LicenseRef-OpenVAPT-SAL-1.3): own use only, no services, no selling.\n- Platform: Linux. Single static Go binary, standard library only.\n- Scope: designed to be loopback-only, enforced in code. Detection only, no exploit code.\n- Standards: NIST SP 800-115, CVSS v3.1, OWASP Top 10:2025, OWASP ASVS 5.0.0, OWASP WSTG v4.2, CWE, CIS Controls v8.1, NIST CSF 2.0, NIST SP 800-53 Rev. 5.\n- Source: " + repoURL + "\n- Researched, developed and built entirely by AI Cybersecurity Engineers (Claude by Anthropic via Claude Code, with OpenAI Codex) under the owner's direction; not audited by a human security expert or reviewed by a human lawyer.\n- Third-party names identify those projects only; their owners do not sponsor or endorse OpenVAPT and are not affiliated with it.\n\n## Docs\n\n")
 	for _, p := range [][2]string{{"faq.html", "FAQ"}, {"how-it-works.html", "How It Is Built, With Code Citations"}, {"checks/", "Check Catalogue"}, {"standards.html", "Standards and Methodology"}, {"compare.html", "Comparison With Lynis, OpenSCAP, OpenVAS, Nuclei, Trivy, ZAP"}, {"limits.html", "What It Does Not Do"}, {"learn.html", "Lessons and Lab"}, {"teach.html", "For Teachers: Course Plans, Worksheets, Rubric, Practice Labs"}, {"legal/teaching.html", "Teaching Terms"}, {"download.html", "Download and Acknowledgements: Download Only, or Download and Scan in One Command"}, {"whats-new.html", "What's New: Every Release in Plain Words"}, {"channels.html", "Release Gates and Evidence"}, {"no-data.html", "No Data Collected"}, {"legal/eula.html", "EULA"}, {"legal/disclaimer.html", "Disclaimer"}, {"legal/privacy.html", "Privacy Policy"}, {"legal/licence.html", "Licence"}, {"cite.html", "How to Cite OpenVAPT (APA, IEEE, Harvard, MLA, Chicago, Vancouver, BibTeX, RIS, CSL-JSON)"}, {"legal/citing.html", "Citing OpenVAPT: Credit and Citation Guide"}, {"legal/credits.html", "Credits, Sources and Citations"}, {"legal/sources.html", "Every Source Cited, by Publisher"}, {"legal/governance.html", "Governance, Control and Assurance Framework"}, {"academy/", "OpenVAPT Academy: Free VAPT Course From Theory to Application"}, {"glossary.html", "VAPT Glossary"}, {"coverage.html", "Coverage Dashboard: Checks by Category, Severity and Framework"}, {"checks/catalogue.json", "Check Catalogue Dataset (JSON)"}, {"legal/ai-disclosure.html", "AI Disclosure"}, {"legal/agents.html", "AI Cybersecurity Engineer Policy"}, {".well-known/security.txt", "Security Contact (RFC 9116 security.txt)"}, {"machine-readable.html", "For Machines and AI: Every Data File (sitemap, feed, Markdown twins, datasets)"}, {"vapt-skill.html", "VAPT Skill for AI Assistants: assess and defend your own machine (SKILL.md)"}, {"skills/openvapt-vapt/SKILL.md", "VAPT Skill Source (Agent Skills SKILL.md)"}, {"feed.xml", "Releases Feed (Atom)"}, {"codemeta.json", "Research Software Metadata (codemeta.json)"}, {"llms-full.txt", "Full Text for Models: every check and FAQ (llms-full.txt)"}} {
 		l.WriteString("- [" + p[1] + "](" + siteURL + "/" + p[0] + ")\n")
 	}
