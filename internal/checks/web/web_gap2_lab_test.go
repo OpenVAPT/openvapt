@@ -21,7 +21,7 @@ func TestGap2LabPair(t *testing.T) {
 		"WEB-APA-012": {"$arg_host supplies"},
 		"WEB-APA-013": {"/etc/apache2/sites-enabled/shop.conf"},
 		"WEB-TLS-002": {"script http://", "form http://"},
-		"WEB-SEC-002": {"cdn.example.org"},
+		"WEB-SEC-002": {"static.example.org"},
 		"WEB-SEC-003": {"polyfill.io"},
 		"WEB-PHP-001": {"home page shows a PHP Warning"},
 		"WEB-DOC-001": {".git-credentials", "terraform.tfstate"},
