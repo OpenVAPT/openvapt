@@ -123,8 +123,10 @@ OpenVAPT cites these sources by title, identifier and link and does not copy the
 
 | Source | Used For | Licence |
 |---|---|---|
-| OSV (osv.dev) ecosystem exports | Advisories for Debian, Ubuntu, AlmaLinux, Rocky Linux, Alpine, Packagist, npm, PyPI, RubyGems, Go and crates.io, downloaded by `cmd/vulndbgen` in the release pipeline or when you run `make vulndb`, never during a scan | Aggregated by OSV; each advisory is licensed by its originating database (GitHub Advisory Database CC BY 4.0; distribution security teams' terms). Recorded in the snapshot header and THIRD_PARTY_NOTICES.md (see docs/VULNDB.md) |
-| CISA Known Exploited Vulnerabilities catalogue | Marking advisories that are known to be exploited | Work of the United States Government (public domain in the United States); recorded in the snapshot header |
+| OSV (osv.dev) ecosystem exports | Advisories for Debian, Ubuntu, AlmaLinux, Rocky Linux, Red Hat Enterprise Linux, SUSE Linux Enterprise, openSUSE Leap, Alpine, Packagist, npm, PyPI, RubyGems, Go and crates.io, downloaded by `cmd/vulndbgen` in the release pipeline or when you run `make vulndb`, never during a scan | Aggregated by OSV; each advisory is licensed by its originating database (GitHub Advisory Database CC BY 4.0; distribution security teams' terms). Recorded in the snapshot header and THIRD_PARTY_NOTICES.md (see docs/VULNDB.md) |
+| Red Hat security data, by Red Hat, Inc. (https://security.access.redhat.com/data/osv/), through OSV | Errata for Red Hat Enterprise Linux 8 to 10, reduced to identifiers, ratings, package names and fixed versions | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); terms at https://access.redhat.com/security/data. Red Hat does not endorse OpenVAPT |
+| SUSE security data, by SUSE LLC (https://ftp.suse.com/pub/projects/security/osv/), through OSV | Advisories for SUSE Linux Enterprise, SUSE Linux Micro and openSUSE Leap, reduced to identifiers, package names and fixed versions, with a severity added from other publishers | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); terms at https://www.suse.com/support/security/csaf/. SUSE does not endorse OpenVAPT |
+| CISA Known Exploited Vulnerabilities catalogue | Marking advisories that are known to be exploited, with the date added, due date and ransomware flag | Work of the United States Government (public domain in the United States); recorded in the snapshot header |
 
 The repository currently ships a small, hand-written **test fixture** snapshot whose versions are illustrative, not authoritative.
 
