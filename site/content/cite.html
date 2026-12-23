@@ -35,7 +35,7 @@
 
 <h2 id="copy">{{icon "copy"}} Copy a Citation</h2>
 <div class="card" data-copy-scope>
-  <div class="mb-4 flex flex-wrap items-center gap-2"><span class="tag tag-plain">Version {{$d.CiteVersion}}</span><span class="tag tag-plain">Commit {{.CommitShort}}</span><span class="muted">Filled in from this build. If you used another version, replace it with the one <code>openvapt version</code> shows.</span></div>
+  <div class="mb-4 flex flex-wrap items-center gap-2"><span class="tag tag-plain">Version {{$d.CiteVersion}}</span><span class="tag tag-plain">Commit {{$d.CiteCommit}}</span><span class="muted">The newest release. If you used another version, replace it with the one <code>openvapt version</code> shows.</span></div>
   <div class="seg" role="tablist" aria-label="Citation Style" data-tabs hidden>
     {{range $i, $s := $d.CiteStyles}}<button type="button" role="tab" id="tab-{{$s.ID}}" aria-controls="panel-{{$s.ID}}" aria-selected="{{if eq $i 0}}true{{else}}false{{end}}" tabindex="{{if eq $i 0}}0{{else}}-1{{end}}">{{$s.Label}}</button>{{end}}
   </div>
@@ -57,7 +57,7 @@
 
 <h2 id="when">{{icon "list-checks"}} When to Cite</h2>
 <p>Pick the row that matches your work. "Credit required" means the licence requires it; "citation requested" means we ask for it.</p>
-<div class="table-wrap"><table class="table">
+<div class="table-wrap"><table class="table stack">
 <thead><tr><th>Your Work</th><th>Example Use</th><th>What to Use</th><th>Where It Goes</th></tr></thead>
 <tbody>
 <tr><td>Research Paper</td><td>You ran OpenVAPT and report its findings</td><td>APA 7, IEEE or the journal's style (citation requested)</td><td>Reference list, and the version in your method section</td></tr>
@@ -73,13 +73,13 @@
 <p class="muted">Running OpenVAPT privately on your own machine needs no credit; a citation is still welcome.</p>
 
 <h2 id="version">{{icon "code-xml"}} Cite a Specific Version and Commit</h2>
-<p>Use the year of the version you used and the version shown by <code>openvapt version</code> or on the release page. An older pre-release such as 0.2.0-alpha.2 is fine to cite too; give the full version string. For unreleased code, or to make your work exactly reproducible, add the commit: get it with <code>git rev-parse HEAD</code>, or from the footer of this website ("Built ... from commit"). This build is commit <code>{{.CommitShort}}</code>.</p>
+<p>Use the year of the version you used and the version shown by <code>openvapt version</code> or on the release page. An older pre-release such as 0.2.0-alpha.2 is fine to cite too; give the full version string. For unreleased code, or to make your work exactly reproducible, add the commit: get it with <code>git rev-parse HEAD</code>, or from the release page. Version {{$d.CiteVersion}} was built from commit <code>{{$d.CiteCommit}}</code>.</p>
 <div class="grid gap-4">{{range index $x "Commit"}}{{template "copybox" .}}{{end}}</div>
 
 <h2 id="academy">{{icon "graduation-cap"}} Cite the Academy, a Module or a Check</h2>
 <p>The Academy and web pages can change, so give the date you accessed them. Every <a href="academy/">Academy module</a> and every <a href="checks/">check page</a> has a Cite This Page box at the bottom with its exact title, web address and version already filled in.</p>
 <div class="grid gap-4">{{range index $x "Academy"}}{{template "copybox" .}}{{end}}{{range index $x "Check"}}{{template "copybox" .}}{{end}}</div>
-<div class="table-wrap"><table class="table">
+<div class="table-wrap"><table class="table stack">
 <thead><tr><th>You Used</th><th>Cite</th><th>Add</th></tr></thead>
 <tbody>
 <tr><td>The software (tool, scanner, report signing)</td><td>The software reference</td><td>The exact version</td></tr>

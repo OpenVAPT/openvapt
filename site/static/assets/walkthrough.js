@@ -145,7 +145,11 @@
     });
     replayBtn.addEventListener('click', function () { userPaused = false; go(0, true); sync(); if (!playing && !reduce) setPlaying(true); });
     chBtns.forEach(function (b, i) {
-      b.addEventListener('click', function () { go(i, true); if (!reduce && !userPaused) setPlaying(true); });
+      b.addEventListener('click', function () {
+        go(i, true);
+        // Paused: show the finished scene, not an empty window.
+        if (userPaused && !reduce) { time = timelines[i].length; draw(i, time); }
+        if (!reduce && !userPaused) setPlaying(true); });
     });
 
     if ('IntersectionObserver' in window) {

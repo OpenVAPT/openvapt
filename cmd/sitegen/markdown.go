@@ -3,6 +3,7 @@ package main
 import (
 	"html"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -27,6 +28,7 @@ func markdown(src string) string {
 		}
 	}
 	olRe := regexp.MustCompile(`^\d+\.\s+`)
+	next := 1 // the number the next item of an ordered list gets by itself
 	var table [][]string
 	flushTable := func() {
 		if len(table) == 0 {
@@ -105,15 +107,24 @@ func markdown(src string) string {
 				out.WriteString("<ul>\n")
 				list = "ul"
 			}
-			out.WriteString("<li>" + inline(t[2:]) + "</li>\n")
+			out.WriteString("<li" + sub(line) + ">" + inline(t[2:]) + "</li>\n")
 		case olRe.MatchString(t):
 			flush()
 			if list != "ol" {
 				closeList()
 				out.WriteString("<ol>\n")
 				list = "ol"
+				next = 1
 			}
-			out.WriteString("<li>" + inline(olRe.ReplaceAllString(t, "")) + "</li>\n")
+			// Keep the number of the source: the text refers to it, and a list
+			// can go on after a nested one.
+			n, _ := strconv.Atoi(t[:strings.IndexByte(t, '.')])
+			li := "<li"
+			if n != next {
+				li += ` value="` + strconv.Itoa(n) + `"`
+			}
+			next = n + 1
+			out.WriteString(li + sub(line) + ">" + inline(olRe.ReplaceAllString(t, "")) + "</li>\n")
 		case strings.HasPrefix(t, "> "):
 			flush()
 			closeList()
@@ -162,6 +173,14 @@ func inline(s string) string {
 		return `<a href="` + href + `" rel="noreferrer">` + p[1] + `</a>`
 	})
 	return s
+}
+
+// sub marks a list item that is indented in the source, a nested one.
+func sub(line string) string {
+	if strings.HasPrefix(line, "  ") || strings.HasPrefix(line, "\t") {
+		return ` class="sub"`
+	}
+	return ""
 }
 
 func slug(s string) string {

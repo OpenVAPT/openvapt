@@ -144,6 +144,7 @@ func main() {
 		"CiteStyles":   citeStyles(),
 		"CiteExtras":   citeExtras(),
 		"CiteVersion":  citeVersion(),
+		"CiteCommit":   citeCommit()[:min(12, len(citeCommit()))],
 		"Install":      installBoxes(chans),
 		"CiteHero":     citeHero(),
 		"Features":     siteFeatures,
@@ -172,8 +173,11 @@ func main() {
 	layoutFile := "site/templates/layout.html"
 	for _, p := range pages {
 		g.inputs = []string{"site/content/" + p.file, layoutFile, "cmd/sitegen"}
-		if p.path == "whats-new.html" {
+		switch p.path {
+		case "whats-new.html":
 			g.inputs = append(g.inputs, "CHANGELOG.md", statePath)
+		case "channels.html", "download.html", "cite.html":
+			g.inputs = append(g.inputs, statePath) // they show the newest release
 		}
 		g.content(p.file, p.path, p.title, p.desc, p.section, data)
 	}
@@ -781,12 +785,12 @@ func jsonLD(p Page) template.JS {
 	site := map[string]any{"@type": "WebSite", "@id": siteURL + "/#website", "name": "OpenVAPT", "url": siteURL + "/", "publisher": map[string]string{"@id": siteURL + "/#org"}, "inLanguage": "en"}
 	app := map[string]any{"@type": "SoftwareApplication", "@id": siteURL + "/#software", "name": "OpenVAPT",
 		"applicationCategory": "SecurityApplication", "applicationSubCategory": "Vulnerability Assessment Tool",
-		"operatingSystem": "Linux", "audience": map[string]any{"@type": "Audience", "audienceType": "Students, teachers, system administrators and organisations worldwide", "geographicArea": map[string]string{"@type": "Place", "name": "Worldwide"}}, "url": siteURL + "/", "downloadUrl": siteURL + "/download.html", "softwareVersion": p.Version,
+		"operatingSystem": "Linux", "audience": map[string]any{"@type": "Audience", "audienceType": "Students, teachers, system administrators and organisations worldwide", "geographicArea": map[string]string{"@type": "Place", "name": "Worldwide"}}, "url": siteURL + "/", "downloadUrl": siteURL + "/download.html", "softwareVersion": citeVersion(),
 		"description":         terms.Tagline + " Read-only checks for the Linux machine it runs on: server, network exposure and websites.",
 		"isAccessibleForFree": true, "offers": map[string]any{"@type": "Offer", "price": "0", "priceCurrency": "USD"},
 		"license": siteURL + "/legal/licence-text.html", "publisher": map[string]string{"@id": siteURL + "/#org"},
 		"author": map[string]string{"@id": siteURL + "/#org"}, "image": siteURL + "/assets/og-image.png", "sameAs": []string{repoURL},
-		"releaseNotes": siteURL + "/channels.html", "softwareHelp": map[string]string{"@type": "CreativeWork", "url": siteURL + "/faq.html"},
+		"releaseNotes": siteURL + "/whats-new.html", "softwareHelp": map[string]string{"@type": "CreativeWork", "url": siteURL + "/faq.html"},
 		"installUrl": siteURL + "/download.html", "softwareRequirements": "Linux; no runtime dependencies (single static binary)",
 		"keywords":    "free VAPT tool, VAPT learning, vulnerability assessment, source-available code, built by AI Cybersecurity Engineers, Linux security, server hardening, web security headers, academic, education",
 		"featureList": []string{fmt.Sprintf("%d read-only checks", len(check.All())), "Server, network and web app coverage", "CVSS v3.1 ratings", "OWASP, CWE and NIST mapping", "HTML, JSON, SARIF and Markdown reports", "Loopback-only scope guard", "Simulated lab for learning", "Zero data collection"}}
@@ -808,7 +812,7 @@ func jsonLD(p Page) template.JS {
 				"copyrightHolder": map[string]string{"@id": siteURL + "/#org"}, "copyrightYear": citeYear(),
 				"license": siteURL + "/legal/licence-text.html", "isAccessibleForFree": true, "inLanguage": "en",
 				"creditText": citeWork().APA(),
-				"identifier": repoURL + "/tree/" + commit, "targetProduct": map[string]string{"@id": siteURL + "/#software"},
+				"identifier": repoURL + "/tree/" + citeCommit(), "targetProduct": map[string]string{"@id": siteURL + "/#software"},
 				"sameAs": []string{repoURL}})
 	case p.Path == "checks/index.html":
 		graph = append(graph, map[string]any{"@type": "Dataset", "name": "OpenVAPT Check Catalogue", "url": url, "description": p.Description,

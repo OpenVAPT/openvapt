@@ -14,6 +14,11 @@ const copy = (from, to) => { mkdirSync(dirname(out(to)), { recursive: true }); c
 copy('ag-grid-community/dist/ag-grid-community.min.noStyle.js', 'static/assets/vendor/ag-grid-community.min.js');
 copy('ag-grid-community/styles/ag-grid.min.css', 'static/assets/vendor/ag-grid.min.css');
 copy('ag-grid-community/styles/ag-theme-quartz-no-font.min.css', 'static/assets/vendor/ag-theme-quartz.min.css');
+// The theme's icon font ships only inside a data: URL, which the site's content
+// security policy blocks, so it is written out as a file (see site.css).
+const font = readFileSync(nm('ag-grid-community/styles/agGridQuartzFont.css'), 'utf8').match(/data:font\/woff2[^,]*;base64,([A-Za-z0-9+/=]+)/);
+if (!font) throw new Error('AG Grid icon font not found');
+writeFileSync(out('static/assets/vendor/ag-grid-quartz.woff2'), Buffer.from(font[1], 'base64'));
 copy('ag-grid-community/LICENSE.txt', 'static/assets/vendor/LICENSES/ag-grid-community.txt');
 
 // Apache ECharts (Apache-2.0)

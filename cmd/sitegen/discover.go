@@ -294,7 +294,7 @@ func buildFeed(sc siteChannels) atomFeed {
 	siteURL := root()
 	f := atomFeed{NS: "http://www.w3.org/2005/Atom", Title: "OpenVAPT Releases", ID: siteURL + "/feed.xml",
 		Subtitle: "Every recorded OpenVAPT release, with the evidence each release gate recorded. Academic, non-commercial, source-available, built by AI Cybersecurity Engineers.",
-		Links:    []atomLink{{Href: siteURL + "/feed.xml", Rel: "self", Type: "application/atom+xml"}, {Href: siteURL + "/channels.html", Rel: "alternate", Type: "text/html"}},
+		Links:    []atomLink{{Href: siteURL + "/feed.xml", Rel: "self", Type: "application/atom+xml"}, {Href: siteURL + "/whats-new.html", Rel: "alternate", Type: "text/html"}},
 		Author:   atomAuthor{Name: "OpenVAPT", URI: siteURL + "/"},
 		Rights:   "OpenVAPT Source-Available Licence 1.3: own use only, no services, no selling. Provided as is, at your own risk."}
 	f.Updated = built.Format(time.RFC3339)
@@ -368,7 +368,7 @@ func codemeta(cs []*check.Check) map[string]any {
 		"publisher":    map[string]string{"@type": "Organization", "name": "OpenVAPT", "url": siteURL + "/"},
 		"keywords":     []string{"vulnerability assessment", "VAPT", "Linux security", "server hardening", "CVSS", "OWASP", "CWE", "NIST SP 800-115", "CIS Controls", "security education", "AI assistant skill", "source-available", "built by AI Cybersecurity Engineers"},
 		"featureList":  []string{fmt.Sprintf("%d read-only checks", len(cs)), fmt.Sprintf("%d Academy modules", len(academy.Modules)), "CVSS v3.1 ratings", "HTML, JSON, SARIF and Markdown reports", "Loopback-only scope guard", "Zero data collection"},
-		"releaseNotes": siteURL + "/channels.html", "downloadUrl": siteURL + "/download.html",
+		"releaseNotes": siteURL + "/whats-new.html", "downloadUrl": siteURL + "/download.html",
 		"referencePublication": siteURL + "/cite.html", "citation": siteURL + "/CITATION.cff",
 		"funding": "None. OpenVAPT accepts no payments or donations.",
 	}

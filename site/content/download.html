@@ -68,8 +68,8 @@
           <li>Reads the public release list and picks the newest Stable release.{{if ne $i.ReleaseName "Stable"}} There is none yet, so it picks the last pre-release and warns you.{{end}}</li>
           <li>Downloads the binary and <code>SHA256SUMS</code> from GitHub Releases over HTTPS only.</li>
           <li>Refuses to install unless the SHA-256 checksum matches; also verifies the Sigstore signature when <code>cosign</code> is installed. Without <code>cosign</code> it warns that the signature was not checked and continues on the checksum alone.</li>
-          <li>Refuses to replace a newer installed release with an older one, unless you name the release with <code>--version</code>.</li>
-          <li>Installs <code>openvapt</code> to <code>~/.local/bin</code> without root, and prints the next steps.</li>
+          <li>Refuses to replace a newer installed release with an older one, unless you name the release with <code>--version</code>. It can check this only when the installed copy was installed with a verified signature; otherwise it says that the check was skipped.</li>
+          <li>Installs <code>openvapt</code> to <code>~/.local/bin</code> without root (to <code>/usr/local/bin</code> when you are root), and prints the next steps, including the line to add when that folder is not on your PATH.</li>
           <li>Does not execute the downloaded binary on the checksum alone. It prints the installed version only when the signature was verified; otherwise it tells you where the file is and how to verify it first.</li>
         </ol>
       </div>
@@ -116,6 +116,7 @@ Installed (Download Only). Nothing has been scanned.</pre>
   <div class="cite-panel path-panel" role="tabpanel" id="panel-scan" aria-labelledby="tab-scan" tabindex="0">
     <h3 class="mt-0">Download and Scan</h3>
     <p class="text-ink-2 m-0">Install, verify and assess this machine in one go, with every report written for you. Run it in a terminal on the machine itself: the scan needs you to type <code>I ACCEPT</code>.</p>
+    <p class="text-ink-2 mb-0">It needs <code>cosign</code>, or the GitHub CLI signed in, to verify the signature. Without one it stops and installs nothing: use Download Only, then scan yourself.</p>
     {{template "copybox" $i.DownloadScan}}
     <div class="path-grid">
       <div>
@@ -125,7 +126,7 @@ Installed (Download Only). Nothing has been scanned.</pre>
           <li>Because <code>--run</code> executes the downloaded binary (as root with <code>--sudo</code>), it needs a verified signature: <code>cosign</code>, or <code>gh attestation verify</code> when the GitHub CLI is signed in. Without one the installer stops and installs nothing. Setting <code>OPENVAPT_ALLOW_UNSIGNED_RUN=1</code> lets it continue on the checksum alone, with a warning, at your own risk.</li>
           <li>Starts a read-only scan of this machine only. It is designed to connect only to this machine (127.0.0.1 and ::1).</li>
           <li>The scan shows the acknowledgements and waits for you to type <code>I ACCEPT</code> on the terminal, even when the installer is piped. The installer never answers for you; with no terminal it refuses to scan.</li>
-          <li>Writes all four reports, signed with your local key: <code>report.html</code>, <code>report.json</code>, <code>report.sarif</code> and <code>report.md</code>.</li>
+          <li>Writes all four reports: <code>report.html</code>, <code>report.json</code>, <code>report.sarif</code> and <code>report.md</code>. Only <code>report.json</code> is signed, with your local key.</li>
           <li>Prints the severity summary, the exit code and what it means, every report path, and how to open the HTML report.</li>
         </ol>
       </div>
@@ -152,7 +153,7 @@ Reports (only on this machine, readable only by you):
   </div>
 
   <h3>Choosing a Version</h3>
-  <p>The installer takes the newest release. To install another published version, name it. See <a href="whats-new.html">What's New</a> for the releases and <a href="channels.html">Release Gates</a> for the gates and the evidence recorded for each release.</p>
+  <p>The installer takes the newest release. To install one exact published version, name it. See <a href="whats-new.html">What's New</a> for the releases and <a href="channels.html">Release Gates</a> for the gates and the evidence recorded for each release.</p>
 <pre class="term">curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/install.sh | sh -s -- --version v{{$d.CiteVersion}}</pre>
   <p>The installer downloads only over HTTPS with TLS 1.2 or newer, including redirects. When <code>cosign</code> is missing, Download Only continues with the checksum alone and says so; to refuse installation unless the Sigstore signature is verified, set <code>OPENVAPT_REQUIRE_SIGNATURE=1</code>. On the checksum alone the installer does not execute the downloaded binary, not even to print its version. Download and Scan (<code>--run</code>) and the installer's <code>--dry-run</code> execute it, so they always need a verified signature unless you set <code>OPENVAPT_ALLOW_UNSIGNED_RUN=1</code>. Piping a script into a shell trusts whoever serves it; if you prefer, download it, read it, then run it:</p>
 <pre class="term">curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/install.sh | OPENVAPT_REQUIRE_SIGNATURE=1 sh
@@ -193,8 +194,8 @@ openvapt explain HOST-SSH-001    # documentation for one check{{if $d.Features.P
 openvapt checks ssh root         # search the checks{{end}}</pre>
 
   <h3>Scan Your Own Linux Machine</h3>
-<pre class="term">sudo openvapt scan</pre>
-  <p>If sudo answers <code>command not found</code>, give it the path: <code>sudo ~/.local/bin/openvapt scan</code>. That is where the installer puts OpenVAPT by default, and sudo on Ubuntu and others does not look there.</p>
+<pre class="term">sudo ~/.local/bin/openvapt scan</pre>
+  <p><code>~/.local/bin</code> is where the installer puts OpenVAPT by default, and sudo on Ubuntu and others does not look there by itself. If it is in a system folder such as <code>/usr/local/bin</code>, <code>sudo openvapt scan</code> is enough.</p>
   <p>Before every scan the tool shows the acknowledgements again and continues only when you type <code>I ACCEPT</code> (or you pass <code>--accept-terms</code> for automation, which counts as the same acceptance). Running as root lets checks read protected files such as <code>/etc/shadow</code>; without root those checks are skipped or marked Incomplete. {{if $d.Features.Released}}Reports go to a new private folder <code>~/openvapt-reports/&lt;UTC time&gt;/</code> in the home folder of the user running the scan, or to the folder you name with <code>--out</code>. With <code>sudo</code> that is the home folder sudo sets, usually root's; when sudo keeps your own home folder, the reports are given back to you. After the scan OpenVAPT lists every report file and how to open the HTML report.{{else}}With {{$d.Features.Current}}, reports go to a new private folder <code>openvapt-report-&lt;time&gt;</code> in the folder you run the scan from, or to the folder you name with <code>--out</code> (for example <code>sudo openvapt scan --out ~/openvapt-report</code>). After the scan OpenVAPT lists every report file; open <code>report.html</code> in any web browser.{{end}} Exit codes: 0 success, 2 invalid arguments, 3 Critical or High findings, 4 incomplete coverage, 5 scan errors, 6 report write failure.</p>
   {{if not $d.Features.Released}}<div class="alert alert-info mt-3">{{icon "info"}}<span><strong>Arrives in the next release.</strong> The default report folder <code>~/openvapt-reports/&lt;UTC time&gt;/</code>, <code>--open</code> to open the HTML report, and <code>openvapt cite</code> to print the citation for your exact version.</span></div>{{end}}
 
@@ -207,6 +208,6 @@ openvapt scan --baseline &lt;report folder&gt;    # after fixing: what is fixed,
   <p>If OpenVAPT helps your coursework, thesis, paper or project, please cite the version you used (<code>openvapt version</code>). Copy a ready-made reference from <a href="cite.html">How to Cite OpenVAPT</a>{{if not $d.Features.Released}} or the <a href="CITATION.cff">CITATION.cff</a> file{{end}}, or read <a href="legal/citing.html">Citing OpenVAPT</a>.{{if $d.Features.Released}} <code>openvapt cite</code> prints the citation for your exact build.{{end}}</p>
 
   <h3>Uninstall</h3>
-  <p>OpenVAPT installs only its own binary and, when the installer verified its signature, a small marker file beside it. Delete both (<code>rm -f ~/.local/bin/openvapt ~/.local/bin/.openvapt.verified</code> if you used the installer) and your report folders ({{if $d.Features.Released}}<code>~/openvapt-reports</code>{{else}}each <code>openvapt-report-&lt;time&gt;</code> folder, or the folders you chose with <code>--out</code>{{end}}). If you signed reports, also delete <code>~/.config/openvapt/report-key</code>.</p>
+  <p>OpenVAPT installs only its own binary and, when the installer verified its signature, a small marker file beside it. Delete both (<code>rm -f ~/.local/bin/openvapt ~/.local/bin/.openvapt.verified</code>, or the same names in <code>/usr/local/bin</code> if you installed as root) and your report folders ({{if $d.Features.Released}}<code>~/openvapt-reports</code>{{else}}each <code>openvapt-report-&lt;time&gt;</code> folder, or the folders you chose with <code>--out</code>{{end}}). If you signed reports, also delete <code>~/.config/openvapt/report-key</code>.</p>
 </section>
 {{end}}

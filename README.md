@@ -84,7 +84,7 @@ Release builds run the same generator (see `docs/VULNDB.md`). Every report heade
 
 ### One-Command Install
 
-One command downloads the Linux binary for your CPU from the latest Stable release (until the first Stable release exists, it offers the last alpha and warns you; `--channel stable` accepts only a Stable release), verifies its SHA-256 checksum (always) and its Sigstore signature (when `cosign` is installed), and installs it to `~/.local/bin` without root. It refuses to replace a newer installed release with an older one unless you name the release with `--version`. Read [scripts/install.sh](scripts/install.sh) first. There are two ways to run it.
+One command downloads the Linux binary for your CPU from the latest Stable release, verifies its SHA-256 checksum (always) and its Sigstore signature (when `cosign` is installed), and installs it to `~/.local/bin` without root. It refuses to replace a newer installed release with an older one unless you name the release with `--version`. Read [scripts/install.sh](scripts/install.sh) first. There are two ways to run it.
 
 **Download Only** (the default) installs, verifies and prints the next steps. It scans nothing; you scan later with `openvapt scan --dry-run`, then `sudo ~/.local/bin/openvapt scan` (sudo on Ubuntu and others does not look in `~/.local/bin`, so give the path). The installer executes the downloaded binary (to print its version) only when the signature was verified. With the checksum alone it does not run the binary at all: it prints where the file is and how to verify it first.
 
@@ -137,7 +137,7 @@ curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/inst
 
 Wherever a command takes a report, the `report.json` file or the folder it is in both work. With `--baseline`, what changed is printed and also written into the new report.
 
-The `plan` command, searching with `checks`, help for one command, report folders as arguments, and the comparison written into the report arrive in v0.2.0. OpenVAPT v0.2.0-alpha.2 and older cannot verify a report that contains a comparison and answer NOT VERIFIED; use v0.2.0 or later.
+The `plan` command, searching with `checks`, help for one command, report folders as arguments, and the comparison written into the report are in v0.2.0 and later. OpenVAPT v0.2.0-alpha.2 and older cannot verify a report that contains a comparison and answer NOT VERIFIED; use v0.2.0 or later.
 
 Scan flags: `--out` (default: a new folder `~/openvapt-reports/<UTC time>/`, mode 0700, in the home folder named by HOME; under sudo that is usually root's, and when sudo keeps your HOME the folder and reports are given back to you), `--open` (opens `report.html` with `/usr/bin/xdg-open` only in a desktop session, never as root), `--format`, `--only`, `--skip`, `--baseline`, `--dry-run`, `--accept-terms`, `--no-sign`, `--quiet`, `--parallel` (1 to 32), `--timeout` (whole scan, for example `30m`), `--fail-on` (`critical`, `high`, `medium`, `low`, `info` or `none`; default `high`), `--suppress` (a suppression file, below).
 
