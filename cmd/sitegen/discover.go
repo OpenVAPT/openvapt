@@ -310,7 +310,7 @@ func buildFeed(sc siteChannels) atomFeed {
 		if len(r.Evidence) > 0 {
 			c.WriteString(" Evidence: " + strings.Join(r.Evidence, "; ") + ".")
 		}
-		c.WriteString(" Release, checksums and build attestation: " + tag + ". Release gates: " + siteURL + "/channels.html. Changelog: " + repoURL + "/blob/" + r.Commit + "/CHANGELOG.md.")
+		c.WriteString(" Release, checksums and build attestation: " + tag + ". Release gates: " + siteURL + "/channels.html. What changed: " + siteURL + "/whats-new.html.")
 		f.Entries = append(f.Entries, atomEntry{Title: "OpenVAPT " + r.Version + " (" + name + ")", ID: tag, Updated: when,
 			Links:   []atomLink{{Href: tag, Rel: "alternate", Type: "text/html"}},
 			Summary: fmt.Sprintf("%s channel release %s, %s.", name, r.Version, r.Decision),

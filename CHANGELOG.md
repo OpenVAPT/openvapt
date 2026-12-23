@@ -14,7 +14,7 @@ Usability round of 2026-12-23, by AI Cybersecurity Engineers (Claude Opus 5.6) u
 - Commands that read a report (`plan`, `diff`, `verify`, `--baseline`) accept the report folder as well as the file.
 - HTML report: section links, a Fix First list of ten steps with the full order behind it, findings that open and close, and severity and area filters. It still has no script and loads nothing.
 - Reports made with `--baseline` contain a Changes Since the Baseline section in HTML, Markdown and JSON (new optional field `comparison`; OpenVAPT v0.2.0-alpha.2 and older cannot verify a report that has it).
-- Website: a What's New page with every release in plain words, built from this file and the release record.
+- Website: a What's New page with every release in plain words, built from CHANGELOG.md and the release record.
 
 ### Changed
 

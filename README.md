@@ -27,7 +27,7 @@ Using OpenVAPT in research, teaching or a report? Please cite it, with the versi
 The citation always names the exact version, so take it from one of these (each is generated from the same source and kept current by the release pipeline):
 
 - **Your copy of the tool:** `openvapt cite` (APA) or `openvapt cite --format bibtex` (also ieee, harvard, mla, chicago, ris, csl, cff). Every report also ends with a How to Cite block for the version that produced it.
-- **GitHub:** the **Cite this repository** button on this page, generated from [CITATION.cff](CITATION.cff).
+- **GitHub:** the **Cite this repository** button on this page, generated from [CITATION.cff](CITATION.cff). That file is current on the main branch; in a downloaded source archive it names the release before it.
 - **Website:** [openvapt.com/cite.html](https://openvapt.com/cite.html), with one-click copy in 14 styles and .bib, .ris and CSL-JSON downloads.
 
 The general form (APA 7) is:
