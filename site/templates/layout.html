@@ -51,20 +51,30 @@
 <header class="shell">
   <div class="shell-row">
     <span class="flex items-center gap-3"><a class="brand" href="{{.Base}}"><img src="{{.Base}}assets/icon.svg" alt="" width="26" height="26">OpenVAPT</a>{{if .PreRelease}}<a class="tag tag-medium no-underline" href="{{.Base}}channels.html" title="Release channel of the newest build">{{.Channel}}</a>{{end}}</span>
-    <div class="shell-end">
+    {{$base := .Base}}{{$menu := nav .Path .Section}}
     <nav class="nav" aria-label="Main">
-      <a href="{{.Base}}checks/" {{if eq .Section "checks"}}aria-current="page"{{end}}>Checks</a>
-      <a href="{{.Base}}how-it-works.html" {{if eq .Section "built"}}aria-current="page"{{end}}>How It's Built</a>
-      <a href="{{.Base}}coverage.html" {{if eq .Section "coverage"}}aria-current="page"{{end}}>Coverage</a>
-      <a href="{{.Base}}standards.html" {{if eq .Section "standards"}}aria-current="page"{{end}}>Standards</a>
-      <a href="{{.Base}}academy/" {{if or (eq .Section "academy") (eq .Section "learn")}}aria-current="page"{{end}}>Academy</a>
-      <a href="{{.Base}}teach.html" {{if eq .Section "teach"}}aria-current="page"{{end}}>Teachers</a>
-      <a href="{{.Base}}download.html" {{if eq .Section "download"}}aria-current="page"{{end}}>Download</a>
-      <a href="{{.Base}}faq.html" {{if eq .Section "faq"}}aria-current="page"{{end}}>FAQ</a>
-      <a href="{{.Base}}contribute.html" {{if eq .Section "contribute"}}aria-current="page"{{end}}>Contribute</a>
+      {{range $menu}}{{if .Label}}<details class="nav-group" name="main-menu" data-menu>
+        <summary{{if .Current}} class="on"{{end}}>{{.Label}}<span class="chev">{{icon "chevron-down"}}</span></summary>
+        <div class="nav-pop">{{range .Items}}<a href="{{navHref $base .Path}}"{{with .Current}} aria-current="{{.}}"{{end}}><b>{{.Label}}</b><span>{{.Note}}</span></a>{{end}}</div>
+      </details>{{else}}{{range .Items}}<a class="nav-link" href="{{navHref $base .Path}}"{{with .Current}} aria-current="{{.}}"{{end}}>{{.Label}}</a>{{end}}{{end}}
+      {{end}}
     </nav>
-    <a class="cite-pill" href="{{.Base}}cite.html" data-cite-link>{{icon "quote"}}<span>Cite</span></a>
-    <button type="button" class="cite-pill" aria-expanded="false" aria-controls="qc-h" data-cite-toggle hidden>{{icon "quote"}}<span>Cite</span><span class="chev">{{icon "chevron-down"}}</span></button>
+    <div class="shell-end">
+    <a class="cite-pill max-sm:hidden" href="{{.Base}}cite.html" data-cite-link>{{icon "quote"}}<span>Cite</span></a>
+    <button type="button" class="cite-pill max-sm:hidden" aria-expanded="false" aria-controls="qc-h" data-cite-toggle hidden>{{icon "quote"}}<span>Cite</span><span class="chev">{{icon "chevron-down"}}</span></button>
+    <a class="shell-cta max-sm:hidden" href="{{.Base}}download.html"{{if eq .Path "download.html"}} aria-current="page"{{end}}>{{icon "download"}}Download</a>
+    <details class="nav-small" data-menu>
+      <summary class="cite-pill">{{icon "menu"}}<span>Menu</span></summary>
+      <nav class="nav-sheet" aria-label="Main">
+        {{range $menu}}{{if .Label}}<details name="small-menu"{{if .Current}} open{{end}}>
+          <summary>{{.Label}}<span class="chev">{{icon "chevron-down"}}</span></summary>
+          <div>{{range .Items}}<a href="{{navHref $base .Path}}"{{with .Current}} aria-current="{{.}}"{{end}}>{{.Label}}</a>{{end}}</div>
+        </details>{{else}}{{range .Items}}<a class="nav-row" href="{{navHref $base .Path}}"{{with .Current}} aria-current="{{.}}"{{end}}>{{.Label}}</a>{{end}}{{end}}
+        {{end}}
+        <a class="nav-row sm:hidden" href="{{.Base}}cite.html"{{if eq .Path "cite.html"}} aria-current="page"{{end}}>How to Cite OpenVAPT</a>
+        <a class="btn btn-primary mt-4 w-full sm:hidden" href="{{.Base}}download.html">{{icon "download"}}Download</a>
+      </nav>
+    </details>
     </div>
   </div>
   <section id="qc-h" class="qc-drop" aria-label="Cite OpenVAPT" hidden><div class="qc-wrap">{{template "citequick" (quick "h" .)}}</div></section>
@@ -90,6 +100,7 @@
     </div>
     <div>
       <p class="foot-h">Project</p>
+      <a href="{{.Base}}whats-new.html">What's New</a>
       <a href="{{.Base}}limits.html">What It Does Not Do</a>
       <a href="{{.Base}}compare.html">Compare With Other Tools</a>
       <a href="{{.Base}}glossary.html">VAPT Glossary</a>
@@ -125,6 +136,7 @@
 {{if eq .Path "download.html"}}<script src="{{.Base}}{{asset "acknowledge.js"}}" defer></script>{{end}}
 {{if or (eq .Path "index.html") (eq .Path "how-it-works.html") (eq .Path "download.html")}}<script src="{{.Base}}{{asset "walkthrough.js"}}" defer></script>{{end}}
 {{if hasPrefix .Path "academy/"}}<script src="{{.Base}}{{asset "academy.js"}}" defer></script>{{end}}
+<script src="{{.Base}}{{asset "nav.js"}}" defer></script>
 <script src="{{.Base}}{{asset "cite.js"}}" defer></script>
 {{if or (eq .Path "index.html") (eq .Path "standards.html") (eq .Path "coverage.html")}}<script src="{{.Base}}{{asset "charts.js"}}" data-vendor="{{.Base}}assets/vendor/" data-vendor-v="{{vendorv}}"{{if eq .Path "coverage.html"}} data-eager="1"{{end}} defer></script>{{end}}
 </body>

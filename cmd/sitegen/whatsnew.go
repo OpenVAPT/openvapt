@@ -1,0 +1,124 @@
+package main
+
+import (
+	"html/template"
+	"os"
+	"regexp"
+	"strings"
+
+	"github.com/openvapt/openvapt/internal/channels"
+)
+
+// The What's New page. The facts come from two files the release pipeline
+// writes: release/channels.json says what was released and when, CHANGELOG.md
+// says what changed. releaseNotes adds a short plain summary; a release
+// without one still gets its entry, with the changelog text.
+
+// Highlight is one change in plain words.
+type Highlight struct{ Title, Text string }
+
+type releaseNote struct {
+	Version, Headline string
+	Highlights        []Highlight
+	Before            string // what to know before updating
+}
+
+// releaseNotes is newest first. An entry is shown as "Coming Next" until its
+// version is in the release record.
+var releaseNotes = []releaseNote{
+	{Version: planSince, Headline: "Know What to Fix First",
+		Highlights: []Highlight{
+			{"A Fix List From Any Report", "`openvapt plan` followed by a report folder lists what to fix first, the places affected, the fix and how to verify it."},
+			{"Honest Before and After", "When you compare two scans, a check that could not be decided the second time is listed as Not Confirmed, not as Fixed."},
+			{"Reports That Are Easier to Read", "The HTML report starts with ten steps to fix first. Findings open and close, and you can filter them by severity and area. It still has no script and loads nothing."},
+			{"Search and Help in the Terminal", "Search the checks by word, area or severity. Every command explains itself with `-h`, and a mistyped command names the nearest one."},
+			{"Unread Files Are Reported", "Checks on web application settings now say when a `.env` file could not be read, instead of leaving it out."},
+			{"Commands That Work With sudo", "The commands OpenVAPT tells you to run next give the full path when it is installed in your home folder, where sudo does not look."},
+		},
+		Before: "A report made with `--baseline` in this release cannot be verified by v0.2.0-alpha.2 or older."},
+	{Version: "v0.2.0-alpha.2", Headline: "41 New Checks and 12 New Academy Modules",
+		Highlights: []Highlight{
+			{"357 Checks", "41 are new: 15 for the server, 10 for the network and 16 for websites. They include self-hosted AI services, message brokers and monitoring consoles."},
+			{"A Larger Academy", "12 new modules bring the total to 48, with 60 new glossary terms."},
+			{"Fewer False Alarms", "Checks were corrected for the standard settings of Debian and the RHEL family."},
+			{"A Stricter Installer", "Download and Scan continues only when the release signature was verified. Otherwise it installs nothing."},
+			{"Current Standards", "Checks are mapped to OWASP Top 10:2025 and OWASP ASVS 5.0.0."},
+			{"No Pass Without a Full Look", "nginx and Apache checks report Incomplete instead of Pass when part of the configuration could not be read."},
+		},
+		Before: "Report key ids are now 64 characters long. An older 16 character id still works, with a warning."},
+	{Version: "v0.2.0-alpha.1", Headline: "Known Vulnerabilities for Every Package",
+		Highlights: []Highlight{
+			{"A Full Vulnerability Snapshot", "The built-in snapshot covers every package of the Linux distributions it lists, instead of a short selection."},
+			{"More Places Checked", "Alpine packages, package lists inside local Docker images, and Kerberos settings."},
+			{"Missing Malware Scanners", "Two new checks say when no rootkit scanner or malware scanner is installed."},
+			{"Clearer Findings", "One vulnerability published under several ids appears once, with the fix for the version you have."},
+		}},
+}
+
+// ReleaseEntry is one release as the page shows it.
+type ReleaseEntry struct {
+	releaseNote
+	Date, Channel, URL string
+	Released           bool
+	Details            template.HTML
+}
+
+var changelogHead = regexp.MustCompile(`(?m)^## \[([^\]]+)\].*$`)
+
+// changelogSections splits CHANGELOG.md into the body of each version.
+func changelogSections(src string) map[string]string {
+	out := map[string]string{}
+	at := changelogHead.FindAllStringSubmatchIndex(src, -1)
+	for i, m := range at {
+		end := len(src)
+		if i+1 < len(at) {
+			end = at[i+1][0]
+		}
+		out[src[m[2]:m[3]]] = strings.TrimSpace(src[m[1]:end])
+	}
+	return out
+}
+
+var headingID = regexp.MustCompile(` id="[^"]*"`)
+
+// releaseEntries lists what is coming next, if the changelog holds unreleased
+// changes, and then every recorded release, newest first.
+func releaseEntries(sc siteChannels, changelog string) []ReleaseEntry {
+	sections := changelogSections(changelog)
+	details := func(v string) template.HTML {
+		// The same headings repeat in every release, so their ids are dropped.
+		return template.HTML(headingID.ReplaceAllString(markdown(sections[v]), "")) // #nosec G203 -- markdown() HTML-escapes all text first
+	}
+	notes := map[string]releaseNote{}
+	for _, n := range releaseNotes {
+		notes[n.Version] = n
+	}
+	var out []ReleaseEntry
+	for _, r := range feedReleases(sc) {
+		n, ok := notes[r.Version]
+		if !ok {
+			n = releaseNote{Version: r.Version, Headline: "OpenVAPT " + r.Version}
+		}
+		delete(notes, r.Version)
+		out = append(out, ReleaseEntry{releaseNote: n, Released: true, Date: r.Date, Channel: channels.InfoFor(r.Channel).Name,
+			URL: repoURL + "/releases/tag/" + r.Version, Details: details(r.Version)})
+	}
+	// "- " or "### " means real entries; an empty section holds one sentence.
+	if next := "\n" + sections["Unreleased"]; strings.Contains(next, "\n- ") {
+		n := releaseNote{Headline: "In Development"}
+		for _, c := range releaseNotes {
+			if _, open := notes[c.Version]; open {
+				n = c
+				break
+			}
+		}
+		out = append([]ReleaseEntry{{releaseNote: n, Details: details("Unreleased")}}, out...)
+	}
+	return out
+}
+
+func whatsNew(sc siteChannels) []ReleaseEntry {
+	b, err := os.ReadFile("CHANGELOG.md")
+	must(err)
+	return releaseEntries(sc, string(b))
+}
