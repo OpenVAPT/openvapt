@@ -100,7 +100,7 @@ func init() {
 		Domain:    check.DomainNetwork,
 		Severity:  check.High,
 		CVSS:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N",
-		Summary:   "Checks for Telnet, FTP, rsh/rlogin, TFTP, plain POP3/IMAP/LDAP, SNMP v1/v2c and rsync daemons on network-reachable addresses.",
+		Summary:   "Checks for Telnet, FTP, rsh/rlogin, TFTP, plain LDAP, SNMP v1/v2c and rsync daemons on network-reachable addresses.",
 		Rationale: "These protocols send passwords and data unencrypted, so anyone on the path can read or alter them. Most also have weak or no authentication.",
 		Detection: "Matches network-reachable listening ports from /proc/net against well-known cleartext service ports, and names the program behind each port when /proc/<pid>/fd shows it. POP3 and IMAP are judged by NET-MAIL-005, because they can use STARTTLS.",
 		Fix:       "Replace with encrypted equivalents: SSH/SFTP instead of Telnet/FTP/rsh, LDAPS (636), SNMPv3. Disable the old service: systemctl disable --now <unit>.",
