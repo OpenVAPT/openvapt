@@ -7,6 +7,7 @@
 package report
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -195,6 +196,9 @@ type CoverageRow struct {
 	Checks, Failed, Passed int
 }
 
+// Undecided counts the checks under this control that gave no verdict.
+func (c CoverageRow) Undecided() int { return c.Checks - c.Failed - c.Passed }
+
 func (r *Report) Posture() string {
 	if r.Summary.Critical > 0 {
 		return "Critical weaknesses require immediate attention."
@@ -285,49 +289,61 @@ func (r *Report) HeatMap() []HeatRow {
 	return rows
 }
 
+// ControlFrameworks are the control sets that checks are mapped to, in the
+// order they are shown, by the short name used on the command line.
+var ControlFrameworks = []struct {
+	Key, Name string
+	ids       func(check.Standards) []string
+}{
+	{"cis", "CIS Controls v8.1", func(s check.Standards) []string { return s.CIS }},
+	{"csf", "NIST CSF 2.0", func(s check.Standards) []string { return s.CSF }},
+	{"nist", "NIST SP 800-53 Rev. 5", func(s check.Standards) []string { return s.NIST }},
+	{"owasp", "OWASP Top 10:2025", func(s check.Standards) []string { return s.OWASP }},
+	{"asvs", "OWASP ASVS 5.0.0", func(s check.Standards) []string { return s.ASVS }},
+}
+
 // ComplianceCoverage counts each check toward the CIS Controls v8.1 safeguard
-// and NIST CSF 2.0 subcategories it maps to (Standards.CIS and
-// Standards.CSF), not toward every safeguard of its broad category.
-func (r *Report) ComplianceCoverage() []CoverageRow {
-	type key struct{ f, c string }
-	m := map[key]*CoverageRow{}
-	for _, f := range r.Findings {
-		var ks []key
-		for _, c := range f.Standards.CIS {
-			if c != "" && c != "none" {
-				ks = append(ks, key{"CIS Controls v8.1", c})
+// and NIST CSF 2.0 subcategory it maps to: the short table in every report.
+func (r *Report) ComplianceCoverage() []CoverageRow { return r.ControlCoverage("cis", "csf") }
+
+// ControlCoverage counts the results of this report by control, for the named
+// frameworks or for all of them. It says what OpenVAPT looked at under each
+// control, never whether the control is met.
+func (r *Report) ControlCoverage(keys ...string) []CoverageRow {
+	var out []CoverageRow
+	for _, fw := range ControlFrameworks {
+		if len(keys) > 0 && !slices.Contains(keys, fw.Key) {
+			continue
+		}
+		m := map[string]*CoverageRow{}
+		for _, f := range r.Findings {
+			seen := map[string]bool{}
+			for _, c := range fw.ids(f.Standards) {
+				if c == "" || c == "none" || seen[c] {
+					continue
+				}
+				seen[c] = true
+				row := m[c]
+				if row == nil {
+					row = &CoverageRow{Framework: fw.Name, Control: c}
+					m[c] = row
+				}
+				row.Checks++
+				switch f.Status {
+				case string(check.Fail):
+					row.Failed++
+				case string(check.Pass):
+					row.Passed++
+				}
 			}
 		}
-		for _, c := range f.Standards.CSF {
-			if c != "" {
-				ks = append(ks, key{"NIST CSF 2.0", c})
-			}
+		rows := make([]CoverageRow, 0, len(m))
+		for _, v := range m {
+			rows = append(rows, *v)
 		}
-		for _, k := range ks {
-			row := m[k]
-			if row == nil {
-				row = &CoverageRow{Framework: k.f, Control: k.c}
-				m[k] = row
-			}
-			row.Checks++
-			if f.Status == string(check.Fail) {
-				row.Failed++
-			}
-			if f.Status == string(check.Pass) {
-				row.Passed++
-			}
-		}
+		sort.Slice(rows, func(i, j int) bool { return safeguardLess(rows[i].Control, rows[j].Control) })
+		out = append(out, rows...)
 	}
-	out := make([]CoverageRow, 0, len(m))
-	for _, v := range m {
-		out = append(out, *v)
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Framework != out[j].Framework {
-			return out[i].Framework < out[j].Framework
-		}
-		return safeguardLess(out[i].Control, out[j].Control)
-	})
 	return out
 }
 

@@ -127,6 +127,8 @@ curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/inst
 | `openvapt teach courses\|course <ID>\|worksheet <MODULE>\|rubric\|answers --seed <SEED>` | Teacher toolkit: course plans, worksheets, the marking rubric and practice lab answer keys |
 | `openvapt plan <report>` | What to fix first, with the fix and how to verify it; `--top`, `--severity`, `--effort`, `--format md` for a checklist |
 | `openvapt export <report> --format csv\|junit\|sarif\|html\|md\|json [--out DIR]` | Write a report that already exists in another format: CSV has one row for each result, JUnit XML is for build systems |
+| `openvapt history <folder>` | How the results of several reports changed over time; `--format csv` for a spreadsheet |
+| `openvapt controls <report>` | The results counted by control: CIS Controls, NIST CSF, NIST SP 800-53, OWASP Top 10 and ASVS. A count, not a compliance statement |
 | `openvapt diff <old report> <new report>` | What was fixed, what is new, what is still open, and what could not be confirmed this time |
 | `openvapt verify report.json [--key-id FINGERPRINT]` | Confirm a signed report was not edited; `--key-id` takes the signer's 64 character key fingerprint (an older 16 character key id is still accepted as a prefix, with a warning) |
 | `openvapt vulndb` | Show the embedded vulnerability snapshot: date, sources and whether it is the test fixture |

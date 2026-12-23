@@ -7,6 +7,9 @@ All notable changes are documented here. This project follows Semantic Versionin
 ### Added
 
 - 12 new checks for the server and its firewall, all from files and commands that OpenVAPT already read: sudo rules whose command limit can be bypassed (HOST-SUDO-004), accounts in groups that equal root (HOST-USR-011), account records that hide access (HOST-USR-012), empty passwords accepted at login (HOST-PAM-010), secrets in container environment variables (HOST-CTR-016), SSH logins not limited to named users (HOST-SSH-017) and short RSA keys (HOST-SSH-018), a log service open to the network (HOST-LOG-005), network shares without nosuid or nodev (HOST-FS-025), weakened package download checks (HOST-PKG-007), access policy changes not audited (HOST-AUD-014), and a firewall that does not come back after a restart or is managed twice (NET-FW-007).
+- `--profile accounts|containers|network|updates|web` runs one group of checks, and says how many others do not run.
+- `openvapt history <folder>` shows how the results of several reports changed over time. It names a change of machine, version, checks or root access instead of comparing across it.
+- `openvapt controls <report>` counts the results by control for CIS Controls v8.1, NIST CSF 2.0, NIST SP 800-53, OWASP Top 10 and OWASP ASVS, and says that this is not a compliance statement.
 - CSV and JUnit XML reports (`--format csv,junit`), and `openvapt export <report>`, which writes a report that already exists in any format. In CSV, text that a spreadsheet would run as a formula is marked as text.
 - Website: a comparison of OpenVAPT with twelve similar tools, free and commercial, read from each maker's own website, with a side-by-side view and the sources.
 
