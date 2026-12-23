@@ -55,9 +55,9 @@ func perRoot(ctx context.Context, s sys.System, judge func(root string) (check.R
 		}
 	}
 	if len(out) == 0 {
-		return []check.Result{check.SkipR("web roots", skipMsg)}
+		return withUnread([]check.Result{check.SkipR("web roots", skipMsg)}, rootGaps(ctx, s))
 	}
-	return out
+	return append(out, rootGaps(ctx, s)...)
 }
 
 func init() {
@@ -208,7 +208,7 @@ func init() {
 		Standards: check.Standards{CWE: []string{"CWE-319"}, OWASP: []string{"A04:2025", "A02:2025"}, ASVS: []string{"12.2.1"}, WSTG: []string{"WSTG-CRYP-03"}, NIST: []string{"SC-8", "CM-6"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			urlRe := regexp.MustCompile(`"url"\s*:\s*"(https?)://`)
-			paths := collect.ProjectFiles(ctx, s, "config.production.json")
+			paths, more := projectFiles(ctx, s, "config.production.json")
 			var out []check.Result
 			for _, p := range paths {
 				t, ok := noFollowText(ctx, s, p)
@@ -226,9 +226,9 @@ func init() {
 				}
 			}
 			if len(out) == 0 {
-				return []check.Result{check.SkipR("projects", "No Ghost production configuration found")}
+				return withUnread([]check.Result{check.SkipR("projects", "No Ghost production configuration found")}, more)
 			}
-			return out
+			return append(out, more...)
 		},
 	})
 

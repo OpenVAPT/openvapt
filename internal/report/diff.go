@@ -47,7 +47,7 @@ type ChangeGroup struct {
 // Groups lists every part of the comparison in reading order.
 func (c *Comparison) Groups() []ChangeGroup {
 	return []ChangeGroup{
-		{"Fixed", "Failed before and passes now.", c.Fixed},
+		{"Fixed", "Failed before and passes now, if both reports come from the same machine.", c.Fixed},
 		{"New", "Did not fail before and fails now.", c.New},
 		{"New Checks", "Fails now. The older report did not include this check, so the weakness may not be new.", c.Added},
 		{"Not Confirmed", "Failed before. This time the check could not decide, so do not treat it as fixed.", c.Unconfirmed},
@@ -252,7 +252,9 @@ func Compare(old, cur *Report) *Comparison {
 	for _, g := range c.Groups() {
 		cs := g.Changes
 		for i := range cs {
-			cs[i].Title, cs[i].Note = redact.String(cs[i].Title), redact.String(cs[i].Note)
+			for _, f := range []*string{&cs[i].ID, &cs[i].Title, &cs[i].Severity, &cs[i].Before, &cs[i].After, &cs[i].Note} {
+				*f = redact.String(*f)
+			}
 		}
 		sort.SliceStable(cs, func(i, j int) bool {
 			a, b := check.Severity(cs[i].Severity).Rank(), check.Severity(cs[j].Severity).Rank()

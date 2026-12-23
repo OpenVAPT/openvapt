@@ -295,7 +295,7 @@ func WebInventory(ctx context.Context, s sys.System) ([]Installed, bool) {
 		return nil, false
 	}
 	var out []Installed
-	complete := true
+	complete := DocRootGap(ctx, s) == ""
 	seen := map[string]bool{}
 	for n, root := range roots {
 		limit := 5000
@@ -306,7 +306,7 @@ func WebInventory(ctx context.Context, s sys.System) ([]Installed, bool) {
 			complete = false // a linked folder is not followed, so its files are unknown
 		}
 		w, e := s.Walk(ctx, root, limit)
-		if e != nil || !w.Complete {
+		if e != nil || !w.Complete || w.Linked {
 			complete = false
 		}
 		for _, fi := range w.Files {

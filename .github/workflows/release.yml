@@ -194,7 +194,12 @@ jobs:
           # The SBOM names the main component by the tag. The tag is created
           # by publish, after this job, so a local tag (never pushed: this
           # checkout has no credentials) gives cyclonedx-gomod the version.
-          git tag "$TAG" "$COMMIT"
+          # A tag left by an interrupted run is used only if it names this commit.
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            [ "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$COMMIT" ] || { echo "::error::tag $TAG names another commit"; exit 1; }
+          else
+            git tag "$TAG" "$COMMIT"
+          fi
           # Built for the host, then run with the shipped build constraints
           # (go run would cross-compile the tool itself). No licence
           # detection: the detector mislabels the project's own licence.

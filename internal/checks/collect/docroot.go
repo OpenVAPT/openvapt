@@ -2,6 +2,7 @@ package collect
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -12,8 +13,24 @@ import (
 // DocRoots returns the document root folders configured for the local web
 // servers (Apache DocumentRoot, nginx root, LiteSpeed docRoot). These are the
 // folders whose files the web server can publish, so files in them deserve
-// the same scrutiny as URLs. At most 30 roots are returned.
+// the same scrutiny as URLs. At most maxDocRoots are returned; DocRootGap says
+// how many were left out.
 func DocRoots(ctx context.Context, s sys.System) []string {
+	out := allDocRoots(ctx, s)
+	return out[:min(len(out), maxDocRoots)]
+}
+
+const maxDocRoots = 30
+
+// DocRootGap is "" when DocRoots returns every configured root.
+func DocRootGap(ctx context.Context, s sys.System) string {
+	if n := len(allDocRoots(ctx, s)); n > maxDocRoots {
+		return fmt.Sprintf("%d of the %d web document roots were not checked: one check stops at %d", n-maxDocRoots, n, maxDocRoots)
+	}
+	return ""
+}
+
+func allDocRoots(ctx context.Context, s sys.System) []string {
 	set := map[string]bool{}
 	for _, pat := range vhostPatterns {
 		files, _ := s.Glob(pat)
@@ -50,8 +67,5 @@ func DocRoots(ctx context.Context, s sys.System) []string {
 		out = append(out, p)
 	}
 	sort.Strings(out)
-	if len(out) > 30 {
-		out = out[:30]
-	}
 	return out
 }

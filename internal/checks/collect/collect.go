@@ -662,40 +662,6 @@ func listenPort(arg string) string {
 	return ""
 }
 
-// unfoldServerLines rewrites an nginx server block written on one line
-// ("server { listen 80; server_name a.example; }") as one statement per
-// line, and joins a brace on its own line to its "server", which is the form the line reader above understands.
-func unfoldServerLines(text string) string {
-	if !strings.Contains(text, "{") {
-		return text
-	}
-	lines := strings.Split(text, "\n")
-	for i, raw := range lines {
-		line := strings.TrimSpace(strings.SplitN(raw, "#", 2)[0])
-		if strings.EqualFold(line, "server") { // the brace is on a later line
-			for j := i + 1; j < len(lines); j++ {
-				next := strings.TrimSpace(strings.SplitN(lines[j], "#", 2)[0])
-				if strings.HasPrefix(next, "{") {
-					lines[i], lines[j] = "", "server "+next
-				}
-				if next != "" {
-					break
-				}
-			}
-			continue
-		}
-		if len(line) < 7 || !strings.EqualFold(line[:6], "server") {
-			continue
-		}
-		body := strings.TrimSpace(line[6:])
-		if !strings.HasPrefix(body, "{") || len(body) == 1 {
-			continue
-		}
-		lines[i] = "server {\n" + strings.NewReplacer(";", ";\n", "{", " {\n", "}", "\n}\n").Replace(body[1:])
-	}
-	return strings.Join(lines, "\n")
-}
-
 func safeConfigPattern(p string) bool {
 	p = strings.Trim(p, `"'`)
 	return strings.HasPrefix(p, "/etc/apache2/") || strings.HasPrefix(p, "/etc/httpd/") || strings.HasPrefix(p, "/etc/nginx/") || strings.HasPrefix(p, "/usr/local/lsws/conf/")

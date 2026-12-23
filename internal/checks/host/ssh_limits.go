@@ -2,6 +2,7 @@ package host
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path"
 	"sort"
@@ -179,6 +180,7 @@ func init() {
 			sort.Strings(more)
 			dirs = append(dirs, more...)
 			var bad []string
+			var cut []check.Result
 			seenDirs, seenKeys := 0, 0
 			for _, d := range dirs {
 				st, ok := statEffective(s, d)
@@ -189,7 +191,10 @@ func init() {
 				if st.Mode.Perm()&0o077 != 0 {
 					bad = append(bad, perm(st.Mode)+" "+d+" (folder should be 0700)")
 				}
-				keys, _ := s.Glob(d + "/id_*")
+				keys, err := s.Glob(d + "/id_*")
+				if errors.Is(err, sys.ErrTooMany) {
+					cut = append(cut, check.IncompleteR(d, "The folder holds too many files, so not every key file was checked"))
+				}
 				sort.Strings(keys)
 				for _, k := range keys {
 					if strings.HasSuffix(path.Base(k), ".pub") {
@@ -209,9 +214,9 @@ func init() {
 				return []check.Result{check.SkipR("~/.ssh", "No user SSH folder was found (or none is visible without root)")}
 			}
 			if len(bad) > 0 {
-				return []check.Result{check.FailR("~/.ssh", "User SSH folders or private keys are open to other users", bad...)}
+				return append(cut, check.FailR("~/.ssh", "User SSH folders or private keys are open to other users", bad...))
 			}
-			return []check.Result{check.PassR("~/.ssh", fmt.Sprintf("%d SSH folder(s) and %d private key file(s) are private to their owners", seenDirs, seenKeys))}
+			return append(cut, check.PassR("~/.ssh", fmt.Sprintf("%d SSH folder(s) and %d private key file(s) are private to their owners", seenDirs, seenKeys)))
 		},
 	})
 }

@@ -2,6 +2,7 @@ package report
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -51,6 +52,17 @@ func TestCompareNeverCallsAnUndecidedCheckFixed(t *testing.T) {
 				t.Errorf("%s lacks %q", name, want)
 			}
 		}
+	}
+}
+
+// Every text field of a change comes from a file, the check id included.
+func TestCompareRedactsEveryField(t *testing.T) {
+	const secret = "AKIAIOSFODNN7EXAMPLE"
+	f := one(secret, check.Fail)
+	f.Severity, f.Status = "high "+secret, "fail"
+	c := Compare(&Report{Findings: []Finding{f}}, &Report{})
+	if len(c.NotRun) != 1 || strings.Contains(fmt.Sprintf("%+v", c), secret) {
+		t.Errorf("the secret reached the comparison: %+v", c)
 	}
 }
 

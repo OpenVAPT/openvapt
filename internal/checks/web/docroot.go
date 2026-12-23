@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -104,6 +105,11 @@ type rootScan struct {
 
 var rootScans sync.Map // sys.System -> *rootScan, for the duration of one scan
 
+func isLink(s sys.System, p string) bool {
+	st, err := s.Stat(p)
+	return err == nil && st.Mode&fs.ModeSymlink != 0
+}
+
 // webRoots walks each document root once per scan, whichever document root
 // check asks first. A check that runs out of time leaves the finished roots
 // for the next one, which carries on from there.
@@ -122,7 +128,7 @@ func webRoots(ctx context.Context, s sys.System, roots []string) []rootFiles {
 			out = append(out, r)
 			continue
 		}
-		if st, err := s.Stat(root); err == nil && st.Mode&fs.ModeSymlink != 0 {
+		if isLink(s, root) {
 			sc.done[root] = rootFiles{root: root, linked: true}
 			out = append(out, sc.done[root])
 			continue
@@ -131,7 +137,9 @@ func webRoots(ctx context.Context, s sys.System, roots []string) []rootFiles {
 		if ctx.Err() != nil {
 			return nil // the engine reports the timeout
 		}
-		r := rootFiles{root: root, files: len(w.Files), unreadable: err != nil && len(w.Files) == 0, complete: w.Complete}
+		r := rootFiles{root: root, files: len(w.Files), unreadable: err != nil && len(w.Files) == 0, complete: w.Complete,
+			// Looked at again, because the folder can be swapped during the walk.
+			linked: w.Linked || isLink(s, root)}
 		for _, f := range w.Files {
 			name := filepath.Base(f.Path)
 			if why, ok := sensitive(name); ok {
@@ -156,22 +164,34 @@ func forEachRoot(fn func(rootFiles) check.Result) func(context.Context, sys.Syst
 	return func(ctx context.Context, s sys.System) []check.Result {
 		roots := collect.DocRoots(ctx, s)
 		if len(roots) == 0 {
-			return []check.Result{check.SkipR("web roots", "No document roots found in the local web server configuration")}
+			return withUnread([]check.Result{check.SkipR("web roots", "No document roots found in the local web server configuration")}, rootGaps(ctx, s))
 		}
 		var out []check.Result
 		for _, r := range webRoots(ctx, s, roots) {
 			switch {
 			case r.linked:
 				out = append(out, check.IncompleteR(r.root, "The web root is a symbolic link, which this check does not follow, so its files were not checked"))
-			case !r.unreadable:
+			case r.unreadable:
+				out = append(out, check.IncompleteR(r.root, "The web root could not be read, so its files were not checked"))
+			default:
 				out = append(out, fn(r))
 			}
 		}
-		if len(out) == 0 {
-			return []check.Result{check.SkipR("web roots", "Document roots could not be read")}
-		}
-		return out
+		return append(out, rootGaps(ctx, s)...)
 	}
+}
+
+// rootGaps reports the document roots a check cannot know or did not look at:
+// those in configuration files that could not be read, and those over the
+// limit of one check.
+func rootGaps(ctx context.Context, s sys.System) []check.Result {
+	var out []check.Result
+	for _, g := range append(slices.Clone(collect.WebGaps(s)), collect.DocRootGap(ctx, s)) {
+		if g != "" {
+			out = append(out, check.IncompleteR("web server configuration", g))
+		}
+	}
+	return out
 }
 
 func init() {

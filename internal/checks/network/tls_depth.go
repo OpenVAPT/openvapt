@@ -26,7 +26,7 @@ func init() {
 		Verify:    "Use an approved local TLS scanner and confirm each prohibited TLS 1.2 suite is rejected. Implicit TLS mail ports 465, 993, and 995 are included; STARTTLS is out of scope.",
 		Refs:      refTLS,
 		Standards: check.Standards{CWE: []string{"CWE-326", "CWE-327"}, OWASP: []string{"A04:2025"}, WSTG: []string{"WSTG-CRYP-01"}, ASVS: []string{"12.1.2"}, NIST: []string{"SC-8", "SC-13"}},
-		Run: func(ctx context.Context, s sys.System) []check.Result {
+		Run: withGaps(func(ctx context.Context, s sys.System) []check.Result {
 			targets := tlsTargets(s)
 			if len(targets) == 0 {
 				return []check.Result{check.SkipR("TLS", "No local implicit TLS service was found")}
@@ -54,7 +54,7 @@ func init() {
 				}
 			}
 			return out
-		}})
+		})})
 	check.Register(&check.Check{
 		ID:        "NET-TLS-005",
 		Title:     "TLS Certificate Public Key Too Small",
@@ -111,7 +111,7 @@ var weakTLS12Suites = []uint16{
 }
 
 func certDepthRun(needKey bool, bad func(sys.TLSInfo) bool, msg string) func(context.Context, sys.System) []check.Result {
-	return func(ctx context.Context, s sys.System) []check.Result {
+	return withGaps(func(ctx context.Context, s sys.System) []check.Result {
 		targets := tlsTargets(s)
 		if len(targets) == 0 {
 			return []check.Result{check.SkipR("TLS", "No local implicit TLS service was found")}
@@ -140,5 +140,5 @@ func certDepthRun(needKey bool, bad func(sys.TLSInfo) bool, msg string) func(con
 			}
 		}
 		return out
-	}
+	})
 }

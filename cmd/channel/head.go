@@ -75,3 +75,17 @@ func gitHead(dir string) (string, error) {
 	}
 	return h, nil
 }
+
+// gitFile returns a file as it is in one commit, not in the working tree.
+func gitFile(dir, commit, file string) ([]byte, error) {
+	if !commitRe.MatchString(commit) || strings.HasPrefix(file, "-") {
+		return nil, fmt.Errorf("not a full commit and path")
+	}
+	cmd := exec.Command("git", "show", commit+":"+path.Clean(file)) // #nosec G204 -- a validated commit and a path from the repository's own record
+	cmd.Dir = dir
+	b, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("not in commit %s", commit[:12])
+	}
+	return b, nil
+}

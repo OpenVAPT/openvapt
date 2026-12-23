@@ -66,7 +66,8 @@ func main() {
 	}
 	lr, lerr := channels.LoadLegal(*legal)
 	evidence := func(commit string, ci, lab, inst, signed bool) channels.Evidence {
-		return channels.Evidence{Commit: commit, CIGreen: ci, LabPass: lab, InstallerE2E: inst, Signed: signed, Legal: lr, LegalErr: lerr, Now: now}
+		return channels.Evidence{Commit: commit, CIGreen: ci, LabPass: lab, InstallerE2E: inst, Signed: signed, Legal: lr, LegalErr: lerr, Now: now,
+			Document: func(p string) ([]byte, error) { return gitFile(".", commit, p) }}
 	}
 
 	switch cmd {

@@ -61,7 +61,22 @@ jobs:
     if: needs.plan.outputs.target != ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      checks: read
     steps:
+      # The jobs below run the same tests again, but the ci check on this
+      # commit also covers what they do not (sign-off, workflow lint, links).
+      - name: The ci check passed on the planned commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.plan.outputs.commit }}
+        run: |
+          set -eu
+          echo "$COMMIT" | grep -Eq '^[0-9a-f]{40}$' || { echo "bad commit $COMMIT"; exit 1; }
+          got=$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT/check-runs?check_name=ci&filter=latest" \
+            --jq '[.check_runs[] | select(.name == "ci" and .app.slug == "github-actions") | .conclusion // "unfinished"] | unique | join(",")')
+          [ "$got" = "success" ] || { echo "::error::the ci check on $COMMIT is '${got:-missing}', not success"; exit 1; }
       # Check out the default branch, then move to the planned commit only
       # after proving it is on main, so no job-supplied ref is checked out
       # directly (same pattern as release.yml).
@@ -168,6 +183,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
+          fetch-depth: 0 # the legal documents are read from the released commit
           ssh-key: ${{ secrets.RECORD_DEPLOY_KEY }}
           # Kept: this job pushes the record. It runs no third-party code
           # beyond setup-go and the repository's own go run ./cmd/channel.
@@ -189,7 +205,7 @@ jobs:
           # The review the plan job read, not a newer one merged since: that
           # one names a later build and would leave this release unrecorded.
           legal="$RUNNER_TEMP/legal-review.json"
-          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git fetch -q origin "$GITHUB_SHA"
           git show "$GITHUB_SHA:release/legal-review.json" > "$legal"
           # main may move while the pipeline runs: rebuild the record on the
           # newest main and retry, so a published release is always recorded.

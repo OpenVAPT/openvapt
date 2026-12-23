@@ -79,8 +79,9 @@ func parseDotenv(text string) map[string]string {
 // least one of the marker keys (so a Laravel check never reads a Symfony
 // file as Laravel and vice versa). A file that is there but could not be read
 // comes back as an Incomplete result, never silently left out.
-func envFiles(ctx context.Context, s sys.System, markers ...string) (out []envFile, unread []check.Result) {
-	paths := collect.ProjectFiles(ctx, s, ".env")
+func envFiles(ctx context.Context, s sys.System, markers ...string) ([]envFile, []check.Result) {
+	var out []envFile
+	paths, unread := projectFiles(ctx, s, ".env")
 	for _, p := range paths {
 		r, err := sys.ReadFileNoFollow(ctx, s, p)
 		if errors.Is(err, fs.ErrNotExist) {
@@ -109,6 +110,15 @@ func envFiles(ctx context.Context, s sys.System, markers ...string) (out []envFi
 		out = append(out, envFile{path: p, vars: vars, mode: st})
 	}
 	return out, unread
+}
+
+// projectFiles is collect.ProjectFiles with the files left out as a result.
+func projectFiles(ctx context.Context, s sys.System, names ...string) ([]string, []check.Result) {
+	paths, gap := collect.ProjectFiles(ctx, s, names...)
+	if gap != "" {
+		return paths, []check.Result{check.IncompleteR("projects", gap)}
+	}
+	return paths, nil
 }
 
 // withUnread adds the files that could not be read to a verdict. A Skip for
@@ -191,8 +201,8 @@ func init() {
 		Standards: check.Standards{CWE: []string{"CWE-732", "CWE-312"}, OWASP: []string{"A02:2025", "A04:2025"}, ASVS: []string{"13.3.2"}, WSTG: []string{"WSTG-CONF-09"}, NIST: []string{"AC-3", "SC-28"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			// Permissions need no read, so a file this user cannot open is judged too.
-			paths := collect.ProjectFiles(ctx, s, ".env")
-			return perFile(paths, func(p string) []string {
+			paths, more := projectFiles(ctx, s, ".env")
+			return withUnread(perFile(paths, func(p string) []string {
 				fi, err := s.Stat(p)
 				st, ok := fi.Effective() // a link itself is always 0777; judge the file it leads to
 				if err != nil || !ok {
@@ -202,7 +212,7 @@ func init() {
 					return []string{fmt.Sprintf("mode %04o is readable by all users", st.Mode.Perm())}
 				}
 				return nil
-			}, ".env file is readable by all users", "No .env files found in the project folders")
+			}, ".env file is readable by all users", "No .env files found in the project folders"), more)
 		},
 	})
 
@@ -251,9 +261,9 @@ func init() {
 		Refs:      []check.Ref{refRailsSecurity, {Title: "Ruby on Rails Guides, Custom Credentials", URL: "https://guides.rubyonrails.org/security.html#custom-credentials"}, refSecretsCS},
 		Standards: check.Standards{CWE: []string{"CWE-732", "CWE-312", "CWE-321"}, OWASP: []string{"A04:2025", "A02:2025"}, ASVS: []string{"13.3.2"}, WSTG: []string{"WSTG-CONF-09"}, NIST: []string{"AC-3", "SC-28", "IA-5"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
-			paths := collect.ProjectFiles(ctx, s, "config/master.key", "config/credentials/*.key", "config/secrets.yml")
+			paths, more := projectFiles(ctx, s, "config/master.key", "config/credentials/*.key", "config/secrets.yml")
 			roots := collect.DocRoots(ctx, s)
-			return perFile(paths, func(p string) []string {
+			return withUnread(perFile(paths, func(p string) []string {
 				var bad []string
 				if st, err := s.Stat(p); err == nil && st.Mode.Perm()&0o004 != 0 {
 					bad = append(bad, fmt.Sprintf("mode %04o is readable by all users", st.Mode.Perm()))
@@ -264,7 +274,7 @@ func init() {
 					}
 				}
 				return bad
-			}, "Rails key or secrets file is exposed", "No Rails master.key or secrets.yml found")
+			}, "Rails key or secrets file is exposed", "No Rails master.key or secrets.yml found"), more)
 		},
 	})
 
@@ -280,10 +290,10 @@ func init() {
 		Refs:      []check.Ref{refRailsConfig, refRailsSecurity},
 		Standards: check.Standards{CWE: []string{"CWE-319", "CWE-614"}, OWASP: []string{"A04:2025", "A02:2025"}, ASVS: []string{"12.2.1", "3.3.1"}, WSTG: []string{"WSTG-CRYP-03"}, NIST: []string{"SC-8", "CM-6"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
-			paths := collect.ProjectFiles(ctx, s, "config/environments/production.rb")
+			paths, more := projectFiles(ctx, s, "config/environments/production.rb")
 			forceOn := regexp.MustCompile(`(?m)^\s*config\.force_ssl\s*=\s*true\b`)
 			rubyComment := regexp.MustCompile(`(?m)#[^\n]*`)
-			return perFile(paths, func(p string) []string {
+			return withUnread(perFile(paths, func(p string) []string {
 				r, err := sys.ReadFileNoFollow(ctx, s, p)
 				if err != nil {
 					return []string{unreadable}
@@ -292,7 +302,7 @@ func init() {
 					return []string{"config.force_ssl is not true"}
 				}
 				return nil
-			}, "Rails production does not force HTTPS", "No Rails production configuration found")
+			}, "Rails production does not force HTTPS", "No Rails production configuration found"), more)
 		},
 	})
 
@@ -308,7 +318,7 @@ func init() {
 		Refs:      []check.Ref{refSpringAct, {Title: "Spring Boot documentation, Securing HTTP endpoints", URL: "https://docs.spring.io/spring-boot/reference/actuator/endpoints.html#actuator.endpoints.security"}, refWSTGConf02},
 		Standards: check.Standards{CWE: []string{"CWE-306", "CWE-497"}, OWASP: []string{"A02:2025", "A01:2025"}, ASVS: []string{"13.4.5"}, WSTG: []string{"WSTG-CONF-02", "WSTG-CONF-05"}, NIST: []string{"CM-7", "AC-3", "SI-11"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
-			paths := collect.ProjectFiles(ctx, s, "application.properties", "application.yml", "application.yaml",
+			paths, more := projectFiles(ctx, s, "application.properties", "application.yml", "application.yaml",
 				"application-prod.properties", "application-prod.yml", "config/application.properties", "config/application.yml")
 			propAll := regexp.MustCompile(`(?m)^\s*management\.endpoints\.web\.exposure\.include\s*[=:]\s*["']?(\*|[^\n]*\b(env|heapdump|configprops)\b)`)
 			yamlAll := regexp.MustCompile(`(?s)exposure:\s*\n\s*include:\s*["']?(\*|[^\n]*\b(env|heapdump|configprops)\b)`)
@@ -343,11 +353,11 @@ func init() {
 			}
 			if len(sites) > 0 {
 				if len(out) == 1 && out[0].Status == check.Skip {
-					return sites
+					out = nil
 				}
-				return append(out, sites...)
+				out = append(out, sites...)
 			}
-			return out
+			return withUnread(out, more)
 		},
 	})
 
@@ -366,7 +376,8 @@ func init() {
 			var paths []string
 			texts := map[string]string{}
 			flaskImport := regexp.MustCompile(`(?m)^\s*(from\s+flask\s+import|import\s+flask)`)
-			for _, p := range collect.ProjectFiles(ctx, s, "app.py", "wsgi.py", "run.py", "main.py", "server.py") {
+			names, more := projectFiles(ctx, s, "app.py", "wsgi.py", "run.py", "main.py", "server.py")
+			for _, p := range names {
 				r, err := sys.ReadFileNoFollow(ctx, s, p)
 				if err != nil || !flaskImport.Match(r.Data) {
 					continue
@@ -378,7 +389,7 @@ func init() {
 			pyComment := regexp.MustCompile(`(?m)#[^\n]*`)
 			runDebug := regexp.MustCompile(`\.run\s*\([^)]*\bdebug\s*=\s*True\b`)
 			attrDebug := regexp.MustCompile(`(?m)^\s*\w+\.debug\s*=\s*True\b`)
-			return perFile(paths, func(p string) []string {
+			return withUnread(perFile(paths, func(p string) []string {
 				t := pyComment.ReplaceAllString(texts[p], "")
 				var bad []string
 				if runDebug.MatchString(t) {
@@ -388,7 +399,7 @@ func init() {
 					bad = append(bad, "app.debug = True")
 				}
 				return bad
-			}, "Flask debug mode is enabled in code", "No Flask entry files found")
+			}, "Flask debug mode is enabled in code", "No Flask entry files found"), more)
 		},
 	})
 
@@ -404,7 +415,7 @@ func init() {
 		Refs:      []check.Ref{refOWASPDepCheck, {Title: "OWASP Top 10:2025, A03 Software Supply Chain Failures", URL: "https://owasp.org/Top10/2025/A03_2025-Software_Supply_Chain_Failures/"}},
 		Standards: check.Standards{CWE: []string{"CWE-1104", "CWE-1395"}, OWASP: []string{"A03:2025"}, ASVS: []string{"15.2.1"}, NIST: []string{"SI-2", "SA-22"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
-			paths := collect.ProjectFiles(ctx, s, "composer.lock", "package-lock.json", "yarn.lock", "Gemfile.lock", "poetry.lock")
+			paths, more := projectFiles(ctx, s, "composer.lock", "package-lock.json", "yarn.lock", "Gemfile.lock", "poetry.lock")
 			if len(paths) == 0 {
 				return []check.Result{check.SkipR("projects", "No dependency lock files found in the project folders")}
 			}
@@ -423,7 +434,7 @@ func init() {
 					out = append(out, check.PassR(p, fmt.Sprintf("Lock file changed %d days ago", days)))
 				}
 			}
-			return out
+			return append(out, more...)
 		},
 	})
 
@@ -441,7 +452,7 @@ func init() {
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			roots := collect.DocRoots(ctx, s)
 			if len(roots) == 0 {
-				return []check.Result{check.SkipR("web roots", "No document roots found in the local web server configuration")}
+				return withUnread([]check.Result{check.SkipR("web roots", "No document roots found in the local web server configuration")}, rootGaps(ctx, s))
 			}
 			var out []check.Result
 			for _, root := range roots {
@@ -451,7 +462,7 @@ func init() {
 					out = append(out, check.PassR(root, "No .git folder in the web root"))
 				}
 			}
-			return out
+			return append(out, rootGaps(ctx, s)...)
 		},
 	})
 

@@ -312,7 +312,11 @@ func init() {
 			if len(present) > 0 {
 				return true, append([]string{"no DirectoryMatch, FilesMatch or RedirectMatch rule covers .git, .svn or .env, and these exist under a document root:"}, present...)
 			}
-			return false, []string{fmt.Sprintf("no deny rule for dot paths, but none of .git, .svn, .hg or .env exists under the %d configured document root(s); add the rule as a safety net", len(roots))}
+			note := []string{fmt.Sprintf("no deny rule for dot paths, but none of .git, .svn, .hg or .env exists under the %d document root(s) looked at; add the rule as a safety net", len(roots))}
+			if gap := collect.DocRootGap(ctx, s); gap != "" {
+				note = append(note, gap)
+			}
+			return false, note
 		},
 		passMsg: "Repository and environment paths are either denied by a rule or absent from every document root",
 	})

@@ -31,7 +31,7 @@ func init() {
 			{Title: "Go standard library, crypto/tls: CurveID X25519MLKEM768", URL: "https://pkg.go.dev/crypto/tls#CurveID"},
 		},
 		Standards: check.Standards{CWE: []string{"CWE-326", "CWE-327"}, OWASP: []string{"A04:2025"}, WSTG: []string{"WSTG-CRYP-01"}, NIST: []string{"SC-8", "SC-13"}, CISTopic: "TLS key exchange"},
-		Run: func(ctx context.Context, s sys.System) []check.Result {
+		Run: withGaps(func(ctx context.Context, s sys.System) []check.Result {
 			targets := tlsTargets(s)
 			if len(targets) == 0 {
 				return []check.Result{check.SkipR("TLS", "No local implicit TLS service was found")}
@@ -67,7 +67,7 @@ func init() {
 				}
 			}
 			return out
-		},
+		}),
 	})
 }
 

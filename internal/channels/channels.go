@@ -18,7 +18,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -206,14 +205,22 @@ func LoadLegal(path string) (LegalReview, error) {
 	return l, json.Unmarshal(b, &l)
 }
 
-// StaleDocuments returns the reviewed documents whose current content, read
-// relative to root, no longer matches the hash recorded in the review, plus
-// any that cannot be read. An empty result means every recorded document is
-// the one the AI legal reviewer saw.
-func (l LegalReview) StaleDocuments(root string) []string {
+// LegalDocuments are the documents every legal review must hash.
+var LegalDocuments = []string{"LICENSE", "EULA.md", "ACCEPTABLE_USE.md", "DISCLAIMER.md", "PRIVACY.md", "TEACHING.md",
+	"CITING.md", "LICENSING.md", "NOTICE", "internal/terms/terms.go"}
+
+// StaleDocuments returns the documents that are not the ones the AI legal
+// reviewer saw: a hash that differs from what read returns, a document that
+// cannot be read, or one of LegalDocuments the record leaves out.
+func (l LegalReview) StaleDocuments(read func(path string) ([]byte, error)) []string {
 	var stale []string
+	for _, path := range LegalDocuments {
+		if _, ok := l.Documents[path]; !ok {
+			stale = append(stale, path+": not in the record")
+		}
+	}
 	for path, want := range l.Documents {
-		b, err := os.ReadFile(filepath.Join(root, filepath.Clean(path))) // #nosec G304 -- paths come from the repository's own record
+		b, err := read(path)
 		if err != nil {
 			stale = append(stale, path+": "+err.Error())
 			continue
@@ -236,7 +243,10 @@ type Evidence struct {
 	Run          string // link to the workflow run that produced the evidence
 	Legal        LegalReview
 	LegalErr     error
-	Now          time.Time
+	// Document reads a file of the candidate commit, to prove that the legal
+	// documents being released are the ones the review hashed.
+	Document func(path string) ([]byte, error)
+	Now      time.Time
 }
 
 // Check is one gate condition and its outcome.
@@ -273,6 +283,10 @@ func Gate(s *State, e Evidence) (bool, []Check) {
 		add("Legal Review", false, "the legal review does not name commit "+short(e.Commit))
 	case e.Legal.OpenHighRisks != 0:
 		add("Legal Review", false, fmt.Sprintf("%d open High legal risks", e.Legal.OpenHighRisks))
+	case e.Document == nil:
+		add("Legal Review", false, "the reviewed documents were not compared with commit "+short(e.Commit))
+	case len(e.Legal.StaleDocuments(e.Document)) > 0:
+		add("Legal Review", false, "documents that differ from the reviewed ones: "+strings.Join(e.Legal.StaleDocuments(e.Document), ", "))
 	default:
 		add("Legal Review", true, "commit "+short(e.Commit)+" reviewed "+e.Legal.Reviewed+" by "+e.Legal.Reviewer)
 	}

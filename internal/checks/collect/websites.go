@@ -3,8 +3,14 @@ package collect
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io/fs"
+	"net"
 	"net/netip"
+	"regexp"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -16,11 +22,21 @@ import (
 // decimal port from 1 to 65535; 80 or 443 when the block names none).
 type WebTarget struct {
 	Name, Scheme, Port string
-	// OffLoopback is true when the configuration does not make this site
+	// OffLoopback is true when the block this target comes from does not
 	// answer on 127.0.0.1. Another site then answers there, whatever host
-	// name a request carries, so the site must not be judged from it.
+	// name a request carries, so this one must not be judged from it. The
+	// same name and port can be listed twice, once for a block that answers
+	// and once for a block on another address that does not.
 	OffLoopback bool
 }
+
+// OtherAddress marks a result for a block that cannot be reached, when
+// another block of the same name and port was assessed.
+const OtherAddress = " (another address)"
+
+// maxTargets bounds how many website targets one scan assesses. What is left
+// out is named by WebGaps.
+const maxTargets = 100
 
 // ErrOffLoopback says why a site that is configured is not requested.
 var ErrOffLoopback = errors.New("this site does not appear to be configured to answer on 127.0.0.1, the only address OpenVAPT connects to; another site would answer there")
@@ -56,23 +72,38 @@ type siteBlock struct {
 type webConfig struct {
 	names   []string // in the order found
 	sites   map[string][]siteBlock
-	claims  []listenAddr // every address that is exactly 127.0.0.1
+	claims  []listenAddr    // every address that is exactly 127.0.0.1
+	split   map[string]bool // ports where another program may hold 127.0.0.1
 	targets []WebTarget
+	gaps    []string
 }
 
 var webConfigs sync.Map // sys.System -> *webConfig, for the duration of one scan
 
-// answers reports whether the name has a block on port, and whether one of
-// them takes connections to 127.0.0.1. A block for every address loses to
-// any block for exactly 127.0.0.1 on the same port.
+// reachable reports whether a connection to 127.0.0.1:port arrives at this
+// address. One for every address loses to any block for exactly 127.0.0.1 on
+// the same port, and is uncertain when separate sockets hold the port.
+func (w *webConfig) reachable(l listenAddr, port string) bool {
+	return l.reach == exact || l.reach == shared && !w.claimed(port) && !w.split[port]
+}
+
+// blockAnswers reports whether the block names port, and whether it takes
+// connections to 127.0.0.1 there.
+func (w *webConfig) blockAnswers(b siteBlock, port string) (named, ok bool) {
+	for _, l := range b.listens {
+		if l.takes(port) {
+			named = true
+			ok = ok || w.reachable(l, port)
+		}
+	}
+	return named, ok
+}
+
+// answers is blockAnswers for every block of a name.
 func (w *webConfig) answers(name, port string) (named, ok bool) {
 	for _, b := range w.sites[name] {
-		for _, l := range b.listens {
-			if l.takes(port) {
-				named = true
-				ok = ok || l.reach == exact || l.reach == shared && !w.claimed(port)
-			}
-		}
+		n, o := w.blockAnswers(b, port)
+		named, ok = named || n, ok || o
 	}
 	return named, ok
 }
@@ -99,7 +130,7 @@ func (w *webConfig) offLoopback(name, port string) bool {
 	if port != "80" && port != "443" {
 		return false // a mail server or control panel, not a website
 	}
-	if w.claimed(port) {
+	if w.claimed(port) || w.split[port] {
 		return true
 	}
 	for _, b := range blocks {
@@ -115,23 +146,20 @@ func (w *webConfig) offLoopback(name, port string) bool {
 	return true
 }
 
-// port picks the port a block is assessed on: the first one that takes
-// connections to 127.0.0.1, else the first one it names.
+// port picks the port a block is assessed on, among its TLS or its plain
+// addresses: the first one that takes connections to 127.0.0.1, else the
+// first one it names, else the default port.
 func (w *webConfig) port(b siteBlock) string {
-	hasTLS := false
-	for _, l := range b.listens {
-		hasTLS = hasTLS || l.tls
-	}
 	first := ""
 	for _, l := range b.listens {
-		if b.scheme == "https" && hasTLS && !l.tls {
+		if l.tls != (b.scheme == "https") {
 			continue
 		}
 		p := l.port
 		if p == "" {
 			p = sys.DefaultPort(b.scheme)
 		}
-		if l.reach == exact || l.reach == shared && !w.claimed(p) {
+		if w.reachable(l, p) {
 			return p
 		}
 		if first == "" {
@@ -144,6 +172,56 @@ func (w *webConfig) port(b siteBlock) string {
 	return first
 }
 
+// blockTargets returns what to assess for one block of a name: its site, and
+// for an HTTPS site every port where the same block also answers plain HTTP.
+func (w *webConfig) blockTargets(name string, b siteBlock) []WebTarget {
+	add := func(ts []WebTarget, scheme, port string) []WebTarget {
+		t := WebTarget{Name: name, Scheme: scheme, Port: port}
+		if named, ok := w.blockAnswers(b, port); named {
+			t.OffLoopback = !ok
+		} else {
+			t.OffLoopback = w.offLoopback(name, port)
+		}
+		return append(ts, t)
+	}
+	out := add(nil, b.scheme, w.port(b))
+	if b.scheme == "https" {
+		for _, l := range b.listens {
+			if !l.tls && l.port != "" {
+				out = add(out, "http", l.port)
+			}
+		}
+	}
+	return out
+}
+
+// splitPorts finds the TCP ports where one socket holds exactly 127.0.0.1 and
+// another holds a different address. A web server that says "every address"
+// may then own only the other one (an Apache Listen line, for example), and
+// another program answers on 127.0.0.1.
+func splitPorts(s sys.System) map[string]bool {
+	ls, _ := Listeners(s)
+	lo, all, other := map[int]bool{}, map[int]bool{}, map[int]bool{}
+	for _, l := range ls {
+		switch {
+		case !strings.HasPrefix(l.Proto, "tcp"):
+		case l.IP.Equal(net.IPv4(127, 0, 0, 1)):
+			lo[l.Port] = true
+		case l.Proto == "tcp" && l.IP.IsUnspecified():
+			all[l.Port] = true
+		case !l.IP.IsLoopback():
+			other[l.Port] = true
+		}
+	}
+	out := map[string]bool{}
+	for p := range lo {
+		if other[p] && !all[p] {
+			out[strconv.Itoa(p)] = true
+		}
+	}
+	return out
+}
+
 // OffLoopback reports whether a connection to 127.0.0.1:port for the site
 // name would be answered by another site. A port that is not a website's
 // (mail, a control panel) is never affected.
@@ -151,7 +229,33 @@ func OffLoopback(s sys.System, name, port string) bool {
 	return webConfigOf(s).offLoopback(name, port)
 }
 
-// WebTargets returns the configured sites, at most 50. The result is shared
+// TLSNames returns the site names whose own configuration serves TLS on port
+// 443, or does not say which ports it uses. A name that is only served over
+// plain HTTP is left out: another site's certificate would answer for it.
+func TLSNames(s sys.System) []string {
+	w := webConfigOf(s)
+	var out []string
+	for _, name := range w.names {
+		for _, b := range w.sites[name] {
+			ok := len(b.listens) == 0
+			for _, l := range b.listens {
+				ok = ok || l.tls && l.takes("443")
+			}
+			if ok {
+				out = append(out, name)
+				break
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// WebGaps says which part of the web server configuration was not assessed:
+// files that could not be read completely, and sites over the limit.
+func WebGaps(s sys.System) []string { return webConfigOf(s).gaps }
+
+// WebTargets returns the configured sites, at most maxTargets. The result is shared
 // by every check of one scan and must not be changed.
 func WebTargets(s sys.System) []WebTarget { return webConfigOf(s).targets }
 
@@ -159,7 +263,7 @@ func webConfigOf(s sys.System) *webConfig {
 	if v, ok := webConfigs.Load(s); ok {
 		return v.(*webConfig)
 	}
-	w := &webConfig{sites: map[string][]siteBlock{}}
+	w := &webConfig{sites: map[string][]siteBlock{}, split: splitPorts(s)}
 	read := map[string]bool{}
 	for _, pat := range vhostPatterns {
 		files, _ := s.Glob(pat)
@@ -170,19 +274,21 @@ func webConfigOf(s sys.System) *webConfig {
 	seen := map[WebTarget]bool{}
 	for _, name := range w.names {
 		for _, b := range w.sites[name] {
-			t := WebTarget{Name: name, Scheme: b.scheme, Port: w.port(b)}
-			if seen[t] {
-				continue
+			for _, t := range w.blockTargets(name, b) {
+				if !seen[t] {
+					seen[t] = true
+					w.targets = append(w.targets, t)
+				}
 			}
-			seen[t] = true
-			t.OffLoopback = w.offLoopback(name, t.Port)
-			w.targets = append(w.targets, t)
 		}
 	}
 	out := w.targets
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Name == out[j].Name {
 			if out[i].Scheme == out[j].Scheme {
+				if out[i].Port == out[j].Port {
+					return !out[i].OffLoopback && out[j].OffLoopback
+				}
 				// Numeric order, so the default port comes first.
 				return len(out[i].Port) < len(out[j].Port) || len(out[i].Port) == len(out[j].Port) && out[i].Port < out[j].Port
 			}
@@ -190,8 +296,9 @@ func webConfigOf(s sys.System) *webConfig {
 		}
 		return out[i].Name < out[j].Name
 	})
-	if len(out) > 50 {
-		w.targets = out[:50]
+	if len(out) > maxTargets {
+		w.targets = out[:maxTargets]
+		w.gaps = append(w.gaps, fmt.Sprintf("%d of the %d website targets in the web server configuration were not assessed: one scan stops at %d", len(out)-maxTargets, len(out), maxTargets))
 	}
 	webConfigs.Store(s, w)
 	return w
@@ -204,10 +311,14 @@ func (w *webConfig) read(s sys.System, path string, read map[string]bool, depth 
 	}
 	read[path] = true
 	r, err := s.ReadFile(context.Background(), path)
-	if err != nil || !r.Complete {
+	if errors.Is(err, fs.ErrNotExist) {
 		return
 	}
-	text := string(r.Data)
+	if err != nil || !r.Complete {
+		w.gaps = append(w.gaps, path+" could not be read completely, so the websites in it were not assessed")
+		return
+	}
+	text := nginxLines(string(r.Data))
 	for _, raw := range strings.Split(text, "\n") {
 		line := strings.TrimSpace(strings.SplitN(raw, "#", 2)[0])
 		fields := strings.Fields(strings.TrimSuffix(line, ";"))
@@ -297,32 +408,131 @@ func parseListen(args []string, apache bool) listenAddr {
 type vhostBlock struct {
 	siteBlock
 	text string
+	// What an nginx block says about TLS apart from its listen lines.
+	sslOn, cert bool
+}
+
+var nginxServer = regexp.MustCompile(`(?i)(^|[\s;{}])server(\s|#[^\n]*\n)*\{`)
+
+// nginxLines rewrites an nginx configuration as one statement per line,
+// without comments, which is the form the line readers understand. Braces,
+// semicolons and # inside a quoted string or a ${variable} are not syntax, so
+// they are masked. Any other text is returned as it is.
+func nginxLines(text string) string {
+	if !nginxServer.MatchString(text) || strings.Contains(strings.ToLower(text), "<virtualhost") {
+		return text
+	}
+	mask := func(s string) string {
+		return strings.Map(func(r rune) rune {
+			if strings.ContainsRune("{};#\n", r) {
+				return '_'
+			}
+			return r
+		}, s)
+	}
+	var out, stmt strings.Builder
+	end := func(mark string) {
+		if line := strings.Join(strings.Fields(stmt.String()), " "); line != "" || mark == " {" {
+			out.WriteString(line + mark + "\n")
+		}
+		stmt.Reset()
+	}
+	start := true // at the start of a word, where quotes and # have a meaning
+	for i := 0; i < len(text); i++ {
+		c := text[i]
+		word := false
+		switch {
+		case start && c == '#':
+			n := strings.IndexByte(text[i:], '\n')
+			if n < 0 {
+				n = len(text) - i
+			}
+			i += n
+			stmt.WriteByte(' ')
+		case start && (c == '"' || c == '\''):
+			j := i + 1
+			for j < len(text) && text[j] != c {
+				if text[j] == '\\' {
+					j++
+				}
+				j++
+			}
+			if j < len(text) {
+				stmt.WriteString(mask(text[i : j+1]))
+				i = j
+			}
+			word = true
+		case c == '\\' && i+1 < len(text):
+			stmt.WriteString(mask(text[i : i+2]))
+			i++
+			word = true
+		case c == '$' && strings.HasPrefix(text[i:], "${"):
+			stmt.WriteString("$_")
+			i++
+			word = true
+		case c == ';':
+			end(";")
+		case c == '{':
+			end(" {")
+		case c == '}' && !start: // inside a word it is plain text
+			stmt.WriteByte('_')
+			word = true
+		case c == '}':
+			end("")
+			out.WriteString("}\n")
+		case c == ' ' || c == '\t' || c == '\r' || c == '\n':
+			stmt.WriteByte(' ')
+		default:
+			stmt.WriteByte(c)
+			word = true
+		}
+		start = !word
+	}
+	end("")
+	return out.String()
+}
+
+// finish works out which of the block's addresses speak TLS. nginx serves TLS
+// where a listen line says ssl, or everywhere with the old "ssl on"; a
+// certificate alone changes nothing, and counts only when the block names no
+// address at all (an included file then does). Apache uses SSLEngine. Port 443
+// is taken as TLS either way.
+func (b *vhostBlock) finish() {
+	b.scheme = "http"
+	if len(b.listens) == 0 && (b.sslOn || b.cert) {
+		b.scheme = "https"
+	}
+	for i := range b.listens {
+		l := &b.listens[i]
+		l.tls = l.tls || b.sslOn || l.port == "443"
+		if l.tls {
+			b.scheme = "https"
+		}
+	}
 }
 
 // vhostBlocks splits a web server configuration into its Apache
 // <VirtualHost> blocks and nginx server {} blocks, each with the scheme its
-// own directives imply (a :443 or ssl listener, SSLEngine on, ssl on or an
-// ssl_certificate), and returns the text outside every block.
+// own directives imply, and returns the text outside every block.
 func vhostBlocks(text string) ([]vhostBlock, string) {
 	var blocks []vhostBlock
 	var rest, body strings.Builder
-	var cur siteBlock
+	var cur vhostBlock
 	depth := 0 // nginx brace depth inside a server block
 	inApache, inNginx := false, false
 	flush := func() {
-		blocks = append(blocks, vhostBlock{siteBlock: cur, text: body.String()})
+		cur.text = body.String()
+		cur.finish()
+		blocks = append(blocks, cur)
 		body.Reset()
 	}
-	for _, raw := range strings.Split(unfoldServerLines(text), "\n") {
+	for _, raw := range strings.Split(text, "\n") {
 		line := strings.TrimSpace(strings.SplitN(raw, "#", 2)[0])
 		lower := strings.ToLower(line)
 		switch {
 		case !inApache && !inNginx && strings.HasPrefix(lower, "<virtualhost"):
 			inApache = true
-			cur = siteBlock{scheme: "http"}
-			if strings.Contains(lower, ":443") {
-				cur.scheme = "https"
-			}
+			cur = vhostBlock{}
 			if f := strings.Fields(strings.TrimSuffix(line, ">")); len(f) > 1 {
 				for _, a := range f[1:] {
 					cur.listens = append(cur.listens, parseListen([]string{a}, true))
@@ -332,8 +542,8 @@ func vhostBlocks(text string) ([]vhostBlock, string) {
 			continue
 		case inApache:
 			body.WriteString(raw + "\n")
-			if strings.HasPrefix(lower, "sslengine") && strings.Contains(lower, "on") {
-				cur.scheme = "https"
+			if f := strings.Fields(lower); len(f) > 1 && f[0] == "sslengine" && strings.Trim(f[1], `"`) == "on" {
+				cur.sslOn = true
 			}
 			if strings.HasPrefix(lower, "</virtualhost") {
 				inApache = false
@@ -342,22 +552,23 @@ func vhostBlocks(text string) ([]vhostBlock, string) {
 			continue
 		case !inApache && !inNginx && (lower == "server {" || lower == "server{" || strings.HasPrefix(lower, "server ") && strings.HasSuffix(lower, "{")):
 			inNginx = true
-			cur = siteBlock{scheme: "http"}
+			cur = vhostBlock{}
 			depth = 1
 			body.WriteString(raw + "\n")
 			continue
 		case inNginx:
 			body.WriteString(raw + "\n")
-			if f := strings.Fields(strings.TrimSuffix(lower, ";")); len(f) > 1 && f[0] == "listen" {
-				l := parseListen(f[1:], false)
-				if strings.Contains(lower, "443") || strings.Contains(lower, " ssl") {
-					l.tls = true
-					cur.scheme = "https"
+			if f := strings.Fields(strings.TrimSuffix(lower, ";")); len(f) > 1 {
+				switch {
+				case f[0] == "listen":
+					l := parseListen(f[1:], false)
+					l.tls = slices.Contains(f[2:], "ssl") || slices.Contains(f[2:], "quic")
+					cur.listens = append(cur.listens, l)
+				case f[0] == "ssl" && f[1] == "on":
+					cur.sslOn = true
+				case f[0] == "ssl_certificate":
+					cur.cert = true
 				}
-				cur.listens = append(cur.listens, l)
-			} else if strings.HasPrefix(lower, "ssl on") || strings.HasPrefix(lower, "ssl_certificate ") {
-				// TLS on every listen address, whether or not one says so.
-				cur.scheme = "https"
 			}
 			depth += strings.Count(line, "{") - strings.Count(line, "}")
 			if depth <= 0 {

@@ -1,12 +1,14 @@
 package sys
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"runtime"
 	"strconv"
 	"testing"
+	"time"
 )
 
 func TestGlobMatchesStandardLibrary(t *testing.T) {
@@ -71,5 +73,63 @@ func TestGlobStaysSmallOnHugeFolders(t *testing.T) {
 	runtime.ReadMemStats(&after)
 	if used := after.TotalAlloc - before.TotalAlloc; used > 1<<20 {
 		t.Errorf("20 repeated searches allocated %d bytes", used)
+	}
+}
+
+// A project created after a folder was remembered must still be found.
+func TestGlobSeesNewFolders(t *testing.T) {
+	root := t.TempDir()
+	make := func(p string) {
+		if err := os.MkdirAll(filepath.Join(root, p), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, p, "app.yml"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	make("a")
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(root, old, old); err != nil {
+		t.Fatal(err)
+	}
+	l := NewLive()
+	for want, p := range []string{"", "b", "c"} {
+		if p != "" {
+			make(p)
+		}
+		if m, err := l.Glob(root + "/*/app.yml"); err != nil || len(m) != want+1 {
+			t.Errorf("after %q: %v %v", p, m, err)
+		}
+	}
+}
+
+// A search says when it stopped early, and remembers only so much.
+func TestGlobStopsAtItsLimit(t *testing.T) {
+	limit := maxGlob
+	maxGlob = 5
+	defer func() { maxGlob = limit }()
+	root := t.TempDir()
+	for i := range 8 {
+		if err := os.MkdirAll(filepath.Join(root, "p"+strconv.Itoa(i), "x"), 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l := NewLive()
+	for _, pat := range []string{"/*", "/*/x", "/p[0-3]*/*"} {
+		m, err := l.Glob(root + pat)
+		if cut := errors.Is(err, ErrTooMany); len(m) > 5 || !cut {
+			t.Errorf("%s: %d matches, err %v", pat, len(m), err)
+		}
+	}
+	if m, err := l.Glob(root + "/p1/*"); err != nil || len(m) != 1 {
+		t.Errorf("a small search failed: %v %v", m, err)
+	}
+	if n := l.remembered.Load(); n > 0 && n <= 5 {
+		return
+	}
+	kept := 0
+	l.folders.Range(func(_, v any) bool { kept += len(v.(folderList).names) + 1; return true })
+	if kept > 5 {
+		t.Errorf("%d names are remembered", kept)
 	}
 }

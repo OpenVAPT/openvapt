@@ -88,9 +88,10 @@ var (
 type djangoFile struct{ path, text string }
 
 // djangoSettings returns Django settings files grouped by folder.
-func djangoSettings(ctx context.Context, s sys.System) map[string][]djangoFile {
+func djangoSettings(ctx context.Context, s sys.System) (map[string][]djangoFile, []check.Result) {
 	out := map[string][]djangoFile{}
-	for _, p := range collect.ProjectFiles(ctx, s, "settings.py", "settings/*.py") {
+	paths, more := projectFiles(ctx, s, "settings.py", "settings/*.py")
+	for _, p := range paths {
 		// Project folders are writable by site users, who could replace
 		// settings.py with a link to /etc/shadow, so links are refused.
 		r, err := sys.ReadFileNoFollow(ctx, s, p)
@@ -100,13 +101,13 @@ func djangoSettings(ctx context.Context, s sys.System) map[string][]djangoFile {
 		dir := filepath.Dir(p)
 		out[dir] = append(out[dir], djangoFile{p, string(r.Data)})
 	}
-	return out
+	return out, more
 }
 
 func djangoCheck(ctx context.Context, s sys.System, judge func(dir []djangoFile) []string, failMsg string) []check.Result {
-	dirs := djangoSettings(ctx, s)
+	dirs, more := djangoSettings(ctx, s)
 	if len(dirs) == 0 {
-		return []check.Result{check.SkipR("django", "No Django settings files found")}
+		return withUnread([]check.Result{check.SkipR("django", "No Django settings files found")}, more)
 	}
 	keys := make([]string, 0, len(dirs))
 	for k := range dirs {
@@ -121,7 +122,7 @@ func djangoCheck(ctx context.Context, s sys.System, judge func(dir []djangoFile)
 			out = append(out, check.PassR(k, "No issue found"))
 		}
 	}
-	return out
+	return append(out, more...)
 }
 
 func matching(fs []djangoFile, re *regexp.Regexp, what string) []string {

@@ -1,0 +1,157 @@
+package collect
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/openvapt/openvapt/internal/sys"
+)
+
+func targetsOf(conf string) string {
+	var out []string
+	for _, t := range WebTargets(&sys.Fake{Files: map[string]string{"/etc/nginx/conf.d/a.conf": conf}}) {
+		s := t.Name + " " + t.Scheme + ":" + t.Port
+		if t.OffLoopback {
+			s += " off"
+		}
+		out = append(out, s)
+	}
+	return strings.Join(out, ", ")
+}
+
+// Braces, semicolons and # inside quoted text or a variable are not syntax,
+// and a statement can span lines.
+func TestNginxTextIsReadAsNginxReadsIt(t *testing.T) {
+	const tail = " server_name a.test;\n listen 192.0.2.1:80;\n}\n"
+	for name, conf := range map[string]string{
+		"closing brace in quotes":  "server {\n location = /x { return 200 \"}\"; }\n" + tail,
+		"single quotes":            "server {\n location = /x { return 200 '}}'; }\n" + tail,
+		"escaped quote":            "server {\n location = /x { return 200 \"\\\"}\"; }\n" + tail,
+		"quote over two lines":     "server {\n add_header X \"a;\n } b\";\n" + tail,
+		"variable in braces":       "server {\n set $x ${host}; rewrite ^/(a|b)$ /${x}} break;\n" + tail,
+		"hash inside a word":       "server {\n rewrite ^/a#}$ /b;\n" + tail,
+		"brace in a comment":       "server { # }\n" + tail,
+		"apostrophe in a comment":  "server {\n # don't {\n" + tail,
+		"apostrophe inside a word": "server {\n return 200 it's;\n" + tail,
+		"one line":                 "server { listen 192.0.2.1:80; server_name a.test; }",
+		"listen on two lines":      "server {\n listen\n 192.0.2.1:80;\n server_name\n a.test;\n}\n",
+		"escaped brace":            "server {\n rewrite ^/a\\}$ /b;\n" + tail,
+	} {
+		const want = "a.test http:80 off"
+		if got := targetsOf(conf); got != want {
+			t.Errorf("%s: got %q, want %q", name, got, want)
+		}
+	}
+	// Apache text is never rewritten.
+	const apache = "<VirtualHost *:80>\n ServerName a.test\n # server {\n</VirtualHost>\n"
+	if nginxLines(apache) != apache {
+		t.Error("Apache text was changed")
+	}
+	// Broken input ends, and never panics.
+	for _, s := range []string{"server {", "server { \"", "server { ${", "server { \\", "server { #", "}}} server { ' ; }"} {
+		nginxLines(s)
+	}
+}
+
+// Two blocks can share a name and port on different addresses. The one that
+// is not reachable is listed too, never hidden behind the other.
+func TestBlocksOnTwoAddressesAreBothListed(t *testing.T) {
+	block := func(l string) string { return "server {\n listen " + l + ";\n server_name a.test;\n}\n" }
+	for _, x := range []struct{ conf, want string }{
+		{block("127.0.0.1:443 ssl") + block("192.0.2.1:443 ssl"), "a.test https:443, a.test https:443 off"},
+		{block("192.0.2.1:80") + block("192.0.2.2:80"), "a.test http:80 off"},
+		{block("8080;\n listen 8443 ssl"), "a.test http:8080, a.test https:8443"},
+		{block("443 ssl;\n listen 192.0.2.1:80"), "a.test http:80 off, a.test https:443"},
+		{block("9443;\n ssl_certificate /a.pem"), "a.test http:9443"},
+		{block("9443;\n ssl on"), "a.test https:9443"},
+		{block("8443 default_server\n ssl"), "a.test https:8443"},
+		{"server {\n include l.conf;\n ssl_certificate /a.pem;\n server_name a.test;\n}\n", "a.test https:443"},
+	} {
+		if got := targetsOf(x.conf); got != x.want {
+			t.Errorf("got %q, want %q for\n%s", got, x.want, x.conf)
+		}
+	}
+}
+
+// Apache's <VirtualHost *:80> covers only the addresses Apache listens on.
+// When separate sockets hold the port, another program may own 127.0.0.1.
+func TestSeparateSocketsMakeAWildcardUncertain(t *testing.T) {
+	const lo, lan, all = "0100007F", "0A02000A", "00000000"
+	for _, x := range []struct {
+		name, tcp, tcp6 string
+		off             bool
+	}{
+		{"loopback and another address", lo + " " + lan, "", true},
+		{"loopback and IPv6", lo, strings.Repeat("0", 32), true},
+		{"every address", all, "", false},
+		{"every address and loopback", all + " " + lo, "", false},
+		{"only another address", lan, "", false},
+		{"only loopback", lo, "", false},
+		{"nothing known", "", "", false},
+	} {
+		table := func(ips string) string {
+			s := "head\n"
+			for i, ip := range strings.Fields(ips) {
+				s += fmt.Sprintf(" %d: %s:0050 0:0 0A\n", i, ip)
+			}
+			return s
+		}
+		f := &sys.Fake{Files: map[string]string{
+			"/etc/apache2/sites-enabled/a": "<VirtualHost *:80>\n ServerName a.test\n</VirtualHost>\n",
+			"/proc/net/tcp":                table(x.tcp), "/proc/net/tcp6": table(x.tcp6), "/proc/net/udp": "head\n",
+		}}
+		if got := OffLoopback(f, "a.test", "80"); got != x.off {
+			t.Errorf("%s: off loopback = %v, want %v", x.name, got, x.off)
+		}
+	}
+}
+
+// What was left out is said, never dropped.
+func TestWebAndProjectGaps(t *testing.T) {
+	const conf = "/etc/nginx/conf.d/a.conf"
+	f := &sys.Fake{Files: map[string]string{conf: "server { server_name a.test; }"}, IncompleteFiles: map[string]bool{conf: true}}
+	if g := WebGaps(f); len(g) != 1 || !strings.Contains(g[0], conf) {
+		t.Errorf("truncated file: %v", g)
+	}
+	var b strings.Builder
+	for i := range maxTargets + 7 {
+		fmt.Fprintf(&b, "server { listen 80; server_name s%d.test; root /srv/r%d; }\n", i, i)
+	}
+	f = &sys.Fake{Files: map[string]string{conf: b.String()}}
+	if g := WebGaps(f); len(g) != 1 || !strings.HasPrefix(g[0], "7 of the 107 ") || len(WebTargets(f)) != maxTargets {
+		t.Errorf("too many sites: %v", g)
+	}
+	ctx := context.Background()
+	f = &sys.Fake{Files: map[string]string{}}
+	for i := range maxProjectFiles {
+		f.Files[fmt.Sprintf("/srv/p%03d/.env", i)] = ""
+	}
+	if p, gap := ProjectFiles(ctx, f, ".env"); len(p) != maxProjectFiles || gap != "" {
+		t.Errorf("at the limit: %d files, gap %q", len(p), gap)
+	}
+	f.Files["/srv/zz/.env"] = ""
+	if p, gap := ProjectFiles(ctx, f, ".env"); len(p) != maxProjectFiles || gap == "" {
+		t.Errorf("over the limit: %d files, gap %q", len(p), gap)
+	}
+	b.Reset()
+	for i := range maxDocRoots + 1 {
+		fmt.Fprintf(&b, "root /srv/r%02d;\n", i)
+	}
+	f = &sys.Fake{Files: map[string]string{conf: b.String()}}
+	if DocRootGap(ctx, f) == "" || len(DocRoots(ctx, f)) != maxDocRoots {
+		t.Error("document roots over the limit were dropped silently")
+	}
+}
+
+func TestTLSNamesLeavesOutPlainSites(t *testing.T) {
+	f := &sys.Fake{Files: map[string]string{
+		"/etc/nginx/conf.d/a.conf":                  "server { listen 80; server_name plain.test; }\nserver { listen 443 ssl; server_name tls.test; }\nserver { listen 8443 ssl; server_name other.test; }\n",
+		"/usr/local/lsws/conf/vhosts/a/vhconf.conf": "vhDomain lite.test\n",
+	}}
+	if got := TLSNames(f); !slices.Equal(got, []string{"lite.test", "tls.test"}) {
+		t.Errorf("got %v", got)
+	}
+}

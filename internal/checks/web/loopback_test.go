@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"net/http"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -195,5 +197,83 @@ func TestDocumentRootWalkResumesAfterATimeout(t *testing.T) {
 	}
 	if c.n.Load() != 3 {
 		t.Errorf("the finished root should not be walked again: %d walks", c.n.Load())
+	}
+}
+
+// A site that answers plain HTTP on any port of its own block is not passed
+// because port 80 is closed, and its port 80 request is made only once.
+func TestPlainPortsOfAnHTTPSSiteAreJudged(t *testing.T) {
+	refused := fmt.Errorf("dial: %w", syscall.ECONNREFUSED)
+	const u = shop
+	for _, x := range []struct {
+		name, listens string
+		resp          map[string]sys.HTTPResponse
+		err           map[string]error
+		want          check.Status
+	}{
+		{"content on 8080", "listen 8080; listen 8443 ssl;", map[string]sys.HTTPResponse{"https://" + u + ":8443/": html("s"), "http://" + u + ":8080/": html("p")}, map[string]error{"http://" + u + "/": refused}, check.Fail},
+		{"redirect on 80", "listen 80; listen 443 ssl;", map[string]sys.HTTPResponse{"https://" + u + "/": html("s"), "http://" + u + "/": {Status: 301, Header: http.Header{"Location": {"https://" + u + "/"}}}}, nil, check.Pass},
+		{"8080 elsewhere", "listen 192.0.2.1:8080; listen 443 ssl;", map[string]sys.HTTPResponse{"https://" + u + "/": html("s")}, map[string]error{"http://" + u + "/": refused}, check.Incomplete},
+	} {
+		f := &sys.Fake{Files: map[string]string{"/etc/nginx/conf.d/a.conf": "server { " + x.listens + " server_name " + u + "; }"}, HTTPResp: x.resp, HTTPErr: x.err}
+		if r := one(t, "WEB-TLS-001", f); r.Status != x.want {
+			t.Errorf("%s: %+v", x.name, r)
+		}
+		seen := map[string]int{}
+		for _, r := range f.Requests {
+			k := r.Scheme + r.EffectivePort()
+			if seen[k]++; seen[k] > 1 {
+				t.Errorf("%s: %s was requested twice", x.name, k)
+			}
+		}
+	}
+}
+
+// The block on another address is reported beside the one that answers.
+func TestSecondBlockOnAnotherAddressIsReported(t *testing.T) {
+	vh := func(a string) string {
+		return "<VirtualHost " + a + ":443>\n ServerName " + shop + "\n SSLEngine on\n</VirtualHost>\n"
+	}
+	f := webFake(vh("127.0.0.1")+vh("192.0.2.1"), map[string]sys.HTTPResponse{"https://" + shop + "/": html("ok")})
+	rs := check.Get("WEB-HDR-001").Run(context.Background(), f)
+	if len(rs) != 2 || rs[0].Status == check.Incomplete || rs[1].Status != check.Incomplete || rs[1].Target != shop+collect.OtherAddress {
+		t.Errorf("got %+v", rs)
+	}
+}
+
+// A configuration file that cannot be read whole must show in every family
+// of checks that depends on it, not read as "no websites".
+func TestUnreadableConfigurationIsIncomplete(t *testing.T) {
+	const conf = "/etc/nginx/conf.d/a.conf"
+	f := &sys.Fake{Files: map[string]string{conf: "server { server_name a.test; }"}, IncompleteFiles: map[string]bool{conf: true}}
+	for _, id := range []string{"WEB-HDR-001", "WEB-TLS-001", "WEB-DOC-001", "WEB-CMS-012", "WEB-APP-009"} {
+		if r := one(t, id, f); r.Status != check.Incomplete || !strings.Contains(r.Message, conf) {
+			t.Errorf("%s: %+v", id, r)
+		}
+	}
+}
+
+// swapped is a web root replaced by a link while it is walked.
+type swapped struct {
+	*sys.Fake
+	walked atomic.Bool
+}
+
+func (s *swapped) Walk(ctx context.Context, root string, n int) (sys.WalkResult, error) {
+	s.walked.Store(true)
+	return s.Fake.Walk(ctx, root, n)
+}
+
+func (s *swapped) Stat(p string) (sys.FileInfo, error) {
+	if s.walked.Load() && p == "/srv/b" {
+		return sys.FileInfo{Path: p, Mode: fs.ModeSymlink | 0o777}, nil
+	}
+	return s.Fake.Stat(p)
+}
+
+func TestDocumentRootSwappedDuringTheWalkIsIncomplete(t *testing.T) {
+	rs := check.Get("WEB-DOC-001").Run(context.Background(), &swapped{Fake: docRootFake().Fake})
+	if len(rs) != 2 || rs[1].Target != "/srv/b" || rs[1].Status != check.Incomplete {
+		t.Errorf("got %+v", rs)
 	}
 }

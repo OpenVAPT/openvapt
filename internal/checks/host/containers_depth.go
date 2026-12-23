@@ -624,7 +624,11 @@ func init() {
 			var mutable, unjudged []string
 			pinned := 0
 			complete := true
-			for _, p := range collect.ProjectFiles(ctx, s, "docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml") {
+			paths, gap := collect.ProjectFiles(ctx, s, "docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml")
+			if gap != "" {
+				unjudged = append(unjudged, gap)
+			}
+			for _, p := range paths {
 				r, err := sys.ReadFileNoFollow(ctx, s, p)
 				if err != nil {
 					continue

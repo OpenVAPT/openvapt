@@ -27,6 +27,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/openvapt/openvapt/internal/scope"
@@ -170,6 +171,7 @@ type ReadResult struct {
 type WalkResult struct {
 	Files    []FileInfo
 	Complete bool
+	Linked   bool // the root itself was a symbolic link, so nothing was listed
 }
 
 // System is the complete set of operations a check may perform.
@@ -345,8 +347,9 @@ func safePHP(expr string) bool { return safePHPRe.MatchString(expr) }
 
 // Live is the real implementation used by "openvapt scan".
 type Live struct {
-	client  *http.Client
-	folders sync.Map // folder path to its sorted subfolder names, for Glob
+	client     *http.Client
+	folders    sync.Map     // folder path to its folderList, for Glob
+	remembered atomic.Int64 // names held in folders
 }
 
 // NewLive builds a Live system whose network access is confined to loopback.
@@ -488,7 +491,7 @@ func Pruned(p string, prune []string) bool {
 
 func (l *Live) WalkPrune(ctx context.Context, root string, maxFiles int, prune []string) (WalkResult, error) {
 	var out []FileInfo
-	complete := true
+	complete, linked := true, false
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if e := ctx.Err(); e != nil {
 			return e
@@ -501,6 +504,7 @@ func (l *Live) WalkPrune(ctx context.Context, root string, maxFiles int, prune [
 			return filepath.SkipDir
 		}
 		if d.Type()&fs.ModeSymlink != 0 || d.IsDir() {
+			linked = linked || p == root && !d.IsDir()
 			return nil
 		}
 		if st, e := d.Info(); e == nil {
@@ -514,7 +518,7 @@ func (l *Live) WalkPrune(ctx context.Context, root string, maxFiles int, prune [
 		}
 		return nil
 	})
-	return WalkResult{Files: out, Complete: complete}, err
+	return WalkResult{Files: out, Complete: complete, Linked: linked}, err
 }
 
 func isPseudoFS(p string) bool {

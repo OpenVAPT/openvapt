@@ -39,8 +39,12 @@ func failed(cs []Check) []string {
 func ready() (*State, Evidence) {
 	alpha := Release{Channel: Alpha, Version: "v0.2.0-alpha.2", Commit: "old", Date: "2026-12-10"}
 	s := &State{Schema: "openvapt.channels/1", Next: "v0.2.0", Current: map[Channel]Release{Alpha: alpha}, History: []Release{alpha}}
-	return s, Evidence{Commit: "aaa", CIGreen: true, LabPass: true, InstallerE2E: true, Signed: true, Now: day("2026-12-23"),
-		Legal: LegalReview{Version: "v0.2.0", Commit: "aaa", Reviewed: "2026-12-23", Reviewer: "AI legal reviewer", PublicLaunchApproved: true}}
+	docs := map[string]string{}
+	for _, p := range LegalDocuments {
+		docs[p] = fmt.Sprintf("%x", sha256.Sum256([]byte(p)))
+	}
+	return s, Evidence{Document: func(p string) ([]byte, error) { return []byte(p), nil }, Commit: "aaa", CIGreen: true, LabPass: true, InstallerE2E: true, Signed: true, Now: day("2026-12-23"),
+		Legal: LegalReview{Version: "v0.2.0", Commit: "aaa", Reviewed: "2026-12-23", Reviewer: "AI legal reviewer", PublicLaunchApproved: true, Documents: docs}}
 }
 
 // Each missing piece of evidence must stop the release by itself.
@@ -63,6 +67,11 @@ func TestEveryGateBlocksAlone(t *testing.T) {
 		"legal, no commit":       {"Legal Review", func(e *Evidence) { e.Legal.Commit = "" }},
 		"legal, open high risk":  {"Legal Review", func(e *Evidence) { e.Legal.OpenHighRisks = 1 }},
 		"legal, negative count":  {"Legal Review", func(e *Evidence) { e.Legal.OpenHighRisks = -1 }},
+		"legal, stale hash":      {"Legal Review", func(e *Evidence) { e.Legal.Documents["EULA.md"] = "00" }},
+		"legal, missing hash":    {"Legal Review", func(e *Evidence) { delete(e.Legal.Documents, "PRIVACY.md") }},
+		"legal, no hashes":       {"Legal Review", func(e *Evidence) { e.Legal.Documents = nil }},
+		"legal, not compared":    {"Legal Review", func(e *Evidence) { e.Document = nil }},
+		"legal, unreadable":      {"Legal Review", func(e *Evidence) { e.Document = func(string) ([]byte, error) { return nil, errors.New("gone") } }},
 		"no public sign-off":     {"Public Release Sign-Off", func(e *Evidence) { e.Legal.PublicLaunchApproved = false }},
 		"code changed since":     {"Legal Review", func(e *Evidence) { e.Commit = "ccc" }},
 		"no commit, legal blank": {"New Build", func(e *Evidence) { e.Commit, e.Legal.Commit = "", "" }},
@@ -127,35 +136,34 @@ func TestRepositoryStateIsValid(t *testing.T) {
 	}
 	// The record must be self-describing (AGENTS.md 5.8): it names the
 	// accepted High risks and hashes every legal document it reviewed.
-	if len(lr.Documents) == 0 {
-		t.Error("legal review record lists no reviewed documents")
-	}
-	for _, must := range []string{"LICENSE", "EULA.md", "ACCEPTABLE_USE.md", "DISCLAIMER.md", "PRIVACY.md", "TEACHING.md", "internal/terms/terms.go"} {
-		if _, ok := lr.Documents[must]; !ok {
-			t.Errorf("legal review record does not hash %s", must)
-		}
-	}
 	if lr.OpenHighRisks == 0 && len(lr.AcceptedHighRisks) == 0 {
 		t.Error("open_high_risks is 0 but no accepted High risks are named; the register records accepted Highs")
 	}
-	if stale := lr.StaleDocuments("../.."); len(stale) > 0 {
+	if stale := lr.StaleDocuments(from("../..")); len(stale) > 0 {
 		t.Errorf("legal documents changed since the AI legal reviewer's record; a new review entry is needed for: %v", stale)
 	}
 }
 
+func from(root string) func(string) ([]byte, error) {
+	return func(p string) ([]byte, error) { return os.ReadFile(filepath.Join(root, p)) } // #nosec G304 -- test files
+}
+
 func TestStaleDocuments(t *testing.T) {
+	all := LegalDocuments
+	LegalDocuments = nil
+	defer func() { LegalDocuments = all }()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "a.md"), []byte("hello\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	sum := fmt.Sprintf("%x", sha256.Sum256([]byte("hello\n")))
 	lr := LegalReview{Documents: map[string]string{"a.md": sum}}
-	if s := lr.StaleDocuments(dir); len(s) != 0 {
+	if s := lr.StaleDocuments(from(dir)); len(s) != 0 {
 		t.Errorf("matching document reported stale: %v", s)
 	}
 	lr.Documents["a.md"] = "0000"
 	lr.Documents["missing.md"] = sum
-	s := lr.StaleDocuments(dir)
+	s := lr.StaleDocuments(from(dir))
 	if len(s) != 2 || s[0] != "a.md" || !strings.HasPrefix(s[1], "missing.md: ") {
 		t.Errorf("stale and missing documents not reported: %v", s)
 	}

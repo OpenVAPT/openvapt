@@ -7,6 +7,8 @@ Alpha, Beta and Release Candidate are retired, with their waiting times of 7, 7 
 
 `release/legal-review.json` has a new field, `commit`. Before, a review named the version of an earlier pre-release, and that version stood for one commit. Without pre-releases nothing would tie the review to a build, so the review now names the commit itself. Files under `release/`, `CITATION.cff` and `CHANGELOG.md` are records, not build files, so the review can be merged after the build it covers. Any later change to a build file makes a new build that needs its own review. The order is fixed: the build commit itself already holds the record with the hashes of its legal documents, because its own tests compare them, and a second change that touches only `release/` then names the version and that commit.
 
+The gate compares each legal document of the build commit with the hash in the review, and fails when one differs or is not listed. The promote workflow also needs the `ci` check on that commit to have succeeded, besides running the tests again itself.
+
 The signatures are checked on the release itself: once while it is still a private draft, and once more on the public files before the release is recorded. Before, they were checked on the release of the previous channel.
 
 ## Reason

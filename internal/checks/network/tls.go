@@ -19,9 +19,11 @@ var refTLS = []check.Ref{
 	{Title: "Mozilla Server Side TLS guidelines", URL: "https://wiki.mozilla.org/Security/Server_Side_TLS"},
 }
 
-// tlsTargets returns (port, SNI name) pairs: port 443 for every local vhost,
-// every other port a site's own configuration serves over https, plus other
-// common TLS ports that are listening, using the first vhost name.
+// tlsTargets returns (port, SNI name) pairs: port 443 for every site name
+// served over TLS there, every other port a site's own configuration serves
+// over https, plus other common TLS ports that are listening, using the first
+// vhost name. A name that is only served over plain HTTP is not tried on 443,
+// where another site's certificate would answer for it.
 func tlsTargets(s sys.System) [][2]string {
 	ls, _ := collect.Listeners(s)
 	vh := collect.VHosts(s)
@@ -34,11 +36,16 @@ func tlsTargets(s sys.System) [][2]string {
 		}
 	}
 	if collect.ListensOn(ls, 443) {
-		for _, v := range vh {
+		for _, v := range collect.TLSNames(s) {
 			add("443", v)
 		}
-		if len(vh) == 0 {
+		if len(out) == 0 {
 			add("443", "localhost")
+		}
+	}
+	for _, t := range collect.WebTargets(s) {
+		if t.Scheme == "https" && t.OffLoopback && !collect.OffLoopback(s, t.Name, t.Port) {
+			add(t.Port, t.Name+collect.OtherAddress)
 		}
 	}
 	covered := map[string]bool{}
@@ -63,10 +70,26 @@ func tlsTargets(s sys.System) [][2]string {
 // handshake performs one ordinary TLS handshake with a (port, name) pair.
 // It connects to nothing when another site would answer on loopback.
 func handshake(ctx context.Context, s sys.System, t [2]string) (sys.TLSInfo, error) {
-	if collect.OffLoopback(s, t[1], t[0]) {
+	if strings.HasSuffix(t[1], collect.OtherAddress) || collect.OffLoopback(s, t[1], t[0]) {
 		return sys.TLSInfo{}, collect.ErrOffLoopback
 	}
 	return s.TLS(ctx, t[0], t[1], tls.VersionTLS12, tls.VersionTLS13)
+}
+
+// withGaps adds what the web server configuration hides from the TLS checks.
+// A Skip for "nothing found" is dropped then, because something was found.
+func withGaps(run func(context.Context, sys.System) []check.Result) func(context.Context, sys.System) []check.Result {
+	return func(ctx context.Context, s sys.System) []check.Result {
+		out := run(ctx, s)
+		gaps := collect.WebGaps(s)
+		if len(gaps) > 0 && len(out) == 1 && out[0].Status == check.Skip {
+			out = nil
+		}
+		for _, g := range gaps {
+			out = append(out, check.IncompleteR("web server configuration", g))
+		}
+		return out
+	}
 }
 
 // webTLSTargets returns the (port, name) pairs the local web server
@@ -88,7 +111,7 @@ func isWebTLSTarget(s sys.System, t [2]string) bool {
 	if t[1] == "localhost" {
 		return false
 	}
-	if t[0] == "443" {
+	if t[0] == "443" || strings.HasSuffix(t[1], collect.OtherAddress) {
 		return true
 	}
 	for _, w := range webTLSTargets(s) {
@@ -138,7 +161,7 @@ func init() {
 		Verify:    "openssl s_client -connect 127.0.0.1:443 -tls1_1 </dev/null  should fail to connect.",
 		Refs:      refTLS,
 		Standards: check.Standards{CWE: []string{"CWE-326", "CWE-327"}, OWASP: []string{"A04:2025"}, WSTG: []string{"WSTG-CRYP-01"}, ASVS: []string{"12.1.1"}, NIST: []string{"SC-8", "SC-13"}, CISTopic: "TLS protocol versions"},
-		Run: func(ctx context.Context, s sys.System) []check.Result {
+		Run: withGaps(func(ctx context.Context, s sys.System) []check.Result {
 			targets := tlsTargets(s)
 			if len(targets) == 0 {
 				return []check.Result{check.SkipR("tls", "No local TLS services found")}
@@ -171,7 +194,7 @@ func init() {
 				}
 			}
 			return out
-		},
+		}),
 	})
 
 	check.Register(&check.Check{
@@ -187,7 +210,7 @@ func init() {
 		Verify:    "echo | openssl s_client -connect 127.0.0.1:443 -servername <site> 2>/dev/null | openssl x509 -noout -enddate",
 		Refs:      append([]check.Ref{{Title: "Let's Encrypt, certificate lifetimes and renewal", URL: "https://letsencrypt.org/docs/faq/"}}, refTLS[1]),
 		Standards: check.Standards{CWE: []string{"CWE-298"}, OWASP: []string{"A04:2025"}, WSTG: []string{"WSTG-CRYP-01"}, NIST: []string{"SC-12", "SC-17"}, CISTopic: "Certificate validity"},
-		Run: func(ctx context.Context, s sys.System) []check.Result {
+		Run: withGaps(func(ctx context.Context, s sys.System) []check.Result {
 			targets := tlsTargets(s)
 			if len(targets) == 0 {
 				return []check.Result{check.SkipR("tls", "No local TLS services found")}
@@ -223,7 +246,7 @@ func init() {
 				return []check.Result{check.SkipR("tls", "No certificate could be read")}
 			}
 			return out
-		},
+		}),
 	})
 
 	check.Register(&check.Check{
@@ -239,7 +262,7 @@ func init() {
 		Verify:    "openssl s_client -connect 127.0.0.1:443 -servername <site> </dev/null | openssl x509 -noout -subject -issuer -ext subjectAltName",
 		Refs:      append([]check.Ref{{Title: "RFC 9525, Service Identity in TLS", URL: "https://www.rfc-editor.org/rfc/rfc9525.html"}}, refTLS[1]),
 		Standards: check.Standards{CWE: []string{"CWE-295", "CWE-297"}, OWASP: []string{"A04:2025", "A07:2025"}, WSTG: []string{"WSTG-CRYP-01"}, ASVS: []string{"12.2.2"}, NIST: []string{"SC-17"}, CISTopic: "Certificate trust"},
-		Run: func(ctx context.Context, s sys.System) []check.Result {
+		Run: withGaps(func(ctx context.Context, s sys.System) []check.Result {
 			var out []check.Result
 			for _, t := range tlsTargets(s) {
 				if !isWebTLSTarget(s, t) {
@@ -272,7 +295,7 @@ func init() {
 				return []check.Result{check.SkipR("tls", "No HTTPS sites found")}
 			}
 			return out
-		},
+		}),
 	})
 }
 

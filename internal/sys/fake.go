@@ -102,7 +102,8 @@ func (f *Fake) WalkPrune(ctx context.Context, root string, n int, prune []string
 		out = out[:n]
 		complete = false
 	}
-	return WalkResult{Files: out, Complete: complete}, nil
+	linked := f.Infos[root].Mode&fs.ModeSymlink != 0
+	return WalkResult{Files: out, Complete: complete, Linked: linked}, nil
 }
 
 // underPruned reports whether any folder between root and file p matches a
