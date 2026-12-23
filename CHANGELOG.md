@@ -32,6 +32,7 @@ Usability round of 2026-12-23, by AI Cybersecurity Engineers (Claude Opus 5.6) u
 - `verify -h`, `diff -h`, `explain -h` and `teach -h` printed an error instead of help. Wrong usage of `diff` and `explain` now returns exit code 2, as documented, not 5.
 - Text from a report file is cleaned of control characters before `diff` and `plan` print it.
 - Website: the Teachers page, two Academy modules and one check page no longer scroll sideways on a phone.
+- When a build moves up to Beta, Release Candidate or Stable, changelog entries written after that build stay under Unreleased instead of being listed under it.
 - Website: `/webmcp.js` is requested with a content hash, so a browser no longer keeps an old copy for up to a week after a change.
 - Home page walkthrough: the report scene showed counts from an older version.
 

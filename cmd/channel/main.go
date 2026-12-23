@@ -145,10 +145,11 @@ func main() {
 		must(os.WriteFile(*text, []byte(s.Text()), 0o644)) // #nosec G306 -- public release list
 		must(updateCitation(*citation, s))
 		note := "No changelog entry was written for this build (commit " + r.Commit[:min(12, len(r.Commit))] + ")."
-		if p := channels.Previous(c); p != "" {
+		p := channels.Previous(c)
+		if p != "" {
 			note = "Same build as " + s.Current[p].Version + " (commit " + r.Commit[:min(12, len(r.Commit))] + "), promoted to " + channels.InfoFor(c).Name + "."
 		}
-		must(updateChangelog(*changelog, r.Version, r.Date, note))
+		must(updateChangelog(*changelog, r.Version, r.Date, note, p != ""))
 		fmt.Printf("Promoted %s to %s (%s)\n", r.Commit, channels.InfoFor(c).Name, r.Version)
 	default:
 		usage()

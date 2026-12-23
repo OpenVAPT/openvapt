@@ -22,6 +22,7 @@
     if (!m) return;
     var inside = m.contains(document.activeElement);
     m.open = false;
+    e.stopImmediatePropagation(); // one Escape closes one thing, not the Cite panel too
     if (inside) m.querySelector('summary').focus();
   });
   // The Back button can restore a page with its menu still open.

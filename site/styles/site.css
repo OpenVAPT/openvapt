@@ -62,6 +62,7 @@
   p code,li code,dd code,td code{overflow-wrap:anywhere}
   /* Long setting names and code blocks must not make a phone page scroll sideways */
   p,li,label{overflow-wrap:anywhere}
+  h1,h2,h3{overflow-wrap:break-word}
   .grid>*{min-width:0}
   :focus-visible{outline:2px solid var(--color-blue-6);outline-offset:2px;border-radius:4px}
   ::selection{background:var(--color-blue-2)}
@@ -71,8 +72,8 @@
   .wrap{@apply mx-auto w-full max-w-[1312px] px-4 md:px-8}
 
   /* Carbon UI shell header, in normal flow (scrolls away with the page) */
-  .shell{@apply relative bg-white}
-  .shell-row{@apply mx-auto w-full max-w-[1312px] px-4 md:px-8 flex min-h-16 items-center gap-x-4 py-2 lg:gap-x-8}
+  .shell{@apply bg-white}
+  .shell-row{@apply relative mx-auto w-full max-w-[1312px] px-4 md:px-8 flex min-h-16 items-center gap-x-4 py-2 lg:gap-x-8}
   .brand{@apply flex items-center gap-2.5 font-semibold text-ink text-[17px] tracking-[-.01em] hover:no-underline hover:text-ink}
   /* Main menu, wide screens: three drop-downs and one link. A drop-down is a
      disclosure element anchored under its button; it closes on a click away. */

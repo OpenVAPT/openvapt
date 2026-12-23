@@ -72,7 +72,7 @@
         </details>{{else}}{{range .Items}}<a class="nav-row" href="{{navHref $base .Path}}"{{with .Current}} aria-current="{{.}}"{{end}}>{{.Label}}</a>{{end}}{{end}}
         {{end}}
         <a class="nav-row sm:hidden" href="{{.Base}}cite.html"{{if eq .Path "cite.html"}} aria-current="page"{{end}}>How to Cite OpenVAPT</a>
-        <a class="btn btn-primary mt-4 w-full sm:hidden" href="{{.Base}}download.html">{{icon "download"}}Download</a>
+        <a class="btn btn-primary mt-4 w-full sm:hidden" href="{{.Base}}download.html"{{if eq .Path "download.html"}} aria-current="page"{{end}}>{{icon "download"}}Download</a>
       </nav>
     </details>
     </div>
