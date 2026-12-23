@@ -4,6 +4,10 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 ## [Unreleased]
 
+_No changes recorded yet._
+
+## [v0.2.0] - 2026-12-23
+
 Usability round of 2026-12-23, by AI Cybersecurity Engineers (Claude Opus 5.6) under the owner's direction, with separate fresh-context review runs by the same model and four independent reviews by OpenAI Codex (`gpt-6-sol`), which read the code without running it. The fixes made after the fourth one were checked by Claude only: on the owner's decision, for v0.2.0 only, the release did not wait for a further Codex review of them (AI-DISCLOSURE.md). It is an AI review, not a human audit.
 
 ### Added

@@ -1,16 +1,22 @@
 {
   "schema": "openvapt.channels/1",
-  "next": "v0.2.0",
+  "next": "v0.3.0",
   "current": {
-    "alpha": {
-      "channel": "alpha",
-      "version": "v0.2.0-alpha.2",
-      "commit": "0c71f0e482a8d65b9d04b4c15fb8058c1d07e2d7",
-      "date": "2026-12-10",
-      "decision": "promoted automatically: every gate passed",
+    "stable": {
+      "channel": "stable",
+      "version": "v0.2.0",
+      "commit": "29be4e3b006188c1e4441c3345518f4cb22cc6dd",
+      "date": "2026-12-23",
+      "decision": "released automatically: every gate passed",
       "evidence": [
         "CI Green: format, vet, race tests, static analysis, security and vulnerability scans",
-        "Lab Proof: every check fails on the vulnerable lab and passes on the hardened lab"
+        "Lab Proof: every check passes on the hardened lab and fails on the vulnerable lab, except the informational checks that the engine test names",
+        "New Build: commit 29be4e3b0061 has not been released as Stable",
+        "Legal Review: commit 29be4e3b0061 reviewed 2026-12-23 by AI legal reviewer (Claude Opus 5.6 sub-agent, fresh context; an AI system, not a human lawyer)",
+        "Public Release Sign-Off: the AI legal reviewer's record approves public release",
+        "Installer Test: verified install succeeds and a tampered binary is refused",
+        "Signed Release: Sigstore bundles, build provenance and SBOM on the files of v0.2.0",
+        "Workflow Run: https://github.com/OpenVAPT/openvapt/actions/runs/51284512255"
       ]
     }
   },
@@ -35,6 +41,23 @@
       "evidence": [
         "CI Green: format, vet, race tests, static analysis, security and vulnerability scans",
         "Lab Proof: every check fails on the vulnerable lab and passes on the hardened lab"
+      ]
+    },
+    {
+      "channel": "stable",
+      "version": "v0.2.0",
+      "commit": "29be4e3b006188c1e4441c3345518f4cb22cc6dd",
+      "date": "2026-12-23",
+      "decision": "released automatically: every gate passed",
+      "evidence": [
+        "CI Green: format, vet, race tests, static analysis, security and vulnerability scans",
+        "Lab Proof: every check passes on the hardened lab and fails on the vulnerable lab, except the informational checks that the engine test names",
+        "New Build: commit 29be4e3b0061 has not been released as Stable",
+        "Legal Review: commit 29be4e3b0061 reviewed 2026-12-23 by AI legal reviewer (Claude Opus 5.6 sub-agent, fresh context; an AI system, not a human lawyer)",
+        "Public Release Sign-Off: the AI legal reviewer's record approves public release",
+        "Installer Test: verified install succeeds and a tampered binary is refused",
+        "Signed Release: Sigstore bundles, build provenance and SBOM on the files of v0.2.0",
+        "Workflow Run: https://github.com/OpenVAPT/openvapt/actions/runs/51284512255"
       ]
     }
   ]

@@ -1,2 +1,2 @@
 # OpenVAPT release channels: <channel> <version> <commit> <date>
-alpha v0.2.0-alpha.2 0c71f0e482a8d65b9d04b4c15fb8058c1d07e2d7 2026-12-10
+stable v0.2.0 29be4e3b006188c1e4441c3345518f4cb22cc6dd 2026-12-23
