@@ -68,12 +68,14 @@ jobs:
       - name: Build Linux binaries
         run: make release
       - name: Installer lint (shellcheck)
-        run: shellcheck -s sh scripts/install.sh scripts/test-install.sh
+        run: shellcheck -s sh scripts/install.sh scripts/test-install.sh scripts/test-cli.sh
       - name: Installer end to end (channel fallback, Download Only, Download and Scan in a pty, --out, --dry-run, tamper refusal)
         # The --run cases use a test double that shows the real acknowledgements,
         # reads I ACCEPT from a scripted terminal (script -qec) and scans only the
         # simulated lab in memory; the runner itself is never scanned.
         run: sh scripts/test-install.sh dist/release/openvapt_linux_amd64
+      - name: Command line end to end (report folders, baseline, tampering, help, sudo; simulated lab only)
+        run: sh scripts/test-cli.sh dist/release/openvapt_linux_amd64
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"

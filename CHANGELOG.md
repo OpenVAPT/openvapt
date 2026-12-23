@@ -18,15 +18,19 @@ Usability round of 2026-12-23, by AI Cybersecurity Engineers (Claude Opus 5.6) u
 ### Changed
 
 - The terminal summary lists every Critical and High finding and counts the rest when more than 40 checks failed. It also counts Info findings. Next Steps after a scan name the commands to run.
+- CI runs a command line test on Linux (`scripts/test-cli.sh`), as a normal user and under sudo, on the simulated lab only.
 - WebMCP: `/webmcp.js` is rewritten, with `find_checks` and `read_check`. The tools `search_page`, `get_contact_options`, `list_page_dialogs` and `open_page_dialog` are gone; this site has no contact details or dialogs for them to act on.
 - Accepted findings (every result in the suppression file) are left out of the Fix First list in the HTML and Markdown reports, as in `openvapt plan`. They stay in Findings and in the counts.
 
 ### Fixed
 
-- `openvapt diff` and `--baseline` listed a check as Fixed when it had failed before and was Skipped, Incomplete or in Error this time, for example after a scan without root. Such checks are now under Not Confirmed, and so is a check that passes while a place that failed before was skipped or its site was not scanned. Still Open names the places that are new or no longer failing. Failed checks that the newer report did not run are under Not Checked instead of missing, and failures of checks the older report did not have are under New Checks. **If you relied on a Fixed list from an earlier version, compare the two reports again.**
+- `openvapt diff` and `--baseline` listed a check as Fixed when it had failed before and was Skipped, Incomplete or in Error this time, for example after a scan without root. Such checks are now under Not Confirmed, and so is a check that passes while a place that failed before was skipped, its site was not scanned, or it is missing from a scan without root after one with root. Still Open names the places that are new or no longer failing. Failed checks that the newer report did not run are under Not Checked instead of missing, and failures of checks the older report did not have are under New Checks. **If you relied on a Fixed list from an earlier version, compare the two reports again.**
+- Next steps printed by the installer and after a scan work under sudo. The default folder `~/.local/bin` is not on sudo's path on Ubuntu and others, so `sudo openvapt scan` answered "command not found"; the full path is printed now.
+- WEB-APP-001, WEB-APP-003 and WEB-APP-010 report a `.env` file they could not read as Incomplete, and WEB-APP-006 does the same for a site that did not answer on a machine with a Spring Boot application. Before, both were left out without a word. WEB-APP-002 judges permissions without opening the file.
 - `verify -h`, `diff -h`, `explain -h` and `teach -h` printed an error instead of help. Wrong usage of `diff` and `explain` now returns exit code 2, as documented, not 5.
 - Text from a report file is cleaned of control characters before `diff` and `plan` print it.
 - Website: the Teachers page, two Academy modules and one check page no longer scroll sideways on a phone.
+- Website: `/webmcp.js` is requested with a content hash, so a browser no longer keeps an old copy for up to a week after a change.
 - Home page walkthrough: the report scene showed counts from an older version.
 
 ## [v0.2.0-alpha.2] - 2026-12-10

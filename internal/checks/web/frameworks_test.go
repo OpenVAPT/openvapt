@@ -1,6 +1,8 @@
 package web
 
 import (
+	"context"
+	"errors"
 	"io/fs"
 	"net/http"
 	"strings"
@@ -216,4 +218,30 @@ func TestFrameworkWritableFolders(t *testing.T) {
 			t.Errorf("%s: got %s (%s %v), want %s", tc.name, got.Status, got.Message, got.Evidence, tc.want)
 		}
 	}
+}
+
+// Something that is there but could not be read or asked must show as
+// Incomplete. It was once left out, which made a later scan look fixed.
+func TestFrameworkGapsAreReported(t *testing.T) {
+	env := "APP_KEY=base64:x\nAPP_DEBUG=false\n"
+	f := appFake(map[string]string{"/srv/a/.env": env, "/srv/b/.env": env})
+	// The scan refuses to follow a link, one of the ways a file stays unread.
+	f.Infos["/srv/b/.env"] = sys.FileInfo{Path: "/srv/b/.env", Mode: fs.ModeSymlink | 0o777}
+	has := func(id, target string, want check.Status) {
+		t.Helper()
+		for _, r := range check.Get(id).Run(context.Background(), f) {
+			if r.Target == target && r.Status == want {
+				return
+			}
+		}
+		t.Errorf("%s has no %s result for %s: %v", id, want, target, check.Get(id).Run(context.Background(), f))
+	}
+	has("WEB-APP-001", "/srv/a/.env", check.Pass)
+	has("WEB-APP-001", "/srv/b/.env", check.Incomplete)
+	has("WEB-APP-003", "/srv/b/.env", check.Incomplete)
+	has("WEB-APP-010", "/srv/b/.env", check.Incomplete)
+
+	f = appFake(map[string]string{"/opt/api/application.properties": "management.endpoints.web.exposure.include=health\n"})
+	f.HTTPErr = map[string]error{"https://app.example.test/actuator/env": errors.New("timeout")}
+	has("WEB-APP-006", "app.example.test", check.Incomplete)
 }

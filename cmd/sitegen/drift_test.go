@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -113,5 +114,17 @@ func TestSkillVersionComesFromTheSkill(t *testing.T) {
 	body, _ := renderSkill(t.TempDir())
 	if !strings.Contains(string(body), "Version "+v+" is included in tagged releases from v0.2.0-alpha.2") {
 		t.Errorf("the skill page does not state version %s", v)
+	}
+}
+
+// Every script and stylesheet a page loads carries a content hash. A fixed
+// version string once let browsers keep an old webmcp.js after a change.
+func TestTemplatesHashTheirAssets(t *testing.T) {
+	b, err := os.ReadFile("../../site/templates/layout.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := regexp.MustCompile(`\?v=[0-9A-Za-z]`).Find(b); m != nil {
+		t.Errorf("layout.html has a fixed asset version near %q; use the asset or static function", m)
 	}
 }

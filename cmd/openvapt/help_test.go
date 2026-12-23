@@ -85,7 +85,7 @@ func TestNextStepsAreSilentWhenEverythingIsAccepted(t *testing.T) {
 	r := &report.Report{Findings: []report.Finding{f}}
 	r.Summarise()
 	var b bytes.Buffer
-	printNextSteps(&b, []string{"/tmp/report.json"}, r, false)
+	printNextSteps(&b, []string{"/tmp/report.json"}, r, false, "openvapt")
 	if b.Len() != 0 {
 		t.Fatal(b.String())
 	}
@@ -95,7 +95,7 @@ func TestNextStepsQuoteThePath(t *testing.T) {
 	r := &report.Report{Findings: []report.Finding{fnd("high", check.Fail)}}
 	r.Summarise()
 	var b bytes.Buffer
-	printNextSteps(&b, []string{"/tmp/it's $(x)/report.json"}, r, false)
+	printNextSteps(&b, []string{"/tmp/it's $(x)/report.json"}, r, false, "openvapt")
 	if !strings.Contains(b.String(), `openvapt plan '/tmp/it'\''s $(x)'`) {
 		t.Fatal(b.String())
 	}

@@ -15,18 +15,22 @@ var (
 	assetCache = map[string]string{}
 )
 
-// assetVersioned returns "assets/<name>?v=<hash>", where hash is the first
-// ten hex digits of the file's SHA-256, so a changed file gets a new URL.
-func assetVersioned(name string) string {
+// assetVersioned is staticVersioned for a file in site/static/assets.
+func assetVersioned(name string) string { return staticVersioned("assets/" + name) }
+
+// staticVersioned returns "<name>?v=<hash>" for a file in site/static, where
+// hash is the first ten hex digits of the file's SHA-256, so a changed file
+// gets a new URL and no browser keeps an old copy.
+func staticVersioned(name string) string {
 	assetMu.Lock()
 	defer assetMu.Unlock()
 	if v, ok := assetCache[name]; ok {
 		return v
 	}
-	b, err := os.ReadFile(filepath.Join("site", "static", "assets", filepath.Clean(name))) // #nosec G304 -- fixed build-time asset paths from templates
+	b, err := os.ReadFile(filepath.Join("site", "static", filepath.Clean(name))) // #nosec G304 -- fixed build-time asset paths from templates
 	must(err)
 	sum := sha256.Sum256(b)
-	v := "assets/" + name + "?v=" + hex.EncodeToString(sum[:])[:10]
+	v := name + "?v=" + hex.EncodeToString(sum[:])[:10]
 	assetCache[name] = v
 	return v
 }

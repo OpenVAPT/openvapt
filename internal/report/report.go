@@ -394,7 +394,7 @@ var Methodology = []string{
 	"Discovery: configuration files, /proc and /sys were read; a short allow-list of read-only commands was run (for example sshd -T and apt-get -s dist-upgrade, which only simulates).",
 	"Web: websites were discovered from the local web server configuration and requested through 127.0.0.1 with GET requests for fixed paths only. No forms were submitted and no attack payloads were sent.",
 	"Rating: each check carries a qualitative severity on the CVSS v3.1 scale with a representative base vector. Environmental factors on your network may raise or lower the real risk. Detective gaps such as missing logging, auditing or integrity monitoring carry a local attack vector: a missing record opens no network path, it makes a separate intrusion harder to trace.",
-	"Evidence: secrets (passwords, keys, tokens, hashes) were redacted before writing this report.",
+	"Evidence: OpenVAPT is designed to mask secrets (passwords, keys, tokens, hashes) before writing this report. Check it yourself before you share it.",
 }
 
 // Limitations are printed in every report, because an honest report says

@@ -101,15 +101,21 @@ func unjudged(old, cur *Report, p, f Finding) string {
 			return "passes, but one of its results does not"
 		}
 	}
-	// A place that was only ever skipped says nothing about the fix.
+	missing := without(targets(p, check.Fail), targets(f))
+	// A place that was only ever skipped says nothing about the fix. Neither
+	// does a skipped place that is new, when every failed place was judged.
 	onlySkipped := without(targets(p, check.Skip), targets(p, check.Fail, check.Pass))
-	if s := without(targets(f, check.Skip), onlySkipped); len(s) > 0 {
-		return "skipped this time: " + few(s)
+	skipped := without(targets(f, check.Skip), onlySkipped)
+	if len(missing) == 0 {
+		skipped = without(skipped, without(skipped, targets(p)))
+	}
+	if len(skipped) > 0 {
+		return "skipped this time: " + few(skipped)
 	}
 	var gone []string
-	for _, t := range without(targets(p, check.Fail), targets(f)) {
+	for _, t := range missing {
 		for _, site := range old.Scan.Sites {
-			if (t == site || strings.HasPrefix(t, site+"/") || strings.HasPrefix(t, site+":")) && !slices.Contains(cur.Scan.Sites, site) {
+			if onSite(t, site) && !slices.Contains(cur.Scan.Sites, site) {
 				gone = append(gone, t)
 				break
 			}
@@ -118,7 +124,17 @@ func unjudged(old, cur *Report, p, f Finding) string {
 	if len(gone) > 0 {
 		return "site not scanned this time: " + few(gone)
 	}
+	if len(missing) > 0 && old.Scan.AsRoot && !cur.Scan.AsRoot {
+		return "not listed by this scan, which did not run as root: " + few(missing)
+	}
 	return ""
+}
+
+// onSite reports whether a place belongs to a website: checks write it as
+// a.com, a.com:8443, a.com/path or "a.com on port 443".
+func onSite(place, site string) bool {
+	rest, ok := strings.CutPrefix(place, site)
+	return ok && (rest == "" || rest[0] == '/' || rest[0] == ':' || strings.HasPrefix(rest, " on port "))
 }
 
 // noLongerListed names places that failed before and are absent now, such as
