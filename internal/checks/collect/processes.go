@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/openvapt/openvapt/internal/sys"
@@ -185,11 +186,25 @@ func staleFiles(maps string) []string {
 	return out
 }
 
+var socketOwners sync.Map // per System, cached for one scan
+
 // SocketOwners maps the inode number of each socket to the processes that
 // hold it open. Process 1 comes last: with socket activation it holds the
 // socket as well as the service that answers on it. gap says why some
 // processes were not seen, or is "".
 func SocketOwners(ctx context.Context, s sys.System) (owners map[string][]Process, gap string) {
+	type result struct {
+		owners map[string][]Process
+		gap    string
+	}
+	if v, ok := socketOwners.Load(s); ok {
+		return v.(result).owners, v.(result).gap
+	}
+	defer func() {
+		if ctx.Err() == nil { // a check that ran out of time must not decide for the others
+			socketOwners.Store(s, result{owners, gap})
+		}
+	}()
 	owners = map[string][]Process{}
 	files := 0
 	var first map[string]bool // sockets of process 1

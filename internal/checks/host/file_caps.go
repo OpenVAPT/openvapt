@@ -29,20 +29,21 @@ chown fowner setfcap bpf sys_rawio mknod`)
 
 // shippedCaps lists programs that distributions ship with one of rootCaps, by
 // path below /usr. Read 2026-12-23 from the Fedora package sources (httpd,
-// shadow-utils, sssd and snapd spec files) and the openSUSE permissions
+// shadow-utils, sssd, snapd and older systemd spec files) and the openSUSE permissions
 // package (cdrecord). Programs that ship with other capabilities only, such as
 // ping, arping, clockdiff, fping, mtr-packet, dumpcap and gst-ptp-helper, need
 // no entry.
 var shippedCaps = map[string]string{
 	"bin/newuidmap": "setuid", "bin/newgidmap": "setgid", "bin/cdrecord": "sys_rawio",
-	"bin/suexec": "setuid setgid", "sbin/suexec": "setuid setgid",
+	"bin/systemd-detect-virt": "dac_override sys_ptrace",
+	"bin/suexec":              "setuid setgid", "sbin/suexec": "setuid setgid",
 	"libexec/sssd/sssd_pam": "dac_read_search", "libexec/sssd/ldap_child": "dac_read_search",
 	"libexec/sssd/krb5_child": "dac_read_search setuid setgid", "libexec/sssd/selinux_child": "setuid setgid",
 	"lib/snapd/snap-confine":     snapConfineCaps,
 	"libexec/snapd/snap-confine": snapConfineCaps,
 }
 
-const snapConfineCaps = "chown dac_override dac_read_search fowner sys_ptrace sys_admin"
+const snapConfineCaps = "chown dac_override dac_read_search fowner setgid setuid sys_ptrace sys_admin"
 
 // fileCaps is a decoded security.capability attribute.
 type fileCaps struct {
@@ -104,7 +105,7 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
 		Summary:   "Looks for programs that carry a part of root's powers as a file capability strong enough to become root.",
 		Rationale: "A file capability gives everybody who starts a program one part of root's powers. That is better than the SUID bit when the part is small, such as opening raw sockets for ping. Some parts are as good as all of root: a program with cap_setuid can become root, and one with cap_dac_override can change any file. On an interpreter such as python or perl, any script gets that power. Such a program looks like any other in a listing, because ls does not show capabilities.",
-		Detection: "Reads the capability attribute (security.capability) of the executable files found in /bin, /sbin, /usr/bin, /usr/sbin, /usr/libexec and /usr/lib, with the same limits and skipped folders as HOST-FS-016; the files are not opened. Fails when a program may use cap_setuid, cap_setgid, cap_dac_override, cap_dac_read_search, cap_sys_admin, cap_sys_ptrace, cap_sys_module, cap_chown, cap_fowner, cap_setfcap, cap_bpf, cap_sys_rawio or cap_mknod. Left out are programs that distributions ship that way, each with only its own capabilities and in its own folder: newuidmap, newgidmap, suexec, snap-confine, cdrecord and four helpers of sssd. Other capabilities, such as cap_net_raw on ping, are listed and do not fail. Capabilities that count only inside a user namespace are noted, because the kernel ignores them on the host. Programs outside these folders, for example in /usr/local or /opt, are not looked at.",
+		Detection: "Reads the capability attribute (security.capability) of the executable files found in /bin, /sbin, /usr/bin, /usr/sbin, /usr/libexec and /usr/lib, with the same limits and skipped folders as HOST-FS-016; the files are not opened. Fails when a program may use cap_setuid, cap_setgid, cap_dac_override, cap_dac_read_search, cap_sys_admin, cap_sys_ptrace, cap_sys_module, cap_chown, cap_fowner, cap_setfcap, cap_bpf, cap_sys_rawio or cap_mknod. Left out are programs that distributions ship that way, each with only its own capabilities and in its own folder: newuidmap, newgidmap, suexec, snap-confine, systemd-detect-virt, cdrecord and four helpers of sssd. A program that only its owner or group may start is listed with that owner and group. Other capabilities, such as cap_net_raw on ping, are listed and do not fail. Capabilities that count only inside a user namespace are noted, because the kernel ignores them on the host. Programs outside these folders, for example in /usr/local or /opt, are not looked at.",
 		Fix:       "For each listed program find out who set the capability and why. Remove it with  setcap -r <path> . If a service needs the power, give it to that one service instead: AmbientCapabilities= and CapabilityBoundingSet= in its systemd unit. Never set a capability on an interpreter or a shell. If nobody can explain an entry, treat the server as possibly broken into. Caution: a package can set the capability again when it is updated.",
 		Verify:    "getcap -r /usr/bin /usr/sbin /usr/libexec /usr/lib 2>/dev/null  shows no program with the listed capabilities.",
 		Refs: []check.Ref{
@@ -150,6 +151,9 @@ func init() {
 					line := f.Path + ": " + strings.Join(powers, ", ")
 					if isInterpreter(path.Base(f.Path)) {
 						line += " on an interpreter, so any script gets it"
+					}
+					if m := f.Mode.Perm(); m&0o001 == 0 {
+						line += fmt.Sprintf(" (mode %s, uid %d, gid %d: not everybody may start it)", perm(m), f.UID, f.GID)
 					}
 					bad = append(bad, line)
 				case len(c.Permitted) > 0:

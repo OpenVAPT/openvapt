@@ -159,7 +159,8 @@ func hostReadsVulnerable(f *sys.Fake) {
 	// HOST-SSH-019 and HOST-SSH-020.
 	for k, v := range f.Commands {
 		if strings.HasPrefix(k, "sshd -T") {
-			f.Commands[k] = strings.Replace(v, "kexalgorithms ", "kexalgorithms diffie-hellman-group-exchange-sha256,", 1)
+			f.Commands[k] = strings.Replace(v, "kexalgorithms ", "kexalgorithms diffie-hellman-group-exchange-sha256,", 1) +
+				"hostkey /etc/ssh/ssh_host_rsa_key\nhostkey /etc/ssh/ssh_host_dsa_key\n"
 		}
 	}
 	file(f, "/etc/ssh/moduli", moduli(2047, 2047, 3071, 4095), 0o644)

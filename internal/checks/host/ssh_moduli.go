@@ -92,11 +92,8 @@ func parseHostKey(text string) (hostKey, error) {
 }
 
 // offersKey reports whether sshd uses a host key of this type, going by its
-// list of algorithms. An unknown list counts as yes.
+// list of algorithms. The list must be a full one, see fullList.
 func offersKey(algo, list string) bool {
-	if list == "" || strings.ContainsAny(list[:1], "+-^") {
-		return true
-	}
 	names := []string{algo}
 	if algo == "ssh-rsa" {
 		names = append(names, "rsa-sha2-256", "rsa-sha2-512")
@@ -106,6 +103,12 @@ func offersKey(algo, list string) bool {
 		return slices.ContainsFunc(names, func(a string) bool { m, err := path.Match(n, a); return m || err != nil })
 	})
 }
+
+// fullList reports whether an algorithm setting names every method, and does
+// not only change a default that cannot be seen.
+func fullList(list string) bool { return list != "" && !strings.ContainsAny(list[:1], "+-^") }
+
+const hostKeyFiles = "/etc/ssh/ssh_host_*_key"
 
 var (
 	refModuli5   = check.Ref{Title: "moduli(5), OpenBSD manual pages", URL: "https://man.openbsd.org/moduli.5"}
@@ -123,7 +126,7 @@ func init() {
 		Summary:   "Checks the file of prime numbers that sshd uses for the Diffie-Hellman group exchange for primes below 3072 bits.",
 		Rationale: "With the group exchange methods the client asks for a size and sshd picks a prime from /etc/ssh/moduli. The file that comes with OpenSSH holds primes of 2048 bits as well, and a client that asks for them gets one. This is a small weakness, not an emergency: NIST accepts 2048 bits (a strength of 112 bits) until the end of 2030 and no longer after that, while the German BSI already asks for at least 3000 bits. A recorded session can be attacked years later.",
 		Detection: "Reads kexalgorithms from the effective sshd configuration and, when a diffie-hellman-group-exchange method is offered, reads /etc/ssh/moduli and fails when it lists a prime below 3072 bits (3071 in the file, which counts from zero). Passes when no such method is offered, which is the default of OpenSSH since 10.0. When the method list cannot be seen, as in a scan without root, and the file holds short primes, the result is incomplete.",
-		Fix:       "Simplest: stop offering the method. Set  KexAlgorithms -diffie-hellman-group-exchange-*  in /etc/ssh/sshd_config, run  sshd -t  and reload sshd; current clients use other methods. Or keep only the long primes:  awk '$5 >= 3071' /etc/ssh/moduli > /etc/ssh/moduli.new , check that the new file is not empty, then  mv /etc/ssh/moduli.new /etc/ssh/moduli . An update of the package can bring the short ones back. Keep your session open until a new login works.",
+		Fix:       "Simplest: stop offering the method. Set  KexAlgorithms -diffie-hellman-group-exchange-*  in /etc/ssh/sshd_config, run  sshd -t  and reload sshd; current clients use other methods. On Red Hat, Fedora and related systems the system-wide crypto policy sets the list first, so put the line in a file that sorts before it, such as /etc/ssh/sshd_config.d/40-kex.conf . Or keep only the long primes:  awk '$5 >= 3071' /etc/ssh/moduli > /etc/ssh/moduli.new , check that the new file is not empty, then  mv /etc/ssh/moduli.new /etc/ssh/moduli . An update of the package can bring the short ones back. Keep your session open until a new login works.",
 		Verify:    "sshd -T | grep -i '^kexalgorithms'  shows no group-exchange method, or  awk '$5 < 3071 && !/^#/' /etc/ssh/moduli  prints nothing.",
 		Refs:      []check.Ref{refModuli5, refRFC8270, refNIST80057, refBSI021024, {Title: "OpenSSH release notes (sshd no longer offers finite field Diffie-Hellman by default)", URL: "https://www.openssh.com/releasenotes.html"}},
 		Standards: check.Standards{CWE: []string{"CWE-326"}, OWASP: []string{"A04:2025"}, NIST: []string{"SC-8", "SC-12", "SC-13"}, CISTopic: "SSH server configuration: key exchange algorithms"},
@@ -133,7 +136,7 @@ func init() {
 				return []check.Result{check.SkipR("sshd", "SSH daemon configuration not found")}
 			}
 			kex := cfg["kexalgorithms"]
-			known := kex != "" && !strings.ContainsAny(kex[:1], "+-^")
+			known := fullList(kex)
 			if known && !strings.Contains(kex, "diffie-hellman-group-exchange-") {
 				return []check.Result{check.PassR("sshd", "No Diffie-Hellman group exchange method is offered, so the file is not used")}
 			}
@@ -143,7 +146,7 @@ func init() {
 			text, st := readState(ctx, s, moduliFile)
 			switch st {
 			case fileMissing:
-				return []check.Result{check.PassR(moduliFile, "The file does not exist, so sshd uses its built-in groups of 2048 bits or more, chosen by what the client allows")}
+				return []check.Result{check.PassR(moduliFile, "The file does not exist, so sshd uses a built-in group: 4096 bits or more, or 2048 bits for a client that accepts less than 3072")}
 			case fileUnreadable:
 				return []check.Result{check.IncompleteR(moduliFile, "The file could not be read in full")}
 			}
@@ -180,17 +183,29 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N",
 		Summary:   "Checks the type and size of the keys with which this server proves who it is, for DSA and for RSA below 3072 bits.",
 		Rationale: "Clients recognise a server by its host key. Whoever can work out the private half can pose as the server and read what is typed, passwords included. DSA keys in SSH have 1024 bits, NIST no longer approves DSA for new signatures (FIPS 186-5), and OpenSSH removed it. RSA with 2048 bits is not broken: NIST accepts it until the end of 2030 and no longer after that, and the German BSI asks for at least 3000 bits. A host key often stays in use for ten years, so a short one is worth replacing at the next chance.",
-		Detection: "Reads the public files /etc/ssh/ssh_host_*_key.pub and nothing of the private keys. Fails for a DSA key and for an RSA key below 3072 bits. A key whose type is missing from hostkeyalgorithms in the effective sshd configuration is not used, so it is noted and does not fail. Only the file name, type and size are reported.",
+		Detection: "Reads the public files /etc/ssh/ssh_host_*_key.pub and nothing of the private keys. Fails for a DSA key and for an RSA key below 3072 bits that sshd uses. A key is noted only when no HostKey line names it or when hostkeyalgorithms leaves out its type, both in the effective sshd configuration. When these settings cannot be seen, as in a scan without root, or when a HostKey line names a file elsewhere, the result is incomplete. Only the file name, type and size are reported.",
 		Fix:       "Most servers also have an Ed25519 key, which current clients prefer. To replace the RSA key:  ssh-keygen -t rsa -b 3072 -f /etc/ssh/ssh_host_rsa_key -N ''  (it asks before it replaces the file), then reload sshd. For DSA, delete /etc/ssh/ssh_host_dsa_key and its .pub file and any HostKey line that names it. Caution: clients that know the old key show a warning at the next login. Tell your users first and give them the new fingerprint from  ssh-keygen -lf /etc/ssh/ssh_host_rsa_key.pub .",
 		Verify:    "for f in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf \"$f\"; done  shows no DSA key and no RSA key below 3072.",
 		Refs:      []check.Ref{{Title: "NIST SP 800-131A Rev. 2, Transitioning the Use of Cryptographic Algorithms and Key Lengths", URL: "https://csrc.nist.gov/pubs/sp/800/131/a/r2/final"}, refNIST80057, {Title: "NIST FIPS 186-5, Digital Signature Standard", URL: "https://csrc.nist.gov/pubs/fips/186-5/final"}, refBSI021021, refSSHDManual},
 		Standards: check.Standards{CWE: []string{"CWE-326"}, OWASP: []string{"A04:2025"}, NIST: []string{"SC-12", "SC-13", "IA-3"}, CISTopic: "SSH server configuration: host keys"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
-			files, unread := readAll(ctx, s, "/etc/ssh/ssh_host_*_key.pub")
-			if len(files)+len(unread) == 0 {
+			files, unread := readAll(ctx, s, hostKeyFiles+".pub")
+			private, _ := s.Glob(hostKeyFiles) // names only
+			if len(files)+len(unread)+len(private) == 0 {
 				return []check.Result{check.SkipR("/etc/ssh", "No SSH host key was found")}
 			}
 			cfg, _ := collect.SSHD(ctx, s)
+			algos, inUse := cfg["hostkeyalgorithms"], strings.Fields(cfg["hostkey"])
+			for _, p := range inUse {
+				if ok, err := path.Match(hostKeyFiles, strings.TrimSuffix(p, ".pub")); !ok || err != nil {
+					unread = append(unread, p+" (a host key in another place, which this check does not read)")
+				}
+			}
+			for _, p := range private {
+				if slices.Contains(inUse, p) && !exists(s, p+".pub") {
+					unread = append(unread, p+" (no public half beside it, and the private key is never read)")
+				}
+			}
 			var bad, notes []string
 			for _, f := range files {
 				k, err := parseHostKey(f.Text)
@@ -203,19 +218,23 @@ func init() {
 					line, weak = fmt.Sprintf("%s, %d bits", line, k.bits), k.bits < 3072
 				}
 				switch {
-				case weak && offersKey(k.algo, cfg["hostkeyalgorithms"]):
-					bad = append(bad, line)
-				case weak:
-					notes = append(notes, line+", not offered by sshd")
-				default:
+				case !weak:
 					notes = append(notes, line)
+				case len(inUse) > 0 && !slices.Contains(inUse, f.Path) && !slices.Contains(inUse, strings.TrimSuffix(f.Path, ".pub")):
+					notes = append(notes, line+", not named by a HostKey line, so not used")
+				case fullList(algos) && !offersKey(k.algo, algos):
+					notes = append(notes, line+", not offered by sshd")
+				case !fullList(algos) || len(inUse) == 0:
+					unread = append(unread, line+", but whether sshd uses it could not be seen")
+				default:
+					bad = append(bad, line)
 				}
 			}
 			switch {
 			case len(bad) > 0:
 				return []check.Result{check.FailR("/etc/ssh", "The server proves its identity with a weak key", bad...)}
 			case len(unread) > 0:
-				return []check.Result{check.IncompleteR("/etc/ssh", "Some public host keys could not be read", unread...)}
+				return []check.Result{check.IncompleteR("/etc/ssh", "Some host keys could not be judged. Run the scan as root", unread...)}
 			}
 			return []check.Result{check.PassR("/etc/ssh", "No weak SSH host key is in use", notes...)}
 		},

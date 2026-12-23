@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -66,6 +67,13 @@ func TestStatInStaysInTheFolder(t *testing.T) {
 	}
 	if _, err := s.StatIn(filepath.Join(top, "gone"), "x"); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("missing folder: %v", err)
+	}
+	pipe := filepath.Join(top, "pipe")
+	must(syscall.Mkfifo(pipe, 0o600))
+	for _, notFolder := range []string{pipe, filepath.Join(top, "outside")} {
+		if _, err := s.StatIn(notFolder, "x"); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s: %v", notFolder, err)
+		}
 	}
 }
 

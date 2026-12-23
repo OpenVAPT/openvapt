@@ -67,7 +67,7 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N",
 		Summary:   "Checks who may read the files in which command line tools keep passwords, tokens and typed commands.",
 		Rationale: "Cloud, container, Git and database tools store their keys in small files in the home folder, and shells and database clients store what was typed, often with a password in it. If another account can read such a file, one hacked website or service account is enough to reach the cloud account, the cluster or the database.",
-		Detection: "Looks at the owner and permissions, never the contents, of these files in the home folder of each account in /etc/passwd: " + strings.Join(homeSecretFiles, ", ") + ". Fails when the group or others may read or write one, or when it belongs to neither the account nor root. A file in a home folder that lets only its owner in cannot be reached by others, so its permissions are noted and do not fail; folders between the two, such as .aws, are not judged. A link that leads out of the home folder is not followed and is noted. Accounts from a directory service are not covered.",
+		Detection: "Looks at the owner and permissions, never the contents, of these files in the home folder of each account in /etc/passwd: " + strings.Join(homeSecretFiles, ", ") + ". Fails when the group or others may read or write one, or when it belongs to neither the account nor root. A file in a home folder that lets only its owner in cannot be reached by others, so its permissions are noted and do not fail; folders between the two, such as .aws, are not judged. A link that has an absolute path or leads out of the home folder is not followed and is noted. Accounts from a directory service are not covered.",
 		Fix:       "chmod 600 <file>  and, when the owner is wrong,  chown <account>: <file>  for each listed file. If others could read a credential, treat it as copied: create a new key, token or password and revoke the old one. Remove passwords from a history file, and pass them to tools through a prompt or a protected file from now on.",
 		Verify:    "stat -c '%a %U %n' <file>  shows 600 and the name of the account.",
 		Refs: []check.Ref{
@@ -76,7 +76,7 @@ func init() {
 			{Title: "PostgreSQL documentation, The Password File", URL: "https://www.postgresql.org/docs/current/libpq-pgpass.html"},
 			refNISTIA5,
 		},
-		Standards: check.Standards{CWE: []string{"CWE-732", "CWE-522"}, OWASP: []string{"A04:2025"}, NIST: []string{"IA-5", "AC-3", "AC-6"}, CISTopic: "Protect credential files in home folders (CIS Controls v8.1 3.3)"},
+		Standards: check.Standards{CWE: []string{"CWE-732", "CWE-522"}, OWASP: []string{"A01:2025"}, NIST: []string{"IA-5", "AC-3", "AC-6"}, CISTopic: "Protect credential files in home folders (CIS Controls v8.1 3.3)"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			text, st := readState(ctx, s, "/etc/passwd")
 			if st != fileRead {
@@ -102,6 +102,9 @@ func init() {
 					unread = append(unread, h.dir)
 					continue
 				}
+				if !dir.IsDir {
+					continue // such as /dev/null, which some systems give to service accounts
+				}
 				partly := false
 				for _, rel := range homeSecretFiles {
 					f, err := s.StatIn(h.dir, rel)
@@ -110,7 +113,7 @@ func init() {
 					case errors.Is(err, fs.ErrNotExist):
 						continue
 					case errors.Is(err, sys.ErrOutside):
-						notes = append(notes, p+" is a link that leads out of the home folder and was not followed")
+						notes = append(notes, p+" is a link with an absolute path or out of the home folder, and was not followed")
 						continue
 					case err != nil:
 						partly = true

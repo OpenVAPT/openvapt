@@ -46,7 +46,7 @@ func init() {
 				return []check.Result{check.IncompleteR("/proc/net", "One or more socket tables were unreadable or partial")}
 			}
 			var pub, local []string
-			owners, _ := collect.SocketOwners(ctx, s)
+			owners, gap := collect.SocketOwners(ctx, s)
 			for _, l := range ls {
 				if l.Public() {
 					pub = append(pub, l.String()+label(l.Port)+program(l, owners))
@@ -57,6 +57,9 @@ func init() {
 			ev := append([]string{fmt.Sprintf("network-reachable: %d", len(pub))}, pub...)
 			ev = append(ev, fmt.Sprintf("local only: %d", len(local)))
 			ev = append(ev, local...)
+			if gap != "" {
+				ev = append(ev, "some program names are missing: "+gap)
+			}
 			return []check.Result{check.PassR("sockets", fmt.Sprintf("%d listening sockets, %d reachable from the network", len(ls), len(pub)), ev...)}
 		},
 	})

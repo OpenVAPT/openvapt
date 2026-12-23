@@ -415,7 +415,9 @@ func parseSSHFileM(ctx context.Context, s sys.System, path string, cfg map[strin
 			}
 			continue
 		}
-		if _, seen := cfg[k]; !seen {
+		if k == "hostkey" { // one line for each key
+			cfg[k] = strings.TrimSpace(cfg[k] + " " + v)
+		} else if _, seen := cfg[k]; !seen {
 			cfg[k] = v
 		}
 	}
@@ -452,6 +454,9 @@ func sshKeyword(raw string) (string, string, bool) {
 	for i := range f {
 		f[i] = strings.Trim(f[i], `"`)
 	}
+	if k == "hostkey" { // a file name
+		return k, f[0], true
+	}
 	return k, strings.ToLower(strings.Join(f, " ")), true
 }
 
@@ -471,7 +476,9 @@ func parseKV(text string) map[string]string {
 			continue
 		}
 		k := strings.ToLower(f[0])
-		if _, ok := m[k]; !ok {
+		if k == "hostkey" {
+			m[k] = strings.TrimSpace(m[k] + " " + f[1])
+		} else if _, ok := m[k]; !ok {
 			m[k] = strings.ToLower(strings.Join(f[1:], " "))
 		}
 	}

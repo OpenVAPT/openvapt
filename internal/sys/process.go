@@ -49,6 +49,12 @@ func (l *Live) Readlink(path string) (string, error) {
 // StatIn returns the metadata of the file rel in the folder root. Links are
 // followed only while they stay inside root (see System).
 func (l *Live) StatIn(root, rel string) (FileInfo, error) {
+	// Opening a pipe would wait for ever, and opening a device can change it.
+	if st, err := os.Stat(root); err != nil {
+		return FileInfo{}, err
+	} else if !st.IsDir() {
+		return FileInfo{}, fs.ErrNotExist
+	}
 	r, err := os.OpenRoot(root)
 	if err != nil {
 		return FileInfo{}, err
@@ -97,12 +103,12 @@ func (f *Fake) Readlink(p string) (string, error) {
 }
 
 // StatIn is Stat, except that a link out of root is refused as the live
-// system refuses it. A folder with no entry in Infos does not exist.
+// system refuses it. A folder needs an entry in Infos.
 func (f *Fake) StatIn(root, rel string) (FileInfo, error) {
 	if f.Denied[root] {
 		return FileInfo{}, fs.ErrPermission
 	}
-	if _, ok := f.Infos[root]; !ok {
+	if i, ok := f.Infos[root]; !ok || !i.IsDir {
 		return FileInfo{}, fs.ErrNotExist
 	}
 	p := root

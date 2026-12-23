@@ -149,9 +149,13 @@ func TestSocketOwners(t *testing.T) {
 	if ps := ls[1].Owners(owners); len(ps) != 0 {
 		t.Errorf("a socket of the kernel (inode 0) has owners: %v", ps)
 	}
-	f.Denied = map[string]bool{"/proc/9/fd/3": true}
-	if _, gap := SocketOwners(context.Background(), f); gap == "" {
-		t.Error("an unreadable descriptor leaves no gap")
+	denied := &sys.Fake{Files: f.Files, Links: f.Links, Denied: map[string]bool{"/proc/9/fd/3": true}}
+	late, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, ctx := range []context.Context{late, context.Background(), context.Background()} {
+		if _, gap := SocketOwners(ctx, denied); gap == "" || ctx != late && strings.Contains(gap, "limit") {
+			t.Errorf("an unreadable descriptor leaves the gap %q", gap)
+		}
 	}
 	if n := (Process{Exe: "/memfd:runc_cloned:/proc/self/exe"}).Name(); n != "runc_cloned" {
 		t.Errorf("memory-only program is called %q", n)

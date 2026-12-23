@@ -8,155 +8,102 @@ import (
 	"strings"
 )
 
-// A small reader for polkit rule files. They are JavaScript, and a text
-// search cannot tell "wheel may do this" from "anyone may do this". Each rule
-// is therefore worked out for one ordinary account and one action. The reader
-// knows the parts of the language that rules use (conditions, comparisons,
-// text and list searches, helper functions, switch). Whatever it does not
-// know, such as a loop or a helper program, has the value jsUnknown, and a
-// condition on it counts as "may be true, may be false". Nothing is executed.
+// A strict reader for polkit rule files. They are JavaScript, and a text
+// search cannot tell "wheel may do this" from "anyone may do this". The rules
+// that distributions ship, and most that administrators write, use one small
+// shape: conditions on the action, the account and its groups, and a result.
+// The reader knows that shape and nothing else. A file with anything else in
+// it is not understood as a whole, and the check says so: it never guesses.
+// Nothing is executed.
+
+// polkitRequest is one question to polkit: may an ordinary account do action?
+type polkitRequest struct {
+	action  string
+	console bool
+	vars    map[string]bool
+}
 
 type (
-	jsUnknown struct{}
-	jsList    struct {
-		items   []any
-		unknown bool // the content is not known
-	}
-	jsFunc struct {
-		params []string
-		body   []jsStmt
-		scope  *jsScope
-	}
-	// jsObject is one of the objects polkit provides: a method or property
-	// is looked up by name.
-	jsObject struct {
-		props   map[string]any
-		methods map[string]func(args []any) any
-	}
-	jsScope struct {
-		vars   map[string]any
-		parent *jsScope
-		run    *jsRun
-	}
-	// jsRun is the state shared by all rule files.
-	jsRun struct {
-		maybe int // above 0 inside a branch that may not be taken
-		depth int
-		steps int
-	}
-	jsExpr func(*jsScope) any
-	jsStmt func(*jsScope) jsOutcome
-	// jsOutcome says how a statement can end: go on to the next one, leave a
-	// switch, or return one of vals.
-	jsOutcome struct {
-		next, brk bool
-		vals      []any
-	}
+	polkitCond func(*polkitRequest) bool
+	// polkitStep returns the answer of a statement, and whether it ends the
+	// rule. An empty answer hands the request to the next rule.
+	polkitStep func(*polkitRequest) (answer string, done bool)
 )
-
-const (
-	jsMaxDepth = 200
-	jsMaxSteps = 200000 // function calls, for all rules and actions together
-	jsMaxText  = 65536  // bytes in a joined text
-)
-
-func (s *jsScope) find(name string) *jsScope {
-	for ; s != nil; s = s.parent {
-		if _, ok := s.vars[name]; ok {
-			return s
-		}
-	}
-	return nil
-}
-
-func (s *jsScope) set(name string, v any) {
-	if s.run.maybe > 0 {
-		v = jsUnknown{}
-	}
-	s.vars[name] = v
-}
-
-// ---------- words ----------
 
 type jsToken struct {
-	kind byte // 'i' name, 's' text, 'n' number, 'r' pattern, 'p' sign, 0 end
+	kind byte // 'i' name, 's' text, 'x' text with an escape, 'n' number, 'r' pattern, 'p' sign, 0 end
 	text string
 	line bool // first on its line
 }
 
-var errJS = errors.New("unsupported script")
+// errPolkit is raised, inside this file only, at the first thing that is not
+// understood.
+var errPolkit = errors.New("not a rule of the known shape")
 
 var jsSigns = []string{"===", "!==", "=>", "==", "!=", "<=", ">=", "&&", "||", "++", "--", "+=", "-="}
 
-func jsTokens(src string) ([]jsToken, error) {
+var polkitResults = map[string]string{
+	"YES": "yes", "NO": "no", "AUTH_SELF": "auth_self", "AUTH_SELF_KEEP": "auth_self_keep",
+	"AUTH_ADMIN": "auth_admin", "AUTH_ADMIN_KEEP": "auth_admin_keep", "NOT_HANDLED": "",
+}
+
+func jsName(c byte) bool {
+	return c == '_' || c == '$' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
+
+// jsTokens splits a script into words and drops the comments.
+func jsTokens(src string) []jsToken {
 	var out []jsToken
 	line := true
-	add := func(kind byte, text string) {
-		out = append(out, jsToken{kind, text, line})
-		line = false
-	}
-	isName := func(c byte) bool {
-		return c == '_' || c == '$' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
-	}
 	for i := 0; i < len(src); {
-		c := src[i]
+		c, j := src[i], i+1
 		switch {
 		case c == '\n':
-			line = true
-			i++
+			line, i = true, j
+			continue
 		case c == ' ' || c == '\t' || c == '\r':
-			i++
+			i = j
+			continue
 		case strings.HasPrefix(src[i:], "//"):
 			for i < len(src) && src[i] != '\n' {
 				i++
 			}
+			continue
 		case strings.HasPrefix(src[i:], "/*"):
 			end := strings.Index(src[i+2:], "*/")
 			if end < 0 {
-				return out, errJS
+				panic(errPolkit)
 			}
 			line = line || strings.Contains(src[i:i+2+end], "\n")
 			i += end + 4
+			continue
+		}
+		t := jsToken{kind: 'p', line: line}
+		switch {
 		case c == '"' || c == '\'':
-			var b strings.Builder
-			j := i + 1
-			for ; j < len(src) && src[j] != c; j++ {
-				if src[j] == '\n' {
-					return out, errJS
-				}
-				if src[j] == '\\' && j+1 < len(src) {
+			t.kind = 's'
+			for ; j < len(src) && src[j] != c && src[j] != '\n'; j++ {
+				if src[j] == '\\' {
+					t.kind = 'x'
 					j++
-					if strings.IndexByte("nrtbfv0xu\n", src[j]) >= 0 {
-						return out, errJS // not used in names of actions or groups
-					}
 				}
-				b.WriteByte(src[j])
 			}
-			if j >= len(src) {
-				return out, errJS
+			if j >= len(src) || src[j] != c {
+				panic(errPolkit)
 			}
-			add('s', b.String())
-			i = j + 1
-		case c >= '0' && c <= '9':
-			j := i
-			for j < len(src) && (isName(src[j]) || src[j] == '.') {
-				j++
+			t.text = src[i+1 : j]
+			j++
+		case jsName(c):
+			for t.kind = 'i'; j < len(src) && jsName(src[j]); j++ {
 			}
-			add('n', src[i:j])
-			i = j
-		case isName(c):
-			j := i
-			for j < len(src) && isName(src[j]) {
-				j++
+			if c >= '0' && c <= '9' {
+				t.kind = 'n'
 			}
-			add('i', src[i:j])
-			i = j
-		case c == '/' && jsPatternMayStart(out):
-			j, class := i+1, false
-			for ; j < len(src) && (src[j] != '/' || class); j++ {
+			t.text = src[i:j]
+		case c == '/' && (len(out) == 0 || out[len(out)-1].kind == 'p' && !strings.Contains(")]}", out[len(out)-1].text)):
+			class := false
+			for ; j < len(src) && src[j] != '\n' && (src[j] != '/' || class); j++ {
 				switch src[j] {
-				case '\n':
-					return out, errJS
 				case '\\':
 					j++
 				case '[':
@@ -165,897 +112,527 @@ func jsTokens(src string) ([]jsToken, error) {
 					class = false
 				}
 			}
-			if j >= len(src) {
-				return out, errJS
+			if j >= len(src) || src[j] != '/' {
+				panic(errPolkit)
 			}
-			k := j + 1
-			for k < len(src) && isName(src[k]) {
-				k++
+			t.kind, t.text = 'r', src[i+1:j]
+			if j++; j < len(src) && src[j] == 'i' {
+				t.text = "(?i)" + t.text
+				j++
 			}
-			pat := src[i+1 : j]
-			if strings.Contains(src[j+1:k], "i") {
-				pat = "(?i)" + pat
+			if j < len(src) && jsName(src[j]) {
+				panic(errPolkit) // another flag
 			}
-			add('r', pat)
-			i = k
-		case c < 0x20 || c >= 0x7f || strings.IndexByte("`@#", c) >= 0:
-			return out, errJS
 		default:
-			sign := src[i : i+1]
+			t.text = src[i:j]
 			for _, s := range jsSigns {
 				if strings.HasPrefix(src[i:], s) {
-					sign = s
+					t.text, j = s, i+len(s)
 					break
 				}
 			}
-			add('p', sign)
-			i += len(sign)
+		}
+		out = append(out, t)
+		line, i = false, j
+	}
+	return out
+}
+
+type polkitParser struct {
+	toks            []jsToken
+	at, depth       int
+	action, subject string // what the rule calls its two parameters
+	vars            map[string]bool
+}
+
+func (p *polkitParser) peek() jsToken {
+	if p.at < len(p.toks) {
+		return p.toks[p.at]
+	}
+	return jsToken{line: true}
+}
+
+func (p *polkitParser) next(kind byte) string {
+	t := p.peek()
+	if t.kind != kind {
+		panic(errPolkit)
+	}
+	p.at++
+	return t.text
+}
+
+// is reports whether the next tokens are these names and signs, and take
+// steps over them if so.
+func (p *polkitParser) is(texts ...string) bool {
+	for i, x := range texts {
+		if p.at+i >= len(p.toks) || p.toks[p.at+i].text != x || p.toks[p.at+i].kind != 'i' && p.toks[p.at+i].kind != 'p' {
+			return false
 		}
 	}
-	return out, nil
+	return true
 }
 
-// jsPatternMayStart tells a pattern from a division by the word before it.
-func jsPatternMayStart(out []jsToken) bool {
-	if len(out) == 0 {
-		return true
+func (p *polkitParser) take(texts ...string) bool {
+	ok := p.is(texts...)
+	if ok {
+		p.at += len(texts)
 	}
-	t := out[len(out)-1]
-	return t.kind == 'p' && t.text != ")" && t.text != "]" && t.text != "}" || t.kind == 'i' && t.text == "return"
+	return ok
 }
 
-// ---------- grammar ----------
-
-type jsParser struct {
-	toks  []jsToken
-	pos   int
-	depth int
-}
-
-func (p *jsParser) peek() jsToken {
-	if p.pos < len(p.toks) {
-		return p.toks[p.pos]
+func (p *polkitParser) need(texts ...string) {
+	if !p.take(texts...) {
+		panic(errPolkit)
 	}
-	return jsToken{}
 }
 
-// is reports whether the next word is a sign or a name equal to text.
-func (p *jsParser) is(text string) bool {
-	t := p.peek()
-	return (t.kind == 'p' || t.kind == 'i') && t.text == text
+// end accepts the end of a statement. Without a semicolon only a name may
+// follow on the next line: a sign there would continue the statement.
+func (p *polkitParser) end() {
+	if t := p.peek(); !p.take(";") && !p.is("}") && t.kind != 0 && (!t.line || t.kind != 'i') {
+		panic(errPolkit)
+	}
 }
 
-func (p *jsParser) take(text string) bool {
-	if p.is(text) {
-		p.pos++
-		return true
+// group steps over what stands between a bracket and its partner.
+func (p *polkitParser) group(open, end string) []jsToken {
+	p.need(open)
+	from := p.at
+	for n := 1; ; p.at++ {
+		switch {
+		case p.peek().kind == 0:
+			panic(errPolkit)
+		case p.is(open):
+			n++
+		case p.is(end):
+			if n--; n == 0 {
+				p.at++
+				return p.toks[from : p.at-1]
+			}
+		}
+	}
+}
+
+// polkitFileRules returns the rules that one file adds, or ok = false when
+// the file holds anything that is not understood.
+func polkitFileRules(f textFile, pkla polkitRule) (rules []polkitRule, ok bool) {
+	defer func() {
+		if r := recover(); r != nil {
+			if r != any(errPolkit) {
+				panic(r)
+			}
+			rules, ok = nil, false
+		}
+	}()
+	p := &polkitParser{toks: jsTokens(f.Text)}
+	for p.peek().kind != 0 {
+		switch {
+		case p.take(";"):
+			continue
+		case p.take("polkit", ".", "addAdminRule"): // who is asked for a password
+			p.group("(", ")")
+		default:
+			p.need("polkit", ".", "addRule", "(")
+			rules = append(rules, p.rule(f.Path, pkla))
+			p.need(")")
+		}
+		p.end()
+	}
+	return rules, true
+}
+
+// rule reads function(action, subject) { ... }.
+func (p *polkitParser) rule(file string, pkla polkitRule) polkitRule {
+	p.need("function", "(")
+	p.action, p.subject, p.vars = "", "", map[string]bool{}
+	if !p.is(")") {
+		p.action = p.next('i')
+		if p.take(",") {
+			p.subject = p.next('i')
+		}
+	}
+	p.need(")")
+	if p.action == p.subject && p.action != "" || p.action == "polkit" || p.subject == "polkit" {
+		panic(errPolkit)
+	}
+	from := p.at
+	body := p.group("{", "}")
+	if sameScript(body, pklaHelperRule) {
+		return pkla
+	}
+	if table := defaultPrivs(body); table != nil {
+		return polkitRule{file: file, answer: func(action string, console bool) string {
+			i := 0
+			if console {
+				i = 2
+			}
+			return table[action][i]
+		}}
+	}
+	p.at = from
+	steps := p.block()
+	return polkitRule{file: file, answer: func(action string, console bool) string {
+		answer, _ := polkitRun(steps, &polkitRequest{action, console, map[string]bool{}})
+		return answer
+	}}
+}
+
+// The bodies of two rules that come with a system, and that go beyond the
+// small shape. A rule counts as one of them only when it is the same word for
+// word, apart from comments, the folder of the helper and the table.
+const (
+	pklaHelperRule = `
+		var params = ['/pkla-check-authorization', subject.user, subject.local ? 'true' : 'false',
+			subject.active ? 'true' : 'false', action.id];
+		var res = polkit.spawn(params);
+		if (res == '') return null;
+		return res.replace(/\n$/, '');`
+	defaultPrivsRule = `
+		var debug = false;
+		rules = {};
+		var i = 0;
+		if (subject.local) { if (subject.active) { i = 2; } else { i = 1; } }
+		if (debug) polkit.log("subject=" + subject);
+		if (rules[action.id]) {
+			if (debug) polkit.log(action.id + " => " + rules[action.id][i]);
+			return rules[action.id][i];
+		} else { if (debug) polkit.log(action.id + " => no override found"); }`
+)
+
+func sameScript(toks []jsToken, src string) bool {
+	return slices.EqualFunc(toks, jsTokens(src), func(a, b jsToken) bool {
+		return a.kind == b.kind && (a.text == b.text || strings.HasPrefix(b.text, "/pkla") && strings.HasSuffix(a.text, b.text))
+	})
+}
+
+// defaultPrivs reads the rule that SUSE generates from its privilege profiles:
+// a table of actions with the answers for any, an inactive and an active
+// session. It returns nil for any other rule.
+func defaultPrivs(body []jsToken) map[string][3]string {
+	p := &polkitParser{toks: body}
+	for !p.take("rules", "=", "{") {
+		if p.peek().kind == 0 {
+			return nil
+		}
+		p.at++
+	}
+	from, table := p.at, map[string][3]string{}
+	for !p.is("}") {
+		var row [3]string
+		id := p.next('s')
+		p.need(":", "[")
+		for i := range row {
+			if row[i] = p.next('s'); i < 2 {
+				p.need(",")
+			}
+			if !polkitAnswer(row[i]) {
+				panic(errPolkit)
+			}
+		}
+		p.need("]")
+		if table[id] = row; !p.take(",") && !p.is("}") {
+			panic(errPolkit)
+		}
+	}
+	if !sameScript(slices.Concat(body[:from], body[p.at:]), defaultPrivsRule) {
+		panic(errPolkit)
+	}
+	return table
+}
+
+// polkitAnswer reports whether polkit knows this text as a result.
+func polkitAnswer(text string) bool {
+	for _, r := range polkitResults {
+		if r == text {
+			return r != ""
+		}
 	}
 	return false
 }
 
-func (p *jsParser) need(text string) {
-	if !p.take(text) {
-		panic(errJS)
+func polkitRun(steps []polkitStep, r *polkitRequest) (string, bool) {
+	for _, s := range steps {
+		if answer, done := s(r); done {
+			return answer, true
+		}
 	}
+	return "", false
 }
 
-var jsReserved = strings.Fields("if else for while do switch case default break continue return var let const function try catch finally throw new typeof in instanceof void delete with class this")
-
-func (p *jsParser) name() string {
-	t := p.peek()
-	if t.kind != 'i' || slices.Contains(jsReserved, t.text) {
-		panic(errJS)
-	}
-	p.pos++
-	return t.text
-}
-
-func (p *jsParser) deeper() func() {
-	if p.depth++; p.depth > jsMaxDepth {
-		panic(errJS)
+// deeper guards against a file made of brackets.
+func (p *polkitParser) deeper() func() {
+	if p.depth++; p.depth > 100 {
+		panic(errPolkit)
 	}
 	return func() { p.depth-- }
 }
 
-// end takes the end of a statement: a semicolon, or what JavaScript accepts
-// in its place.
-func (p *jsParser) end() {
-	if t := p.peek(); !p.take(";") && t.kind != 0 && !p.is("}") && !t.line {
-		panic(errJS)
+func (p *polkitParser) block() (steps []polkitStep) {
+	p.need("{")
+	for !p.take("}") {
+		steps = append(steps, p.statement()...)
 	}
+	return steps
 }
 
-// statement reads one statement. One that the reader does not know is passed
-// over, and may then return whatever result it mentions.
-func (p *jsParser) statement() (st jsStmt) {
-	start, depth := p.pos, p.depth
-	defer func() {
-		if r := recover(); r != nil {
-			if r != errJS {
-				panic(r)
-			}
-			p.pos, p.depth = start, depth
-			st = p.skip()
-		}
-	}()
+func (p *polkitParser) statement() []polkitStep {
 	defer p.deeper()()
+	one := func(s polkitStep) []polkitStep { return []polkitStep{s} }
 	switch {
 	case p.take(";"):
-		return func(*jsScope) jsOutcome { return jsOutcome{next: true} }
-	case p.take("{"):
-		return jsBlock(p.block())
-	case p.take("if"):
-		p.need("(")
-		cond := p.comma()
-		p.need(")")
-		yes := p.statement()
-		no := jsStmt(func(*jsScope) jsOutcome { return jsOutcome{next: true} })
-		if p.take("else") {
-			no = p.statement()
-		}
-		return func(s *jsScope) jsOutcome {
-			switch jsTruth(cond(s)) {
-			case jsTrue:
-				return yes(s)
-			case jsFalse:
-				return no(s)
-			}
-			s.run.maybe++
-			defer func() { s.run.maybe-- }()
-			return yes(s).or(no(s))
-		}
+		return nil
+	case p.is("{"):
+		return p.block()
 	case p.take("return"):
-		if t := p.peek(); t.line || t.kind == 0 || p.is(";") || p.is("}") {
-			p.end()
-			return func(*jsScope) jsOutcome { return jsOutcome{vals: []any{nil}} }
-		}
-		v := p.comma()
+		answer := p.result()
 		p.end()
-		return func(s *jsScope) jsOutcome { return jsOutcome{vals: []any{v(s)}} }
-	case p.take("break"):
-		p.end()
-		return func(*jsScope) jsOutcome { return jsOutcome{brk: true} }
-	case p.take("var"), p.take("let"), p.take("const"):
-		var sts []jsStmt
-		for {
-			n := p.name()
-			v := jsExpr(func(*jsScope) any { return nil })
-			if p.take("=") {
-				v = p.assign()
-			}
-			sts = append(sts, func(s *jsScope) jsOutcome {
-				s.set(n, v(s))
-				return jsOutcome{next: true}
-			})
-			if !p.take(",") {
-				break
+		return one(func(*polkitRequest) (string, bool) { return answer, true })
+	case p.take("polkit", ".", "log", "("):
+		for more := true; more; more = p.take("+") {
+			if t := p.peek(); t.kind == 's' || t.kind == 'x' || t.kind == 'i' && p.vars[t.text] {
+				p.at++
+			} else if !p.take(p.action, ".", "id") && !p.take(p.subject, ".", "user") && !p.take(p.action) && !p.take(p.subject) {
+				panic(errPolkit)
 			}
 		}
-		p.end()
-		return jsBlock(sts)
-	case p.is("function"):
-		p.pos++
-		n := p.name()
-		f := p.function()
-		return func(s *jsScope) jsOutcome {
-			s.set(n, f(s))
-			return jsOutcome{next: true}
-		}
-	case p.take("try"):
-		p.need("{")
-		body := jsBlock(p.block())
-		p.need("catch")
-		if p.take("(") {
-			p.name()
-			p.need(")")
-		}
-		p.need("{")
-		caught := jsBlock(p.block())
-		return func(s *jsScope) jsOutcome {
-			s.run.maybe++
-			defer func() { s.run.maybe-- }()
-			return body(s).or(caught(s))
-		}
-	case p.take("switch"):
-		return p.choice()
-	}
-	v := p.comma()
-	p.end()
-	return func(s *jsScope) jsOutcome {
-		v(s)
-		return jsOutcome{next: true}
-	}
-}
-
-// block reads statements up to and including the closing brace.
-func (p *jsParser) block() []jsStmt {
-	var out []jsStmt
-	for !p.take("}") {
-		if p.peek().kind == 0 {
-			panic(errJS)
-		}
-		out = append(out, p.statement())
-	}
-	return out
-}
-
-func jsBlock(sts []jsStmt) jsStmt {
-	return func(s *jsScope) (o jsOutcome) {
-		before := s.run.maybe
-		defer func() { s.run.maybe = before }()
-		for _, st := range sts {
-			r := st(s)
-			o.brk = o.brk || r.brk
-			o.vals = append(o.vals, r.vals...)
-			if !r.next {
-				return o
-			}
-			if r.brk || len(r.vals) > 0 {
-				s.run.maybe++ // the rest is reached only sometimes
-			}
-		}
-		o.next = true
-		return o
-	}
-}
-
-func (o jsOutcome) or(q jsOutcome) jsOutcome {
-	return jsOutcome{next: o.next || q.next, brk: o.brk || q.brk, vals: append(slices.Clone(o.vals), q.vals...)}
-}
-
-// choice reads a switch after its keyword.
-func (p *jsParser) choice() jsStmt {
-	p.need("(")
-	subject := p.comma()
-	p.need(")")
-	p.need("{")
-	type arm struct {
-		match jsExpr // nil for default
-		at    int
-	}
-	var arms []arm
-	var body []jsStmt
-	for !p.take("}") {
-		switch {
-		case p.take("case"):
-			arms = append(arms, arm{p.comma(), len(body)})
-			p.need(":")
-		case p.take("default"):
-			arms = append(arms, arm{nil, len(body)})
-			p.need(":")
-		case len(arms) == 0 || p.peek().kind == 0:
-			panic(errJS)
-		default:
-			body = append(body, p.statement())
-		}
-	}
-	return func(s *jsScope) jsOutcome {
-		before := s.run.maybe
-		defer func() { s.run.maybe = before }()
-		v := subject(s)
-		out := jsOutcome{}
-		other := -1
-		settled := false
-		for _, a := range arms {
-			if a.match == nil {
-				other = a.at
-				continue
-			}
-			eq := jsEqual(v, a.match(s))
-			if eq == jsFalse {
-				continue
-			}
-			if eq == jsMaybe {
-				s.run.maybe++
-			}
-			out = out.or(jsBlock(body[a.at:])(s))
-			if eq == jsTrue {
-				settled = true
-				break
-			}
-		}
-		if !settled {
-			if other >= 0 {
-				out = out.or(jsBlock(body[other:])(s))
-			} else {
-				out.next = true
-			}
-		}
-		out.next, out.brk = out.next || out.brk, false
-		return out
-	}
-}
-
-// skip passes over one statement and returns a stand-in for it.
-func (p *jsParser) skip() jsStmt {
-	depth := 0
-	yes, returns := false, false
-	var assigned []string
-	for start := p.pos; p.pos < len(p.toks); {
-		t := p.toks[p.pos]
-		if depth == 0 && p.is("}") && p.pos > start {
-			break
-		}
-		p.pos++
-		yes = yes || jsMentionsYes(t)
-		returns = returns || t.kind == 'i' && t.text == "return"
-		if t.kind == 'i' {
-			assigned = append(assigned, t.text)
-		}
-		if t.kind != 'p' {
-			continue
-		}
-		switch t.text {
-		case "(", "[", "{":
-			depth++
-			continue
-		case ")", "]", "}":
-			depth--
-		}
-		if depth < 0 || depth == 0 && (t.text == ";" || t.text == "}") {
-			break
-		}
-	}
-	return func(s *jsScope) jsOutcome {
-		for _, n := range assigned {
-			if at := s.find(n); at != nil && !jsProvided[n] {
-				at.vars[n] = jsUnknown{}
-			}
-		}
-		o := jsOutcome{next: true}
-		if returns {
-			o.vals = append(o.vals, "other")
-		}
-		if yes {
-			o.vals = append(o.vals, jsUnknown{})
-		}
-		return o
-	}
-}
-
-var jsProvided = map[string]bool{"polkit": true, "action": true, "subject": true}
-
-// jsMentionsYes reports whether a word can be the result that grants an action.
-func jsMentionsYes(t jsToken) bool {
-	return t.kind == 'i' && t.text == "YES" || t.kind == 's' && (t.text == "yes" || t.text == "YES")
-}
-
-// function reads a parameter list and a body.
-func (p *jsParser) function() jsExpr {
-	if p.peek().kind == 'i' {
-		p.name()
-	}
-	p.need("(")
-	params := p.params()
-	p.need("{")
-	return jsClosure(params, p.block())
-}
-
-func (p *jsParser) params() (out []string) {
-	for !p.take(")") {
-		out = append(out, p.name())
-		if !p.take(",") && !p.is(")") {
-			panic(errJS)
-		}
-	}
-	return out
-}
-
-func jsClosure(params []string, body []jsStmt) jsExpr {
-	return func(s *jsScope) any { return &jsFunc{params, body, s} }
-}
-
-// arrow reads (a, b) => ... and a => ..., or returns nil.
-func (p *jsParser) arrow() jsExpr {
-	at := p.pos
-	end := at
-	switch {
-	case p.is("("):
-		for end < len(p.toks) && p.toks[end].text != ")" {
-			end++
-		}
-	case p.peek().kind != 'i':
-		return nil
-	}
-	if end+1 >= len(p.toks) || p.toks[end+1].kind != 'p' || p.toks[end+1].text != "=>" {
-		return nil
-	}
-	var params []string
-	if p.take("(") {
-		params = p.params()
-	} else {
-		params = []string{p.name()}
-	}
-	p.need("=>")
-	if p.take("{") {
-		return jsClosure(params, p.block())
-	}
-	v := p.assign()
-	return jsClosure(params, []jsStmt{func(s *jsScope) jsOutcome { return jsOutcome{vals: []any{v(s)}} }})
-}
-
-func (p *jsParser) comma() jsExpr {
-	v := p.assign()
-	for p.take(",") {
-		first, second := v, p.assign()
-		v = func(s *jsScope) any { first(s); return second(s) }
-	}
-	return v
-}
-
-func (p *jsParser) assign() jsExpr {
-	defer p.deeper()()
-	if f := p.arrow(); f != nil {
-		return f
-	}
-	if p.peek().kind == 'i' && p.pos+1 < len(p.toks) {
-		if op := p.toks[p.pos+1]; op.kind == 'p' && (op.text == "=" || op.text == "+=" || op.text == "-=") {
-			n := p.name()
-			p.pos++
-			v := p.assign()
-			return func(s *jsScope) any {
-				x := v(s)
-				at := s.find(n)
-				if at == nil {
-					at = s
-				}
-				if op.text != "=" {
-					x = jsUnknown{}
-				}
-				at.set(n, x)
-				return x
-			}
-		}
-	}
-	cond := p.binary(0)
-	if !p.take("?") {
-		return cond
-	}
-	yes := p.assign()
-	p.need(":")
-	no := p.assign()
-	return func(s *jsScope) any {
-		switch jsTruth(cond(s)) {
-		case jsTrue:
-			return yes(s)
-		case jsFalse:
-			return no(s)
-		}
-		return jsUnknown{}
-	}
-}
-
-// jsLevels are the binary operators from loose to tight.
-var jsLevels = [][]string{{"||"}, {"&&"}, {"|"}, {"^"}, {"&"}, {"==", "!=", "===", "!=="}, {"<", ">", "<=", ">=", "in", "instanceof"}, {"+", "-"}, {"*", "/", "%"}}
-
-func (p *jsParser) binary(level int) jsExpr {
-	if level == len(jsLevels) {
-		return p.unary()
-	}
-	left := p.binary(level + 1)
-	for {
-		op := p.peek()
-		if op.kind != 'p' && op.kind != 'i' || !slices.Contains(jsLevels[level], op.text) {
-			return left
-		}
-		p.pos++
-		a, b := left, p.binary(level+1)
-		left = func(s *jsScope) any { return jsBinary(op.text, a, b, s) }
-	}
-}
-
-func (p *jsParser) unary() jsExpr {
-	defer p.deeper()()
-	switch {
-	case p.take("!"):
-		v := p.unary()
-		return func(s *jsScope) any {
-			switch jsTruth(v(s)) {
-			case jsTrue:
-				return false
-			case jsFalse:
-				return true
-			}
-			return jsUnknown{}
-		}
-	case p.is("-"), p.is("~"):
-		op := p.peek().text
-		p.pos++
-		v := p.unary()
-		return func(s *jsScope) any {
-			n, ok := v(s).(float64)
-			switch {
-			case !ok:
-				return jsUnknown{}
-			case op == "~":
-				return -n - 1
-			}
-			return -n
-		}
-	case p.take("typeof"), p.take("new"), p.take("void"):
-		v := p.unary()
-		return func(s *jsScope) any { v(s); return jsUnknown{} }
-	}
-	return p.postfix()
-}
-
-func (p *jsParser) postfix() jsExpr {
-	v := p.primary()
-	for {
-		base := v
-		switch {
-		case p.take("."):
-			t := p.peek()
-			if t.kind != 'i' {
-				panic(errJS)
-			}
-			p.pos++
-			if p.take("(") {
-				args := p.list(")")
-				v = func(s *jsScope) any { return jsMethod(base(s), t.text, jsEval(args, s)) }
-				continue
-			}
-			v = func(s *jsScope) any { return jsProperty(base(s), t.text) }
-		case p.take("["):
-			key := p.comma()
-			p.need("]")
-			v = func(s *jsScope) any {
-				if k, ok := key(s).(string); ok {
-					return jsProperty(base(s), k)
-				}
-				return jsUnknown{}
-			}
-		case p.take("("):
-			args := p.list(")")
-			v = func(s *jsScope) any { return jsCall(base(s), jsEval(args, s)) }
-		default:
-			return v
-		}
-	}
-}
-
-func (p *jsParser) list(end string) (out []jsExpr) {
-	for !p.take(end) {
-		out = append(out, p.assign())
-		if !p.take(",") && !p.is(end) {
-			panic(errJS)
-		}
-	}
-	return out
-}
-
-func (p *jsParser) primary() jsExpr {
-	t := p.peek()
-	constant := func(v any) jsExpr {
-		p.pos++
-		return func(*jsScope) any { return v }
-	}
-	switch t.kind {
-	case 's':
-		return constant(t.text)
-	case 'n':
-		n, err := strconv.ParseFloat(t.text, 64)
-		if err != nil {
-			return constant(jsUnknown{})
-		}
-		return constant(n)
-	case 'r':
-		re, err := regexp.Compile(t.text)
-		if err != nil {
-			return constant(jsUnknown{})
-		}
-		return constant(re)
-	case 'i':
-		switch t.text {
-		case "true", "false":
-			return constant(t.text == "true")
-		case "null", "undefined":
-			return constant(nil)
-		case "function":
-			p.pos++
-			return p.function()
-		}
-		n := p.name()
-		return func(s *jsScope) any {
-			if at := s.find(n); at != nil {
-				return at.vars[n]
-			}
-			return jsUnknown{}
-		}
-	}
-	switch {
-	case p.take("("):
-		v := p.comma()
 		p.need(")")
-		return v
-	case p.take("["):
-		items := p.list("]")
-		return func(s *jsScope) any { return &jsList{items: jsEval(items, s)} }
+		p.end()
+		return nil
+	case p.take("var"):
+		name := p.next('i')
+		if p.vars[name] || name == p.action || name == p.subject || name == "polkit" {
+			panic(errPolkit)
+		}
+		p.need("=")
+		c := p.cond()
+		p.end()
+		p.vars[name] = true
+		return one(func(r *polkitRequest) (string, bool) { r.vars[name] = c(r); return "", false })
 	}
-	panic(errJS)
+	p.need("if", "(")
+	c := p.cond()
+	p.need(")")
+	then := p.statement()
+	var other []polkitStep
+	if p.take("else") {
+		other = p.statement()
+	}
+	return one(func(r *polkitRequest) (string, bool) {
+		if c(r) {
+			return polkitRun(then, r)
+		}
+		return polkitRun(other, r)
+	})
 }
 
-// ---------- values ----------
-
-func jsEval(args []jsExpr, s *jsScope) []any {
-	out := make([]any, len(args))
-	for i, a := range args {
-		out[i] = a(s)
+// result reads what stands after return. A line end there means undefined.
+func (p *polkitParser) result() string {
+	if t := p.peek(); t.line || p.is(";") || p.is("}") || p.take("null") || p.take("undefined") {
+		return ""
+	} else if t.kind == 's' {
+		if p.at++; !polkitAnswer(t.text) {
+			panic(errPolkit)
+		}
+		return t.text
 	}
-	return out
+	p.need("polkit", ".", "Result", ".")
+	r, ok := polkitResults[p.next('i')]
+	if !ok {
+		panic(errPolkit)
+	}
+	return r
 }
 
-type jsAnswer int
+func (p *polkitParser) cond() polkitCond {
+	c := p.all()
+	for p.take("||") {
+		a, b := c, p.all()
+		c = func(r *polkitRequest) bool { return a(r) || b(r) }
+	}
+	return c
+}
+
+func (p *polkitParser) all() polkitCond {
+	c := p.term()
+	for p.take("&&") {
+		a, b := c, p.term()
+		c = func(r *polkitRequest) bool { return a(r) && b(r) }
+	}
+	return c
+}
+
+func (p *polkitParser) term() polkitCond {
+	if p.take("!") {
+		return p.not()
+	}
+	c, kind := p.atom()
+	switch {
+	case kind == atomText || kind == atomNumber:
+		panic(errPolkit) // the reader of the atom has to use these up
+	case kind == atomBool && p.isEqual():
+		want, same := false, p.equal()
+		switch {
+		case p.take("true"):
+			want = true
+		case !p.take("false"):
+			panic(errPolkit)
+		}
+		return func(r *polkitRequest) bool { return (c(r) == want) == same }
+	}
+	return c
+}
+
+// not reads what follows an exclamation mark, which binds before == does.
+func (p *polkitParser) not() polkitCond {
+	defer p.deeper()()
+	if p.take("!") {
+		c := p.not()
+		return func(r *polkitRequest) bool { return !c(r) }
+	}
+	c, kind := p.atom()
+	if kind == atomCompared {
+		panic(errPolkit)
+	}
+	return func(r *polkitRequest) bool { return !c(r) }
+}
+
+func (p *polkitParser) isEqual() bool {
+	return p.is("==") || p.is("===") || p.is("!=") || p.is("!==")
+}
+
+// equal reads a sign of equality and reports whether it is not negated.
+func (p *polkitParser) equal() bool {
+	if !p.isEqual() {
+		panic(errPolkit)
+	}
+	return p.next('p')[0] == '='
+}
 
 const (
-	jsFalse jsAnswer = iota
-	jsTrue
-	jsMaybe
+	atomBool     = iota // true or false
+	atomTruthy          // counts as true or false, but equals neither
+	atomCompared        // holds a comparison of its own
+	atomText
+	atomNumber
 )
 
-func jsAnswerOf(b bool) jsAnswer {
-	if b {
-		return jsTrue
-	}
-	return jsFalse
-}
-
-func jsTruth(v any) jsAnswer {
-	switch x := v.(type) {
-	case nil:
-		return jsFalse
-	case jsUnknown:
-		return jsMaybe
-	case bool:
-		return jsAnswerOf(x)
-	case string:
-		return jsAnswerOf(x != "")
-	case float64:
-		return jsAnswerOf(x != 0)
-	}
-	return jsTrue
-}
-
-func jsEqual(a, b any) jsAnswer {
-	for _, v := range []any{a, b} {
-		if _, ok := v.(jsUnknown); ok {
-			return jsMaybe
-		}
-	}
-	if a == nil || b == nil {
-		return jsAnswerOf(a == nil && b == nil)
-	}
-	switch a.(type) {
-	case string, float64, bool:
-		switch b.(type) {
-		case string, float64, bool:
-			return jsAnswerOf(a == b)
-		}
-	}
-	return jsMaybe
-}
-
-func jsBinary(op string, a, b jsExpr, s *jsScope) any {
-	x := a(s)
-	switch op {
-	case "&&", "||":
-		stop := jsAnswerOf(op == "||") // the answer of the left side that settles it
-		switch jsTruth(x) {
-		case stop:
-			return x
-		case jsMaybe:
-			if y := b(s); jsTruth(y) == stop {
-				return stop == jsTrue
-			}
-			return jsUnknown{}
-		}
-		return b(s)
-	}
-	y := b(s)
-	switch op {
-	case "==", "===", "!=", "!==":
-		switch jsEqual(x, y) {
-		case jsTrue:
-			return op[0] == '='
-		case jsFalse:
-			return op[0] == '!'
-		}
-		return jsUnknown{}
-	}
-	m, ok1 := x.(float64)
-	n, ok2 := y.(float64)
-	if ok1 && ok2 {
-		switch op {
-		case "<":
-			return m < n
-		case ">":
-			return m > n
-		case "<=":
-			return m <= n
-		case ">=":
-			return m >= n
-		case "+":
-			return m + n
-		case "-":
-			return m - n
-		}
-		return jsUnknown{}
-	}
-	t, ok1 := x.(string)
-	u, ok2 := y.(string)
-	if ok1 && ok2 && op == "+" && len(t)+len(u) <= jsMaxText {
-		return t + u
-	}
-	return jsUnknown{}
-}
-
-func jsProperty(base any, name string) any {
-	switch b := base.(type) {
-	case *jsObject:
-		if v, ok := b.props[name]; ok {
-			return v
-		}
-	case string:
-		if name == "length" {
-			return float64(len(b))
-		}
-	case *jsList:
-		if name == "length" && !b.unknown {
-			return float64(len(b.items))
-		}
-	}
-	return jsUnknown{}
-}
-
-func jsMethod(base any, name string, args []any) any {
-	switch b := base.(type) {
-	case *jsObject:
-		if m, ok := b.methods[name]; ok {
-			return m(args)
-		}
-	case *jsList:
-		if name == "indexOf" || name == "includes" {
-			return jsListFind(b, name, args)
-		}
-		if !slices.Contains([]string{"join", "slice", "concat", "some", "every", "filter", "map", "find", "toString"}, name) {
-			b.unknown = true // it may change the list
-		}
-	case *regexp.Regexp:
-		if t, ok := jsText(args); ok && name == "test" {
-			return b.MatchString(t)
-		}
-	case string:
-		return jsTextMethod(b, name, args)
-	}
-	return jsUnknown{}
-}
-
-func jsText(args []any) (string, bool) {
-	if len(args) == 0 {
-		return "", false
-	}
-	t, ok := args[0].(string)
-	return t, ok
-}
-
-func jsListFind(l *jsList, name string, args []any) any {
-	if l.unknown || len(args) != 1 {
-		return jsUnknown{}
-	}
-	unsure := false
-	for i, v := range l.items {
-		switch jsEqual(v, args[0]) {
-		case jsTrue:
-			if unsure {
-				return jsUnknown{}
-			}
-			if name == "includes" {
-				return true
-			}
-			return float64(i)
-		case jsMaybe:
-			unsure = true
-		}
-	}
+// atom reads one condition of the fixed list.
+func (p *polkitParser) atom() (polkitCond, int) {
+	defer p.deeper()()
+	t := p.peek()
 	switch {
-	case unsure:
-		return jsUnknown{}
-	case name == "includes":
-		return false
-	}
-	return float64(-1)
-}
-
-func jsTextMethod(s, name string, args []any) any {
-	switch name {
-	case "toString", "valueOf":
-		return s
-	case "toLowerCase":
-		return strings.ToLower(s)
-	case "toUpperCase":
-		return strings.ToUpper(s)
-	}
-	if len(args) != 1 {
-		return jsUnknown{}
-	}
-	if re, ok := args[0].(*regexp.Regexp); ok {
-		at := re.FindStringIndex(s)
-		switch {
-		case name == "search" && at == nil:
-			return float64(-1)
-		case name == "search":
-			return float64(at[0])
-		case name == "match" && at == nil:
-			return nil
-		case name == "match":
-			return &jsList{unknown: true}
+	case p.take("("):
+		c := p.cond()
+		p.need(")")
+		return c, atomTruthy
+	case t.kind == 's': // "name" == action.id
+		p.at++
+		same := p.equal()
+		if p.take(p.action, ".", "id") {
+			return func(r *polkitRequest) bool { return (r.action == t.text) == same }, atomCompared
 		}
-		return jsUnknown{}
-	}
-	t, ok := args[0].(string)
-	if !ok {
-		return jsUnknown{}
-	}
-	switch name {
-	case "indexOf":
-		return float64(strings.Index(s, t))
-	case "startsWith":
-		return strings.HasPrefix(s, t)
-	case "endsWith":
-		return strings.HasSuffix(s, t)
-	case "includes":
-		return strings.Contains(s, t)
-	}
-	return jsUnknown{}
-}
-
-// jsCall works out a call of a function written in the rules.
-func jsCall(fn any, args []any) any {
-	f, ok := fn.(*jsFunc)
-	if !ok {
-		return jsUnknown{}
-	}
-	o := f.outcome(args)
-	switch {
-	case o.next && len(o.vals) == 0:
-		return nil
-	case !o.next && len(o.vals) == 1:
-		return o.vals[0]
-	}
-	return jsUnknown{}
-}
-
-func (f *jsFunc) outcome(args []any) jsOutcome {
-	run := f.scope.run
-	if run.steps++; run.depth > 20 || run.steps > jsMaxSteps {
-		return jsOutcome{vals: []any{jsUnknown{}}}
-	}
-	run.depth++
-	defer func() { run.depth-- }()
-	s := &jsScope{vars: map[string]any{}, parent: f.scope, run: run}
-	for i, p := range f.params {
-		s.vars[p] = nil
-		if i < len(args) {
-			s.vars[p] = args[i]
+		p.need(p.subject, ".", "user")
+		return func(*polkitRequest) bool { return !same }, atomCompared
+	case t.kind == 'r': // /pattern/.test(action.id)
+		p.at++
+		re := polkitPattern(t.text)
+		p.need(".", "test", "(", p.action, ".", "id", ")")
+		return func(r *polkitRequest) bool { return re.MatchString(r.action) }, atomBool
+	case p.take("["): // ["name", "name"].indexOf(action.id)
+		var ids []string
+		for !p.take("]") {
+			if ids = append(ids, p.next('s')); !p.take(",") && !p.is("]") {
+				panic(errPolkit)
+			}
+		}
+		p.need(".", "indexOf", "(", p.action, ".", "id", ")")
+		return p.compared(func(r *polkitRequest) int { return slices.Index(ids, r.action) }), atomCompared
+	case p.take("true"):
+		return func(*polkitRequest) bool { return true }, atomBool
+	case p.take("false"):
+		return func(*polkitRequest) bool { return false }, atomBool
+	case t.kind == 'i' && p.vars[t.text]:
+		p.at++
+		return func(r *polkitRequest) bool { return r.vars[t.text] }, atomTruthy
+	case t.kind != 'i' || p.at+1 < len(p.toks) && p.toks[p.at+1].text != ".":
+		panic(errPolkit)
+	case t.text == p.action:
+		if p.need(t.text, ".", "id"); p.isEqual() {
+			same := p.equal()
+			id := p.next('s')
+			return func(r *polkitRequest) bool { return (r.action == id) == same }, atomCompared
+		}
+		p.need(".")
+		method := p.next('i')
+		p.need("(")
+		arg := p.peek()
+		if p.at++; arg.kind != 's' && (arg.kind != 'r' || method != "match") {
+			panic(errPolkit)
+		}
+		p.need(")")
+		switch method {
+		case "indexOf":
+			return p.compared(func(r *polkitRequest) int { return strings.Index(r.action, arg.text) }), atomCompared
+		case "startsWith":
+			return func(r *polkitRequest) bool { return strings.HasPrefix(r.action, arg.text) }, atomBool
+		case "endsWith":
+			return func(r *polkitRequest) bool { return strings.HasSuffix(r.action, arg.text) }, atomBool
+		case "includes":
+			return func(r *polkitRequest) bool { return strings.Contains(r.action, arg.text) }, atomBool
+		case "match": // a text is a pattern here too
+			re := polkitPattern(arg.text)
+			return func(r *polkitRequest) bool { return re.MatchString(r.action) }, atomTruthy
+		}
+	case t.text == p.subject:
+		p.need(t.text, ".")
+		switch member := p.next('i'); member {
+		case "user", "system_unit": // an ordinary account is none that a rule names
+			same := p.equal()
+			p.next('s')
+			return func(*polkitRequest) bool { return !same }, atomCompared
+		case "local", "active":
+			return func(r *polkitRequest) bool { return r.console }, atomBool
+		case "isInGroup", "isInNetGroup":
+			p.need("(")
+			wide := slices.Contains(broadGroups, strings.ToLower(p.next('s'))) && member == "isInGroup"
+			p.need(")")
+			return func(*polkitRequest) bool { return wide }, atomBool
 		}
 	}
-	return jsBlock(f.body)(s)
+	panic(errPolkit)
 }
 
-// jsLoad reads one rule file into scope. ok is false when a part of it at the
-// top level could not be read and mentions the result that grants an action.
-func jsLoad(src string, scope *jsScope) (ok bool) {
-	toks, err := jsTokens(src)
+// compared reads what the position that indexOf gives is compared with.
+func (p *polkitParser) compared(index func(*polkitRequest) int) polkitCond {
+	op := p.next('p')
+	minus := p.take("-")
+	n, err := strconv.Atoi(p.next('n'))
 	if err != nil {
-		return !strings.Contains(strings.ToLower(src), "yes")
+		panic(errPolkit)
 	}
-	p := &jsParser{toks: toks}
-	ok = true
-	for p.pos < len(p.toks) {
-		start := p.pos
-		if o := p.statement()(scope); len(o.vals) > 0 {
-			ok = ok && !slices.ContainsFunc(p.toks[start:p.pos], jsMentionsYes)
-		}
+	if minus {
+		n = -n
 	}
-	return ok
+	test, ok := map[string]func(int) bool{
+		"==": func(i int) bool { return i == n }, "===": func(i int) bool { return i == n },
+		"!=": func(i int) bool { return i != n }, "!==": func(i int) bool { return i != n },
+		">": func(i int) bool { return i > n }, ">=": func(i int) bool { return i >= n },
+		"<": func(i int) bool { return i < n }, "<=": func(i int) bool { return i <= n },
+	}[op]
+	if !ok {
+		panic(errPolkit)
+	}
+	return func(r *polkitRequest) bool { return test(index(r)) }
+}
+
+// polkitOdd finds the parts of a pattern that JavaScript and Go could read in
+// different ways.
+var polkitOdd = regexp.MustCompile(`\\[a-ce-vx-zA-CE-VX-Z0-9]|\(\?[^:]|\[\[|\[:|\[\^?\]|\{,`)
+
+func polkitPattern(text string) *regexp.Regexp {
+	re, err := regexp.Compile(text)
+	if err != nil || polkitOdd.MatchString(strings.TrimPrefix(text, "(?i)")) {
+		panic(errPolkit)
+	}
+	return re
 }

@@ -24,6 +24,8 @@ const (
 	polkitPkla  = polkitEtc + "/localauthority"
 	// pklaCompat is the rule file that makes a newer polkit honour .pkla files.
 	pklaCompat = "49-polkit-pkla-compat.rules"
+	// polkitDefault comes with every polkit that reads .rules files.
+	polkitDefault = "50-default.rules"
 )
 
 // rootActions are polkit actions that give root, or every file on the disk,
@@ -45,106 +47,12 @@ var rootActions = []string{
 var broadGroups = []string{"users", "nogroup", "nobody", "www-data", "apache", "nginx", "http", "domain users"}
 
 // polkitRule is one rule: it says how it answers an action for an ordinary
-// account, on the console (console) or logged in from elsewhere.
+// account, on the console (console) or logged in from elsewhere. The answer
+// is empty when the rule leaves the request to the next one. A rule without
+// answer stands for a file that is not understood.
 type polkitRule struct {
 	file   string
-	answer func(action string, console bool) jsOutcome
-}
-
-// grantAnswer sorts what a rule can return for one request.
-type grantAnswer struct{ yes, maybeYes, next bool }
-
-func judgeOutcome(o jsOutcome) (g grantAnswer) {
-	other := 0
-	g.next = o.next
-	for _, v := range o.vals {
-		switch v := v.(type) {
-		case jsUnknown:
-			g.maybeYes, g.next = true, true
-		case string:
-			if v == "yes" {
-				g.yes = true
-			} else {
-				other++
-			}
-		default: // null and undefined hand the request to the next rule
-			g.next = true
-		}
-	}
-	if g.yes && (g.next || other > 0) {
-		g.yes, g.maybeYes = false, true
-	}
-	return g
-}
-
-// jsRules collects the rules that the rule files add, in their order.
-func jsRules(files []textFile, pkla polkitRule) (rules []polkitRule, unread []string) {
-	run := &jsRun{}
-	var file string
-	result := &jsObject{props: map[string]any{
-		"YES": "yes", "NO": "no", "AUTH_SELF": "auth_self", "AUTH_SELF_KEEP": "auth_self_keep",
-		"AUTH_ADMIN": "auth_admin", "AUTH_ADMIN_KEEP": "auth_admin_keep", "NOT_HANDLED": nil,
-	}}
-	ignore := func([]any) any { return nil }
-	var added []*jsFunc
-	unknownRule := false
-	polkit := &jsObject{props: map[string]any{"Result": result}, methods: map[string]func([]any) any{
-		"addAdminRule": ignore, "log": ignore,
-		"addRule": func(args []any) any {
-			if len(args) == 1 {
-				if f, ok := args[0].(*jsFunc); ok && run.maybe == 0 {
-					added = append(added, f)
-					return nil
-				}
-			}
-			unknownRule = true
-			return nil
-		},
-	}}
-	global := &jsScope{vars: map[string]any{"polkit": polkit}, run: run}
-	for _, f := range files {
-		if file = f.Path; path.Base(file) == pklaCompat && strings.Contains(f.Text, "pkla-check-authorization") {
-			if pkla.answer != nil {
-				rules = append(rules, pkla)
-			}
-			continue
-		}
-		added, unknownRule = nil, false
-		if !jsLoad(f.Text, global) || unknownRule {
-			unread = append(unread, file)
-		}
-		for _, fn := range added {
-			rules = append(rules, polkitRule{file, func(action string, console bool) jsOutcome {
-				run.depth, run.maybe = 0, 0
-				return fn.outcome([]any{jsAction(action), jsSubject(console)})
-			}})
-		}
-	}
-	return rules, unread
-}
-
-func jsAction(id string) *jsObject {
-	return &jsObject{props: map[string]any{"id": id}}
-}
-
-// jsSubject is an account that is in no special group and that no rule names.
-func jsSubject(console bool) *jsObject {
-	groups := make([]any, len(broadGroups))
-	for i, g := range broadGroups {
-		groups[i] = g
-	}
-	return &jsObject{
-		props: map[string]any{"user": "(an ordinary account)", "groups": &jsList{items: groups}, "local": console, "active": console},
-		methods: map[string]func([]any) any{
-			"isInGroup": func(args []any) any {
-				if g, ok := jsText(args); ok {
-					return slices.Contains(broadGroups, strings.ToLower(g))
-				}
-				return jsUnknown{}
-			},
-			"isInNetGroup": func([]any) any { return false },
-		},
-	}
+	answer func(action string, console bool) string
 }
 
 // pklaEntry is one section of a .pkla file.
@@ -200,8 +108,7 @@ func pklaMatch(patterns []string, prefix string, names ...string) bool {
 // pklaRule answers as pkla-check-authorization(8) does: default entries
 // first, then groups, then users, and the last entry that matches wins.
 func pklaRule(entries []pklaEntry) polkitRule {
-	return polkitRule{polkitPkla, func(action string, console bool) jsOutcome {
-		result := ""
+	return polkitRule{polkitPkla, func(action string, console bool) (result string) {
 		for _, fits := range []func(pklaEntry) bool{
 			func(e pklaEntry) bool { return pklaMatch(e.identities, "", "default") },
 			func(e pklaEntry) bool { return pklaMatch(e.identities, "unix-group:", broadGroups...) },
@@ -217,17 +124,15 @@ func pklaRule(entries []pklaEntry) polkitRule {
 				}
 			}
 		}
-		if result == "" {
-			return jsOutcome{next: true}
-		}
-		return jsOutcome{vals: []any{result}}
+		return result
 	}}
 }
 
-// polkitGrants works out which rules let an ordinary account use one of
-// rootActions with no password. open holds the certain ones, unsure those
-// that depend on something the reader cannot know.
-func polkitGrants(rules []polkitRule) (open, unsure []string) {
+// polkitGrants lists the rules that let an ordinary account use one of
+// rootActions with no password. The certain ones are in open. They move to
+// unsure when a file that is not understood stands before them, or when sure
+// is false, because something unread may decide first.
+func polkitGrants(rules []polkitRule, sure bool) (open, unsure []string) {
 	type grant struct {
 		file          string
 		console, sure bool
@@ -236,23 +141,24 @@ func polkitGrants(rules []polkitRule) (open, unsure []string) {
 	var order []grant
 	for _, console := range []bool{false, true} {
 		for _, action := range rootActions {
+			sure := sure
 			for _, r := range rules {
-				g := judgeOutcome(r.answer(action, console))
-				if g.yes || g.maybeYes {
-					k := grant{r.file, console, g.yes}
-					if console && slices.Contains(found[grant{r.file, false, g.yes}], action) {
-						break // already reported for every login
-					}
+				if r.answer == nil {
+					sure = false
+					continue
+				}
+				answer := r.answer(action, console)
+				if answer == "" {
+					continue
+				}
+				// Not again when every login is allowed it already.
+				if k := (grant{r.file, console, sure}); answer == "yes" && (!console || !slices.Contains(found[grant{r.file, false, sure}], action)) {
 					if found[k] == nil {
 						order = append(order, k)
 					}
-					if !slices.Contains(found[k], action) {
-						found[k] = append(found[k], action)
-					}
+					found[k] = append(found[k], action)
 				}
-				if !g.next {
-					break
-				}
+				break
 			}
 		}
 	}
@@ -265,7 +171,7 @@ func polkitGrants(rules []polkitRule) (open, unsure []string) {
 		if k.sure {
 			open = append(open, line)
 		} else {
-			unsure = append(unsure, line+" (depends on more than the account and the action)")
+			unsure = append(unsure, line+", unless a rule that could not be read or understood decides first")
 		}
 	}
 	return open, unsure
@@ -315,7 +221,7 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
 		Summary:   "Checks whether a polkit rule lets any account, or a very wide group, run a root action without a password.",
 		Rationale: "polkit is a second way to root besides sudo: pkexec, systemctl, virtual machine and disk tools ask it whether an account may act as root. A rule that answers yes without looking at who asks, often copied from a forum to stop a password prompt, gives root to every account, including the one a hacked website runs as. It does not show up in sudoers.",
-		Detection: "Reads the .rules files in /etc/polkit-1/rules.d and /usr/share/polkit-1/rules.d in the order polkit uses, and the .pkla files under /etc/polkit-1/localauthority where polkit still honours them. The rules are JavaScript; they are read, not run. Each rule is worked out for an ordinary account that no rule names and that is only in wide groups (" + strings.Join(broadGroups, ", ") + "), once logged in at the console and once from elsewhere, for actions that lead to root: pkexec, managing systemd units, a shell on the host, raw disk access, user administration, libvirt management, and unsigned packages or package sources. Fails when the answer is yes. A rule for a named account or a smaller group, such as wheel, sudo or libvirt, does not fail. When the answer depends on something this check cannot know, such as a helper program or the name of a unit, the result is incomplete and names the file to read. Rule files in /run, /usr/local and /var/lib are not read.",
+		Detection: "Reads the .rules files in /etc/polkit-1/rules.d and /usr/share/polkit-1/rules.d in the order polkit uses, and the .pkla files under /etc/polkit-1/localauthority where polkit still honours them. The rules are JavaScript; they are read, not run. Each rule is worked out for an ordinary account that no rule names and that is only in wide groups (" + strings.Join(broadGroups, ", ") + "), once logged in at the console and once from elsewhere, for actions that lead to root: pkexec, managing systemd units, a shell on the host, raw disk access, user administration, libvirt management, and unsigned packages or package sources. Fails when the answer is yes. A rule for a named account or a smaller group, such as wheel, sudo or libvirt, does not fail. The check understands the common form of a rule: conditions on the action, the account, its groups and its session, and a result. A file with anything else, such as a loop, a function or a helper program, gives Incomplete and is named, so that you can read it. polkit up to version 0.105 reads .pkla files only; the check recognises it by /etc/polkit-1/localauthority.conf.d and a missing " + polkitDefault + ". Rule files in /run, /usr/local and /var/lib are not read.",
 		Fix:       "Open the listed file. Delete the rule, or make it test for a small group of administrators, for example  subject.isInGroup(\"wheel\") , and return polkit.Result.AUTH_ADMIN instead of YES so that a password is asked. Also test action.id for the one action that is needed. polkit reads changed files by itself. Keep a root session open while you test.",
 		Verify:    "From an ordinary account:  pkcheck --action-id org.freedesktop.policykit.exec --process $$  answers that authentication is needed or that it is not authorized.",
 		Refs:      []check.Ref{refPolkit, refPklaCheck, refATT1548All},
@@ -330,21 +236,42 @@ func init() {
 				entries = append(entries, pklaEntries(f)...)
 			}
 			pkla := pklaRule(entries)
-			rules, odd := jsRules(files, pkla)
-			var notes []string
-			switch {
-			case len(entries) == 0:
-			case len(files) == 0: // polkit before 0.106 knows .pkla files only
-				rules = append(rules, pkla)
-			case !slices.ContainsFunc(files, func(f textFile) bool { return path.Base(f.Path) == pklaCompat }):
-				notes = append(notes, "the .pkla files under "+polkitPkla+" are not used by this polkit, because "+pklaCompat+" is missing")
+			var rules []polkitRule
+			var odd, notes []string
+			usesPkla, newer := false, false
+			for _, f := range files {
+				add, ok := polkitFileRules(f, pkla)
+				if !ok {
+					odd = append(odd, f.Path)
+					add = []polkitRule{{file: f.Path}}
+				}
+				rules = append(rules, add...)
+				usesPkla = usesPkla || path.Base(f.Path) == pklaCompat
+				newer = newer || path.Base(f.Path) == polkitDefault
 			}
-			open, unsure := polkitGrants(rules)
+			sure := len(unread) == 0
+			open, unsure := polkitGrants(rules, sure)
+			// Up to version 0.105 polkit reads .pkla files only, although packages
+			// may install .rules files too. Later versions bring a default rule,
+			// and read .pkla files only through a helper.
+			switch open2, unsure2 := polkitGrants([]polkitRule{pkla}, sure); {
+			case usesPkla:
+			case newer && len(entries) > 0:
+				notes = append(notes, "the .pkla files under "+polkitPkla+" are not used by this polkit, because "+pklaCompat+" is missing")
+			case newer:
+			case len(files) == 0 || exists(s, polkitEtc+"/localauthority.conf.d"):
+				if open, unsure, odd = open2, unsure2, nil; len(files) > 0 {
+					notes = append(notes, "this polkit reads .pkla files only, so its .rules files have no effect")
+				}
+			case len(open2)+len(unsure2) > 0:
+				open, unsure = nil, append(append(open, unsure...), "it is not clear whether this polkit reads "+polkitPkla)
+				unsure = append(append(unsure, open2...), unsure2...)
+			}
 			if len(open) > 0 {
 				return []check.Result{check.FailR("polkit", "polkit lets accounts without special rights run root actions with no password", capLines(open, 25)...)}
 			}
 			for _, f := range odd {
-				unsure = append(unsure, f+": a part of this file could not be understood")
+				unsure = append(unsure, f+": holds more than the simple rules this check understands")
 			}
 			for _, f := range unread {
 				unsure = append(unsure, f+": could not be read in full")

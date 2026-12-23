@@ -40,7 +40,7 @@ var conditionalOps = []sys.Planned{
 		polkitEtc + "/rules.d/*.rules", polkitShare + "/rules.d/*.rules", polkitPkla + "/*", polkitPkla + "/*/*.pkla",
 	}},
 	{Kind: "walk", When: "polkit is installed; names and metadata only", What: []string{polkitEtc + "/rules.d", polkitShare + "/rules.d", polkitPkla, polkitPkla + "/*"}},
-	{Kind: "stat", When: "polkit is installed", What: []string{polkitEtc + "/rules.d", polkitShare + "/rules.d", polkitPkla}},
+	{Kind: "stat", When: "polkit is installed", What: []string{polkitEtc + "/rules.d", polkitShare + "/rules.d", polkitPkla, polkitEtc + "/localauthority.conf.d"}},
 	{Kind: "read", When: "sshd offers a Diffie-Hellman group exchange method, or its methods are unknown", What: []string{moduliFile}},
 	{Kind: "run", When: "a check needs the installed package list", What: []string{"rpm -qa --qf %{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\n"}},
 }
