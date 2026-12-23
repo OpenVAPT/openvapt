@@ -86,6 +86,7 @@ type webConfig struct {
 	// that have no name and so use the main one.
 	main     []string
 	listen   []listenAddr
+	mainTLS  bool
 	nameless []siteBlock
 	targets  []WebTarget
 	roots    map[string]bool // document roots, see DocRoots
@@ -402,11 +403,10 @@ func (w *webConfig) read(s sys.System, path string, read map[string]bool, depth 
 				w.tls[l.host+":"+l.port] = true
 			}
 		}
-		names := parseVHostNames(b.text)
-		for _, name := range names {
+		for _, name := range parseVHostNames(b.text) {
 			w.add(name, b.siteBlock)
 		}
-		if len(names) == 0 && !b.nginx {
+		if !b.nginx && !apacheName.MatchString(b.text) {
 			w.nameless = append(w.nameless, b.siteBlock)
 		}
 	}
@@ -456,22 +456,30 @@ func (w *webConfig) readMain(rest string) {
 		}
 	}
 	for _, line := range strings.Split(rest, "\n") {
-		if f := strings.Fields(line); len(f) > 1 && strings.EqualFold(f[0], "listen") && !strings.EqualFold(f[len(f)-1], "https") {
-			w.listen = append(w.listen, parseListen(f[1:], true))
+		if f := strings.Fields(line); len(f) > 1 && strings.EqualFold(f[0], "listen") {
+			l := parseListen(f[1:], true)
+			l.tls = l.port == "443" || strings.EqualFold(f[len(f)-1], "https")
+			w.listen = append(w.listen, l)
 		}
 	}
+	w.mainTLS = w.mainTLS || apacheTLS.MatchString(rest)
 }
+
+var (
+	apacheName = regexp.MustCompile(`(?im)^\s*servername\s`)
+	apacheTLS  = regexp.MustCompile(`(?im)^\s*sslengine\s+"?on\b`)
+)
 
 // addMain adds the Apache main server where Apache uses its name: for the
 // <VirtualHost> blocks that have none, and on the ports that no block takes.
-// Port 443 needs a block to serve TLS.
+// A TLS port needs a block, unless the main server itself says SSLEngine on.
 func (w *webConfig) addMain() {
 	if len(w.listen) == 0 {
 		w.listen = []listenAddr{{host: "0.0.0.0", port: "80", reach: shared}}
 	}
-	own := siteBlock{}
+	own := siteBlock{sslOn: w.mainTLS}
 	for _, l := range w.listen {
-		if l.port != "443" && !w.named[l.port] && !w.named[""] && !w.claimed(l.port) {
+		if (w.mainTLS || !l.tls) && !w.named[l.port] && !w.named[""] && !w.claimed(l.port) {
 			own.listens = append(own.listens, l)
 		}
 	}
