@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -31,6 +32,17 @@ func repeatsKnownFlaw(group string, a vulndb.Advisory, seen map[string]bool) boo
 	return all
 }
 
+// onceGroup is the group within which one advisory is reported once. A SUSE
+// inventory has no source names to group by, so there each advisory is reported
+// once for the host, under the first installed package it names, even when an
+// earlier advisory named the same CVE: it can name other packages.
+func onceGroup(p collect.Installed, group string) string {
+	if p.BinaryOnly && p.Source == "" {
+		return ""
+	}
+	return group
+}
+
 // minorResults gives one line per source package, because a long-lived server
 // can match hundreds of lesser advisories and each one alone rarely needs action.
 func minorResults(items []collect.Installed, db vulndb.Snapshot, keep func(vulndb.Advisory) bool, label string) []check.Result {
@@ -38,6 +50,8 @@ func minorResults(items []collect.Installed, db vulndb.Snapshot, keep func(vulnd
 		ids     []string
 		version string
 		matcher string
+		unrated bool
+		notes   []string
 	}
 	byName := map[string]*tally{}
 	seen := map[string]bool{}
@@ -49,18 +63,19 @@ func minorResults(items []collect.Installed, db vulndb.Snapshot, keep func(vulnd
 		if p.Layer != "" {
 			group = "layer " + p.Layer + ": " + group
 		}
+		once := onceGroup(p, group)
 		for _, nv := range p.Names() {
 			for _, m := range db.MatchStream(p.Ecosystem, nv[0], nv[1], p.Stream) {
 				a := m.Advisory
 				if !keep(a) {
 					continue
 				}
-				if key := group + "\x00id\x00" + a.ID; seen[key] {
+				if key := once + "\x00id\x00" + a.ID; seen[key] {
 					continue
 				} else {
 					seen[key] = true
 				}
-				if repeatsKnownFlaw(group, a, seen) {
+				if once != "" && repeatsKnownFlaw(group, a, seen) {
 					continue
 				}
 				t := byName[group]
@@ -69,6 +84,8 @@ func minorResults(items []collect.Installed, db vulndb.Snapshot, keep func(vulnd
 					byName[group] = t
 				}
 				t.ids = append(t.ids, a.ID)
+				t.unrated = t.unrated || a.Severity == vulndb.Unrated
+				t.notes = collect.CoverageNotes(p.Ecosystem)
 			}
 		}
 	}
@@ -85,7 +102,11 @@ func minorResults(items []collect.Installed, db vulndb.Snapshot, keep func(vulnd
 		if len(shown) > 5 {
 			shown = shown[:5]
 		}
-		out = append(out, check.FailR(n, fmt.Sprintf("%s %s: %d %s advisories, including %s", n, t.version, len(t.ids), label, strings.Join(shown, ", ")), "matcher: "+t.matcher, db.Notice()))
+		kind := label
+		if t.unrated {
+			kind = "Medium, Low or unrated"
+		}
+		out = append(out, check.FailR(n, fmt.Sprintf("%s %s: %d %s advisories, including %s", n, t.version, len(t.ids), kind, strings.Join(shown, ", ")), append(append([]string{"matcher: " + t.matcher}, t.notes...), db.Notice())...))
 	}
 	return out
 }
@@ -115,9 +136,9 @@ func init() {
 			Category:  check.CatPatch,
 			Effort:    check.EffortMedium,
 			CVSS:      x.cvss,
-			Summary:   "Checks installed packages against an offline vulnerability snapshot. HOST-CVE-001 lists High and Critical advisories one by one, HOST-CVE-002 known exploited ones, and HOST-CVE-004 sums up Medium and Low advisories per package.",
+			Summary:   "Checks installed packages against an offline vulnerability snapshot. HOST-CVE-001 lists High and Critical advisories one by one, HOST-CVE-002 known exploited ones, and HOST-CVE-004 sums up Medium, Low and unrated advisories per package.",
 			Rationale: "Known vulnerable package versions can expose a server to documented attacks.",
-			Detection: "Reads installed package versions and matches OSV ecosystem ranges; each match names its matcher (exact version or range) and the snapshot date. When the binary carries only the test fixture snapshot (a source build without 'make vulndb'), the check reports Incomplete rather than Pass, because no advisory data was available.",
+			Detection: "Reads installed package versions and matches OSV ecosystem ranges; each match names its matcher (exact version or range) and the snapshot date. Red Hat Enterprise Linux hosts are compared with the errata of the main release only, so a host on an extended support subscription can show a fix it already holds under another version, and other Red Hat products are not compared. SUSE Linux Enterprise, SUSE Linux Micro and openSUSE Leap hosts are compared with every module of their release; SUSE publishes no rating in this feed, so severity is the highest that other publishers in the snapshot give the same CVE, and an advisory nobody rates is counted by HOST-CVE-004. Known exploited findings show the dates and the ransomware flag of the CISA catalogue; its due date applies to US federal agencies. A release the snapshot does not cover, such as CentOS Stream or openSUSE Tumbleweed, is reported Incomplete. When the binary carries only the test fixture snapshot (a source build without 'make vulndb'), the check reports Incomplete rather than Pass, because no advisory data was available.",
 			Fix:       "Install the vendor security update. For a source build, run 'make vulndb' to embed a snapshot generated from OSV and CISA KEV, then rebuild.",
 			Verify:    "Re-run OpenVAPT after patching and confirm the finding is absent.",
 			Refs:      cveRefs,
@@ -137,12 +158,20 @@ func init() {
 					return []check.Result{check.PassR("vulnerability snapshot", db.Notice())}
 				}
 				items, ok := collect.HostInventory(ctx, s)
+				if gap := collect.ReleaseGap(collect.OSRelease(s)); !ok && gap != "" {
+					return []check.Result{check.IncompleteR("OS package inventory", gap, db.Notice())}
+				}
 				if !ok {
 					return []check.Result{check.IncompleteR("OS package inventory", "Installed packages could not be fully inventoried", db.Notice())}
 				}
 				if len(items) > 0 && !db.Covers(items[0].Ecosystem) {
 					return []check.Result{check.IncompleteR("OS package inventory", "The snapshot has no advisories for "+items[0].Ecosystem, db.Notice())}
 				}
+				var notes []string
+				if len(items) > 0 {
+					notes = collect.CoverageNotes(items[0].Ecosystem)
+				}
+				clean := append(slices.Clone(notes), db.Notice())
 				// Versions the comparator cannot order exactly were compared by
 				// approximation: no match for them is not a clean result.
 				var approx []check.Result
@@ -151,14 +180,16 @@ func init() {
 					approx = []check.Result{check.IncompleteR("OS package inventory", msg, append(ev, db.Notice())...)}
 				}
 				if x.minor {
-					out := append(minorResults(items, db, func(a vulndb.Advisory) bool { return a.Severity == "medium" || a.Severity == "low" }, "Medium or Low"), approx...)
+					out := append(minorResults(items, db, func(a vulndb.Advisory) bool {
+						return a.Severity == "medium" || a.Severity == "low" || a.Severity == vulndb.Unrated
+					}, "Medium or Low"), approx...)
 					if len(out) == 0 {
-						return []check.Result{check.PassR("OS package inventory", "No Medium or Low advisories match the embedded snapshot", db.Notice())}
+						return []check.Result{check.PassR("OS package inventory", "No Medium or Low advisories match the embedded snapshot", clean...)}
 					}
 					return out
 				}
 				var out []check.Result
-				seen := map[string]bool{}    // binaries of one source share one advisory
+				seen := map[string]int{}     // binaries of one source share one advisory; its place in out, or -1
 				seenCVE := map[string]bool{} // and sources repeat one flaw under several ids
 				for _, p := range items {
 					group := p.Source
@@ -175,25 +206,40 @@ func init() {
 							if !x.kev && a.Severity != "high" && a.Severity != "critical" {
 								continue
 							}
-							if key := group + "\x00" + a.ID; seen[key] {
+							once := onceGroup(p, group)
+							key := once + "\x00" + a.ID
+							if at, ok := seen[key]; ok {
+								if at >= 0 && once == "" {
+									switch n := len(out[at].Evidence); {
+									case n < 20:
+										out[at].Evidence = append(out[at].Evidence, "also installed: "+p.Package+" "+version)
+									case n == 20:
+										out[at].Evidence = append(out[at].Evidence, "and further packages of the same advisory")
+									}
+								}
 								continue
-							} else {
-								seen[key] = true
 							}
-							if repeatsKnownFlaw(group, a, seenCVE) {
+							seen[key] = -1
+							if once != "" && repeatsKnownFlaw(group, a, seenCVE) {
 								continue
 							}
+							seen[key] = len(out)
 							fixed := vulndb.FixedVersion(a, p.Ecosystem, name, version)
 							if fixed == "" {
 								fixed = "not specified"
 							}
-							out = append(out, check.FailR(name, fmt.Sprintf("%s %s: %s (%s), fixed in %s, severity %s", name, version, a.ID, strings.Join(a.Aliases, ", "), fixed, a.Severity), "matcher: "+p.Matcher(m.Matcher), "installed package: "+p.Package, db.Notice()).About(a.ID, a.Aliases))
+							ev := []string{"matcher: " + p.Matcher(m.Matcher), "installed package: " + p.Package}
+							if x.kev {
+								ev = append(ev, a.ExploitNotes()...)
+							}
+							ev = append(append(ev, notes...), db.Notice())
+							out = append(out, check.FailR(name, fmt.Sprintf("%s %s: %s (%s), fixed in %s, severity %s", name, version, a.ID, strings.Join(a.Aliases, ", "), fixed, a.Severity), ev...).About(a.ID, a.Aliases))
 						}
 					}
 				}
 				out = append(out, approx...)
 				if len(out) == 0 {
-					return []check.Result{check.PassR("OS package inventory", "No matching advisories in the embedded snapshot", db.Notice())}
+					return []check.Result{check.PassR("OS package inventory", "No matching advisories in the embedded snapshot", clean...)}
 				}
 				return out
 			},

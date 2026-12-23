@@ -8,8 +8,11 @@ import "github.com/openvapt/openvapt/internal/sys"
 // with the paths in the source and with what the checks do on the labs.
 var conditionalOps = []sys.Planned{
 	{Kind: "read", When: "a web or mail server is judged for the lowest TLS version it allows", What: opensslRoots},
-	{Kind: "run", When: "/etc/os-release names AlmaLinux or Rocky Linux and a check compares installed packages with the vulnerability snapshot", What: []string{
+	{Kind: "run", When: "/etc/os-release names Red Hat Enterprise Linux, AlmaLinux or Rocky Linux and a check compares installed packages with the vulnerability snapshot", What: []string{
 		"rpm -qa --qf %{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\t%{SOURCERPM}\t%{MODULARITYLABEL}\n",
+	}},
+	{Kind: "run", When: "/etc/os-release names a SUSE Linux Enterprise, SUSE Linux Micro or openSUSE Leap release and a check compares installed packages with the vulnerability snapshot", What: []string{
+		"rpm -qa --qf %{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\n",
 	}},
 	{Kind: "glob", When: "the vulnerability snapshot in this build holds advisory data", What: []string{
 		layerBase + "/*/diff/var/lib/dpkg/status", layerBase + "/*/diff/lib/apk/db/installed",

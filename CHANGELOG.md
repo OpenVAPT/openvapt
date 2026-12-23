@@ -8,6 +8,8 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 - 12 new checks for the server and its firewall, all from files and commands that OpenVAPT already read: sudo rules whose command limit can be bypassed (HOST-SUDO-004), accounts in groups that equal root (HOST-USR-011), account records that hide access (HOST-USR-012), empty passwords accepted at login (HOST-PAM-010), secrets in container environment variables (HOST-CTR-016), SSH logins not limited to named users (HOST-SSH-017) and short RSA keys (HOST-SSH-018), a log service open to the network (HOST-LOG-005), network shares without nosuid or nodev (HOST-FS-025), weakened package download checks (HOST-PKG-007), access policy changes not audited (HOST-AUD-014), and a firewall that does not come back after a restart or is managed twice (NET-FW-007).
 - 9 new website checks: nginx access lists that restrict nobody (WEB-NGX-014), captures that can hold a line break (WEB-NGX-015), the raw Host header (WEB-NGX-016), logging (WEB-NGX-017) and default server and resolver review (WEB-NGX-018), Apache sites without an access log (WEB-APA-013), plain HTTP content on an HTTPS home page (WEB-TLS-002), third-party files without an integrity value (WEB-SEC-002), and code from domains reported to have served malware (WEB-SEC-003).
+- Known vulnerability matching for Red Hat Enterprise Linux 8 to 10, SUSE Linux Enterprise, SUSE Linux Micro and openSUSE Leap. A release that the snapshot does not cover is reported Incomplete with the reason.
+- Known exploited findings show when CISA added the CVE, the due date for US federal agencies and whether use in ransomware is known.
 - `--profile accounts|containers|network|updates|web` runs one group of checks, and says how many others do not run.
 - A suppression entry can name one `advisory` (a CVE or advisory id), so accepting one flaw in a package no longer hides the next one. An advisory that stands for several CVEs is accepted only when each of them is.
 - Known-vulnerability results name their advisory in `report.json` and CSV, and `openvapt diff` says which advisories are new and which are gone.
@@ -24,6 +26,8 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 ### Fixed
 
+- **Ubuntu servers:** advisories in the snapshot were never marked as known exploited, so HOST-CVE-002 could pass on Ubuntu when it should have failed. HOST-CVE-001 still listed those of High and Critical severity. Scan Ubuntu servers again with this release.
+- A Docker image layer with a dpkg or apk database no longer takes its release from an rpm-based layer.
 - SARIF: two advisories for one package had the same fingerprint, so a dashboard could show them as one alert. Each now has its own. Open alerts of HOST-CVE-001, HOST-CVE-002 and WEB-CVE-001 are listed anew once.
 - HOST-CTR-004 read only the `Binds` field of a Docker container. A path mounted with `--mount`, or with the long form in Docker Compose, is kept in a second field, so a container that mounted the host's root folder that way passed. Both fields are read now. The check also names the containerd, Podman and CRI-O sockets, more host folders and shared mount propagation, and reports Incomplete instead of Pass when a container's configuration cannot be read.
 - HOST-CTR-003 also reports the host UTS and user namespaces, raw disk and memory devices, three more capabilities, and capabilities written with the `CAP_` prefix.
