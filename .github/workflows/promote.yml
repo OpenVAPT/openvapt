@@ -161,8 +161,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.plan.outputs.version }}
+          COMMIT: ${{ needs.plan.outputs.commit }}
         run: |
           set -eu
+          # The tag is annotated: this endpoint resolves it to its commit.
+          target=$(gh api "repos/$GH_REPO/commits/$VERSION" --jq .sha)
+          [ "$target" = "$COMMIT" ] || { echo "::error::$VERSION is at $target, not the verified $COMMIT"; exit 1; }
           d="$RUNNER_TEMP/published"; mkdir -p "$d"
           gh release download "$VERSION" -D "$d"
           cd "$d"
