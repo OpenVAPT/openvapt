@@ -299,7 +299,13 @@ mkdir -p "$W/cosign-ok" "$W/cosign-bad"
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s"\nexit 0\n' "$W/cosign.log" >"$W/cosign-ok/cosign"
 printf '#!/bin/sh\nexit 1\n' >"$W/cosign-bad/cosign"
 chmod 0755 "$W/cosign-ok/cosign" "$W/cosign-bad/cosign"
-for f in "$B" SHA256SUMS; do printf '{}\n' >"$W/rel/download/v0.0.0-alpha.1/$f.sigstore.json"; done
+bundles() { # bundles TEXT: the same bundle text for the binary and SHA256SUMS
+	for f in "$B" SHA256SUMS; do printf '%s\n' "$1" >"$W/rel/download/v0.0.0-alpha.1/$f.sigstore.json"; done
+}
+# The start of a bundle as release.yml publishes it, with the kinds of
+# backslash a real one contains.
+NEWFORMAT='{"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json", "verificationMaterial":{"certificate":{"rawBytes":"MIIG"}, "note":"rekor\n1\u003d\n"}}'
+bundles "$NEWFORMAT"
 PATH="$W/cosign-ok:$PATH" sh "$W/install.sh" --version v0.0.0-alpha.1 --dir "$W/b3g" >"$W/o" 2>&1 || { cat "$W/o"; fail "install with a verifying cosign"; }
 grep -q "Sigstore signatures verified for $B and SHA256SUMS" "$W/o" || fail "no signature message"
 grep -q "SHA256SUMS.sigstore.json" "$W/cosign.log" || fail "the SHA256SUMS bundle was not verified"
@@ -310,6 +316,34 @@ if PATH="$W/cosign-bad:$PATH" sh "$W/install.sh" --version v0.0.0-alpha.1 --dir 
 grep -q "Sigstore signature verification failed" "$W/o" || fail "no failure message"
 [ ! -e "$W/b3h/openvapt" ] || fail "a failed signature check left a binary"
 pass "with cosign, the binary and SHA256SUMS bundles are both verified; a failure installs nothing"
+
+# 4g. cosign up to 3.1.2 and 2.6.4 can accept an old-format bundle that holds
+# a bare public key without checking who signed (GHSA-fx35-mq7g-6g98). The stub
+# accepts everything, as those versions can. The installer must refuse such a
+# bundle itself, also one that carries the new format's name, another letter
+# case or an escaped letter, and also when only one of the two is replaced.
+: >"$W/cosign.log"
+M='"mediaType":"application/vnd.dev.sigstore.bundle.v0.3+json"'
+n=0
+for old in '{"base64Signature":"MEUC","cert":"LS0t"}' \
+	"{$M,\"base64Signature\":\"MEUC\",\"cert\":\"LS0t\"}" \
+	"{$M,\"base64Signature\":\"MEUC\",\"CeRt\" : \"LS0t\"}" \
+	"{$M,\"base64Signature\":\"MEUC\",\"\\u0063ert\":\"LS0t\"}" \
+	"{$M,\"base64Signature\":\"MEUC\",\"cer\\u0054\":\"LS0t\"}" '{}' ''; do
+	n=$((n + 1))
+	bundles "$old"
+	if PATH="$W/cosign-ok:$PATH" OPENVAPT_ALLOW_UNSIGNED_RUN=1 sh "$W/install.sh" --version v0.0.0-alpha.1 --dir "$W/b3old" >"$W/o" 2>&1; then cat "$W/o"; fail "old-format bundle $n installed: $old"; fi
+	grep -q "is not in the format OpenVAPT releases use" "$W/o" || { cat "$W/o"; fail "old-format bundle $n: unclear message"; }
+	if grep -q "signatures verified" "$W/o"; then fail "old-format bundle $n was called verified"; fi
+	[ ! -e "$W/b3old/openvapt" ] || fail "old-format bundle $n: something was installed"
+done
+[ ! -s "$W/cosign.log" ] || fail "an old-format bundle reached cosign"
+bundles "$NEWFORMAT"
+printf '{"base64Signature":"MEUC","cert":"LS0t"}\n' >"$W/rel/download/v0.0.0-alpha.1/SHA256SUMS.sigstore.json"
+if PATH="$W/cosign-ok:$PATH" sh "$W/install.sh" --version v0.0.0-alpha.1 --dir "$W/b3old" >"$W/o" 2>&1; then fail "an old-format SHA256SUMS bundle installed"; fi
+[ ! -e "$W/b3old/openvapt" ] || fail "an old-format SHA256SUMS bundle left a binary"
+bundles "$NEWFORMAT"
+pass "an old-format signature bundle is refused before cosign sees it, and nothing is installed"
 
 # 4h. An empty digest never matches an empty marker: a hashing tool that
 # prints nothing for the installed copy must not get that copy executed.

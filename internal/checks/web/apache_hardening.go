@@ -309,14 +309,21 @@ func init() {
 					present = append(present, m...)
 				}
 			}
+			// An include that was not followed may hold a deny rule, so both
+			// verdicts below say so.
+			var unread []string
+			if c.Outside {
+				unread = []string{"an include may not have been read (it points outside the folders this check reads, or depends on a variable or on a ServerRoot outside them), so a deny rule in it would not be seen"}
+			}
 			if len(present) > 0 {
-				return true, append([]string{"no DirectoryMatch, FilesMatch or RedirectMatch rule covers .git, .svn or .env, and these exist under a document root:"}, present...)
+				ev := append([]string{"no DirectoryMatch, FilesMatch or RedirectMatch rule covers .git, .svn or .env, and these exist under a document root:"}, present...)
+				return true, append(ev, unread...)
 			}
 			note := []string{fmt.Sprintf("no deny rule for dot paths, but none of .git, .svn, .hg or .env exists under the %d document root(s) looked at; add the rule as a safety net", len(roots))}
 			if gap := collect.DocRootGap(ctx, s); gap != "" {
 				note = append(note, gap)
 			}
-			return false, note
+			return false, append(note, unread...)
 		},
 		passMsg: "Repository and environment paths are either denied by a rule or absent from every document root",
 	})

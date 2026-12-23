@@ -204,6 +204,18 @@ sha256() { # sha256 FILE -> hex digest
 	fi
 }
 
+# new_format FILE succeeds only for a signature bundle in the format release.yml
+# publishes. cosign up to 3.1.2 and 2.6.4 can accept an old-format bundle that
+# holds a bare public key without checking who signed it (GHSA-fx35-mq7g-6g98),
+# and 3.x falls back to that format even with --new-bundle-format. Whoever
+# replaces a release file also chooses its bundle, so the format is checked here
+# for every cosign version. The old format needs a "cert" field: refuse it in
+# any letter case (Go ignores case) and any escaped letter that could hide it.
+new_format() {
+	LC_ALL=C grep -q '"mediaType": *"application/vnd\.dev\.sigstore\.bundle' "$1" || return 1
+	if LC_ALL=C grep -qi '"cert"' "$1" || LC_ALL=C grep -q '\\u00[4-7]' "$1"; then return 1; fi
+}
+
 # fetch_channels downloads the public channel list (release/channels.txt in
 # the repository: "<channel> <version> <commit> <date>" per line) once.
 fetch_channels() {
@@ -549,6 +561,8 @@ main() {
 	if command -v cosign >/dev/null 2>&1; then
 		for f in "$BIN" SHA256SUMS; do
 			fetch "$BASE_URL/download/$VERSION/$f.sigstore.json" "$TMP/$f.sigstore.json" || die "download failed: Sigstore bundle for $f"
+			new_format "$TMP/$f.sigstore.json" ||
+				die "the signature bundle for $f is not in the format OpenVAPT releases use, so its signature was not accepted. Nothing was installed."
 			cosign verify-blob --certificate-identity-regexp "$SIGNER" --certificate-oidc-issuer "$ISSUER" \
 				--certificate-github-workflow-repository OpenVAPT/openvapt \
 				--bundle "$TMP/$f.sigstore.json" "$TMP/$f" >/dev/null 2>&1 ||
