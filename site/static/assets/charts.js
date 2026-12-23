@@ -38,8 +38,8 @@
   }
   function render() {
   if (!window.echarts) return;
-  var font = { fontFamily: 'IBM Plex Sans, system-ui, sans-serif', color: '#4d4d4d' };
-  var sevColors = { Critical: '#cf1322', High: '#d4380d', Medium: '#d48806', Low: '#2f54eb', Info: '#8c8c8c' };
+  var font = { fontFamily: getComputedStyle(document.body).fontFamily, color: '#4a4a50' };
+  var sevColors = { Critical: '#a8071a', High: '#e0530f', Medium: '#bd7b00', Low: '#3b82f6', Info: '#85858f' };
   var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var charts = [];
 
@@ -56,7 +56,7 @@
   mount('chart-severity', {
     grid: { left: 8, right: 24, top: 16, bottom: 8, containLabel: true },
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-    xAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: '#ececec' } } },
+    xAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: '#dcdce1' } } },
     yAxis: { type: 'category', inverse: true, data: d.severity.map(function (s) { return s.name; }), axisTick: { show: false } },
     series: [{ type: 'bar', barWidth: 18, name: 'Checks', data: d.severity.map(function (s) {
       return { value: s.value, itemStyle: { color: sevColors[s.name], borderRadius: [0, 4, 4, 0] } };
@@ -66,7 +66,7 @@
   mount('chart-domain', {
     tooltip: { trigger: 'item' },
     legend: { bottom: 0, icon: 'circle' },
-    color: ['#0d0d0d', '#8e8e96', '#0958d9'],
+    color: ['#1d1d20', '#a9a9b2', '#0a6be0'],
     series: [{ type: 'pie', radius: ['48%', '72%'], center: ['50%', '44%'], name: 'Checks',
       label: { formatter: '{b}\n{c}' }, itemStyle: { borderColor: '#fff', borderWidth: 2 }, data: d.domain }]
   });
@@ -74,9 +74,9 @@
   mount('chart-owasp', {
     grid: { left: 8, right: 24, top: 16, bottom: 8, containLabel: true },
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-    xAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: '#ececec' } } },
+    xAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: '#dcdce1' } } },
     yAxis: { type: 'category', inverse: true, data: d.owasp.map(function (s) { return s.name; }), axisTick: { show: false } },
-    series: [{ type: 'bar', barWidth: 16, name: 'Checks', itemStyle: { color: '#0958d9', borderRadius: [0, 4, 4, 0] },
+    series: [{ type: 'bar', barWidth: 16, name: 'Checks', itemStyle: { color: '#0a6be0', borderRadius: [0, 4, 4, 0] },
       data: d.owasp.map(function (s) { return s.value; }), label: { show: true, position: 'right' } }]
   });
 
@@ -86,7 +86,7 @@
       grid: { left: 8, right: 24, top: 40, bottom: 8, containLabel: true },
       tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
       legend: { top: 0, icon: 'roundRect' },
-      xAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: '#ececec' } } },
+      xAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: '#dcdce1' } } },
       yAxis: { type: 'category', inverse: true, data: d.categories, axisTick: { show: false } },
       series: sevOrder.map(function (sv, i) {
         return { name: sv, type: 'bar', stack: 'total', barWidth: 18, itemStyle: { color: sevColors[sv] },
@@ -100,7 +100,7 @@
       tooltip: { formatter: function (p) { return d.categories[p.value[1]] + '<br>' + sevOrder[p.value[0]] + ': ' + p.value[2]; } },
       xAxis: { type: 'category', data: sevOrder, splitArea: { show: true } },
       yAxis: { type: 'category', data: d.categories, inverse: true, splitArea: { show: true } },
-      visualMap: { min: 0, max: max, calculable: false, orient: 'horizontal', left: 'center', bottom: 0, inRange: { color: ['#eef2fb', '#6d8fd6', '#0958d9'] } },
+      visualMap: { min: 0, max: max, calculable: false, orient: 'horizontal', left: 'center', bottom: 0, inRange: { color: ['#eef2fb', '#6d8fd6', '#0a6be0'] } },
       series: [{ type: 'heatmap', data: cells, label: { show: true }, itemStyle: { borderColor: '#fff', borderWidth: 2 } }]
     });
   }
@@ -109,12 +109,12 @@
     mount(id, {
       grid: { left: 8, right: 32, top: 8, bottom: 8, containLabel: true },
       tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-      xAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: '#ececec' } } },
+      xAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: '#dcdce1' } } },
       yAxis: { type: 'category', inverse: true, data: items.map(function (s) { return s.name; }), axisTick: { show: false }, axisLabel: { width: 220, overflow: 'truncate' } },
       series: [{ type: 'bar', barWidth: 14, itemStyle: { color: color, borderRadius: [0, 4, 4, 0] }, data: items.map(function (s) { return s.value; }), label: { show: true, position: 'right' } }]
     });
   }
-  hbar('chart-cis', d.cis, '#0958d9');
+  hbar('chart-cis', d.cis, '#0a6be0');
   hbar('chart-csf', d.csf, '#3a3a40');
 
   if (window.ResizeObserver) {

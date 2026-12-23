@@ -4,18 +4,25 @@
   "description": "Build-time assets for openvapt.com. Nothing here ships inside the openvapt binary.",
   "scripts": {
     "build:css": "tailwindcss -i ./styles/site.css -o ./static/assets/site.css --minify",
+    "build:js": "tsc && esbuild src/field.tsx --bundle --minify --target=es2020 --define:process.env.NODE_ENV='\"production\"' --legal-comments=inline --outfile=static/assets/field.js",
     "vendor": "node ./scripts/vendor.mjs",
-    "build": "npm run vendor && npm run build:css"
+    "build": "npm run vendor && npm run build:css && npm run build:js"
   },
   "devDependencies": {
     "@tailwindcss/cli": "4.3.3",
-    "tailwindcss": "4.3.3"
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "esbuild": "0.28.2",
+    "tailwindcss": "4.3.3",
+    "typescript": "7.1.2"
   },
   "dependencies": {
     "@ibm/plex-mono": "2.5.0",
     "@ibm/plex-sans": "1.1.0",
     "ag-grid-community": "36.2.0",
     "echarts": "6.1.0",
-    "lucide-static": "1.55.0"
+    "lucide-static": "1.55.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   }
 }

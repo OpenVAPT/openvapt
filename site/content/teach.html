@@ -1,29 +1,44 @@
 {{define "content"}}{{$d := .Data}}
 <h1>For Teachers</h1>
-<p class="lead">Teach vulnerability assessment from theory to practice, free. OpenVAPT gives you ready course plans, printable worksheets with answer keys, a marking rubric and a simulated practice server chosen by each student's seed. All of it works offline, and the practice labs are simulated in memory rather than run against a real machine. It is free, may be wrong or incomplete, and is used 100% at your own risk.</p>
+<p class="lead">Teach vulnerability assessment from theory to practice, free. Everything works offline, and practice labs are simulated in memory, not run against a real machine. OpenVAPT may be wrong or incomplete, and is used 100% at your own risk.</p>
 
-<div class="alert alert-info mt-6" role="note">{{icon "scale"}}<span>What teaching allows, and what stays excluded, is set by <a href="legal/teaching.html">Teaching With OpenVAPT</a>. Please read it before your first class. It covers who may teach, school lab machines, online classes, assessment, students under 18 and how students accept the terms.</span></div>
+<div class="alert alert-info mt-6" role="note">{{icon "scale"}}<span>Before your first class, please read <a href="legal/teaching.html">Teaching With OpenVAPT</a>. It sets what teaching allows and excludes: who may teach, school lab machines, online classes, assessment, students under 18 and how students accept the terms.</span></div>
 
 <div class="mt-6 grid gap-6 md:grid-cols-2 xl:grid-cols-4">
-  <div class="card mb-0"><div class="card-icon">{{icon "calendar"}}</div><p class="mt-0 mb-2 text-base font-semibold"><a href="#course-plans">Jump to Course Plans</a></p><p class="m-0 text-ink-2">Four-week, eight-week and fourteen-week plans mapped to the {{len $d.Modules}} Academy modules.</p></div>
-  <div class="card mb-0"><div class="card-icon">{{icon "file-text"}}</div><p class="mt-0 mb-2 text-base font-semibold"><a href="#worksheets">Jump to Worksheets and Keys</a></p><p class="m-0 text-ink-2">A printable worksheet and a teacher answer key for every module.</p></div>
-  <div class="card mb-0"><div class="card-icon">{{icon "flask-conical"}}</div><p class="mt-0 mb-2 text-base font-semibold"><a href="#practice-labs">Jump to Practice Labs</a></p><p class="m-0 text-ink-2">Each student's seed gives a different simulated server, with an answer key for you.</p></div>
-  <div class="card mb-0"><div class="card-icon">{{icon "circle-check"}}</div><p class="mt-0 mb-2 text-base font-semibold"><a href="#rubric">Jump to Marking Rubric</a></p><p class="m-0 text-ink-2">Six weighted criteria for a student's assessment report, structured after NIST SP 800-115.</p></div>
+  <div class="card mb-0"><div class="card-icon">{{icon "calendar"}}</div><p class="mt-0 mb-2 text-base font-semibold"><a href="#course-plans">Course Plans</a></p><p class="m-0 text-ink-2">Four, eight and fourteen weeks, mapped to the {{len $d.Modules}} Academy modules.</p></div>
+  <div class="card mb-0"><div class="card-icon">{{icon "file-text"}}</div><p class="mt-0 mb-2 text-base font-semibold"><a href="#worksheets">Worksheets and Keys</a></p><p class="m-0 text-ink-2">Printable, for every module.</p></div>
+  <div class="card mb-0"><div class="card-icon">{{icon "flask-conical"}}</div><p class="mt-0 mb-2 text-base font-semibold"><a href="#practice-labs">Practice Labs</a></p><p class="m-0 text-ink-2">A simulated server from each student's seed, with an answer key for you.</p></div>
+  <div class="card mb-0"><div class="card-icon">{{icon "circle-check"}}</div><p class="mt-0 mb-2 text-base font-semibold"><a href="#rubric">Marking Rubric</a></p><p class="m-0 text-ink-2">Six weighted criteria, structured after NIST SP 800-115.</p></div>
 </div>
 
 <h2>Before Your First Class</h2>
-<ol>
-  <li>Read <a href="legal/teaching.html">Teaching With OpenVAPT</a> and the <a href="legal/eula.html">EULA</a>, and follow the teacher's checklist in the teaching terms.</li>
-  <li>Brief students on the law and ethics first: assessing a system without authorisation is an offence in most countries (for example the Computer Fraud and Abuse Act in the United States, the Computer Misuse Act 1990 in the United Kingdom and the Computer Crimes Act 1997 in Malaysia). The Academy's module <a href="academy/f2.html">F2</a> covers this.</li>
-  <li>Decide where students work: the website and your projector demo only, the built-in simulated lab, or isolated lab machines your institution owns or controls and has authorised. Never a third party's system. A student may also run OpenVAPT on a computer the student personally owns or controls, but that is the student's own Own Use, not part of your class: do not run it on a student's machine for them or make it a requirement.</li>
-  <li>Every student who downloads or runs OpenVAPT reads and accepts the acknowledgements personally. You may not accept for them, and you may not tell them to use <code>--accept-terms</code>. Students under 18 may download or run OpenVAPT only after a parent or guardian has accepted the EULA for them; otherwise they use only the website Academy and watch your demonstration.</li>
-  <li>OpenVAPT may be wrong or incomplete, even in a Stable release (see <a href="channels.html">Release Gates</a>). Use it only on isolated lab machines, 100% at your own risk, and remember that a clean report does not prove a system is secure.</li>
-</ol>
+<div class="folds">
+<details class="fold" open><summary><h3>Read the Terms</h3>{{icon "chevron-down"}}</summary><div class="fold-body">
+<p>Read <a href="legal/teaching.html">Teaching With OpenVAPT</a> and the <a href="legal/eula.html">EULA</a>, and follow the teacher's checklist in the teaching terms.</p>
+</div></details>
+<details class="fold"><summary><h3>Brief Students on Law and Ethics</h3>{{icon "chevron-down"}}</summary><div class="fold-body">
+<p>Do this first: assessing a system without authorisation is an offence in most countries (for example the Computer Fraud and Abuse Act in the United States, the Computer Misuse Act 1990 in the United Kingdom and the Computer Crimes Act 1997 in Malaysia). Academy module <a href="academy/f2.html">F2</a> covers this.</p>
+</div></details>
+<details class="fold"><summary><h3>Decide Where Students Work</h3>{{icon "chevron-down"}}</summary><div class="fold-body">
+<ul>
+<li>The website and your projector demo only;</li>
+<li>the built-in simulated lab; or</li>
+<li>isolated lab machines your institution owns or controls and has authorised.</li>
+</ul>
+<p>Never a third party's system. A student may also run OpenVAPT on a computer the student personally owns or controls, but that is the student's own Own Use, not part of your class: do not run it on a student's machine for them or make it a requirement.</p>
+</div></details>
+<details class="fold"><summary><h3>Each Student Accepts Personally</h3>{{icon "chevron-down"}}</summary><div class="fold-body">
+<p>Every student who downloads or runs OpenVAPT reads and accepts the acknowledgements personally. You may not accept for them, and you may not tell them to use <code>--accept-terms</code>. Students under 18 may download or run OpenVAPT only after a parent or guardian has accepted the EULA for them; otherwise they use only the website Academy and watch your demonstration.</p>
+</div></details>
+<details class="fold"><summary><h3>Use Isolated Lab Machines Only</h3>{{icon "chevron-down"}}</summary><div class="fold-body">
+<p>OpenVAPT may be wrong or incomplete, even in a Stable release (see <a href="channels.html">Release Gates</a>). Use it only on isolated lab machines, 100% at your own risk. A clean report does not prove a system is secure.</p>
+</div></details>
+</div>
 
 <h2 id="course-plans">Course Plans</h2>
+<div class="folds">
 {{range $d.Courses}}
-<details class="card mb-4">
-  <summary class="cursor-pointer"><strong>{{.Title}}</strong> <span class="muted">&middot; {{.Hours}}</span></summary>
+<details class="fold"><summary><h3>{{.Title}} <span class="muted font-normal">{{.Hours}}</span></h3>{{icon "chevron-down"}}</summary><div class="fold-body">
   <p class="text-ink-2">{{.Summary}} For: {{.Audience}}.</p>
   <div class="table-wrap">
   <table class="table">
@@ -35,11 +50,13 @@
   </table>
   </div>
   <p class="muted mb-0">Offline copy: <code>openvapt teach course {{.ID}}</code></p>
-</details>
-{{end}}
+</div></details>
+{{end}}</div>
 
 <h2 id="worksheets">Printable Handouts, Worksheets and Answer Keys</h2>
-<p>Every module page prints as a handout: the browser's Print command drops the navigation, notices, quiz feedback and buttons and keeps the theory, key terms, lab steps, questions, references and the credit line. Each module also has a student worksheet and a teacher answer key. Generate Markdown files offline with <code>openvapt teach worksheet P2 --out p2.md</code> (add <code>--answers</code> for the key).</p>
+<p>Every module prints as a handout, and has a student worksheet and a teacher answer key. Offline, in Markdown: <code>openvapt teach worksheet P2 --out p2.md</code> (add <code>--answers</code> for the key).</p>
+<details class="more"><summary>What Prints{{icon "chevron-down"}}</summary><p>The browser's Print command drops the navigation, notices, quiz feedback and buttons. It keeps the theory, key terms, lab steps, questions, references and the credit line.</p></details>
+<div class="folds mt-6"><details class="fold"><summary><h3>All {{len $d.Modules}} Modules: Handout, Worksheet, Answer Key</h3>{{icon "chevron-down"}}</summary><div class="fold-body">
 <div class="table-wrap">
 <table class="table">
 <thead><tr><th>Module</th><th>Read First</th><th>Minutes</th><th>Handout</th><th>Worksheet</th><th>Answer Key</th></tr></thead>
@@ -48,6 +65,8 @@
 {{end}}
 </tbody>
 </table>
+</div>
+</div></details>
 </div>
 
 <h2>Copying and Adapting Materials</h2>
@@ -58,36 +77,38 @@
   <li>Say clearly where you changed the material.</li>
 </ol>
 <p>The material was built by AI Cybersecurity Engineers and may contain mistakes. Check it before you teach it.</p>
-<div class="alert alert-info mt-6" role="note">{{icon "quote"}}<span><strong>Please cite OpenVAPT</strong> in handouts, slides and course pages. Ready-to-copy credit lines and references are on <a href="cite.html">How to Cite OpenVAPT</a>, and the full guide is <a href="legal/citing.html">Citing OpenVAPT</a>.</span></div>
+<div class="alert alert-info mt-6" role="note">{{icon "quote"}}<span><strong>Please cite OpenVAPT</strong> in handouts, slides and course pages. Ready-to-copy lines: <a href="cite.html">How to Cite OpenVAPT</a>. Full guide: <a href="legal/citing.html">Citing OpenVAPT</a>.</span></div>
 <h2 id="classroom-terms">Classroom Use Terms</h2>
 <p>The short version of <a href="legal/teaching.html">Teaching With OpenVAPT</a> (TEACHING.md), which governs if anything here differs:</p>
-<ul>
-  <li><strong>Free for teaching.</strong> Schools, colleges, universities and individual teachers may use, copy, adapt, shorten and translate the Academy and this toolkit for their own students, at no cost.</li>
-  <li><strong>Credit required.</strong> Every copy or adaptation carries the Teaching Credit above and says where it was changed.</li>
-  <li><strong>No selling, no endorsement.</strong> You may not sell the materials or present them as approved, certified or endorsed by OpenVAPT. Charging students a normal course fee is not selling the materials.</li>
-  <li><strong>Students accept the terms themselves.</strong> Nobody accepts the acknowledgements for a student. Students under 18 need a parent's or guardian's acceptance before they download or run the tool.</li>
-  <li><strong>Only authorised machines.</strong> The simulated lab, or isolated machines your institution owns or controls and has authorised. Never a third party's system.</li>
-  <li><strong>As is.</strong> The material was built by AI Cybersecurity Engineers, may contain mistakes, and is used 100% at your own risk. Check it before you teach it.</li>
-</ul>
+<div class="facts">
+  <div><b>Free for Teaching</b><p>Schools, colleges, universities and individual teachers may use, copy, adapt, shorten and translate the Academy and this toolkit for their own students, at no cost.</p></div>
+  <div><b>Credit Required</b><p>Every copy or adaptation carries the Teaching Credit above and says where it was changed.</p></div>
+  <div><b>No Selling, No Endorsement</b><p>You may not sell the materials or present them as approved, certified or endorsed by OpenVAPT. Charging students a normal course fee is not selling the materials.</p></div>
+  <div><b>Students Accept the Terms Themselves</b><p>Nobody accepts the acknowledgements for a student. Students under 18 need a parent's or guardian's acceptance before they download or run the tool.</p></div>
+  <div><b>Only Authorised Machines</b><p>The simulated lab, or isolated machines your institution owns or controls and has authorised. Never a third party's system.</p></div>
+  <div><b>As Is</b><p>The material was built by AI Cybersecurity Engineers, may contain mistakes, and is used 100% at your own risk. Check it before you teach it.</p></div>
+</div>
 
 <h2 id="practice-labs">Practice Labs: A Different Server for Every Student</h2>
-<p>A practice server is the simulated vulnerable lab with some weaknesses fixed. The seed decides which ones, check by check, so every student is likely to assess a different server, which makes copying a neighbour's report much harder. The same seed gives the same server in the same version of OpenVAPT. The practice lab is simulated in memory and is not run against a real machine.</p>
+<p>The simulated vulnerable lab with some weaknesses fixed. The seed decides which, so every student is likely to get a different server and copying a neighbour's report is much harder. The same seed gives the same server in the same version. It is simulated in memory, not run against a real machine.</p>
 <div class="mt-6 grid gap-6 lg:grid-cols-2">
   <div class="min-w-0">
     <h3 class="mt-0">Student</h3>
 <pre class="term">openvapt demo --lab practice --seed &lt;student-number&gt; --out my-report</pre>
-    <p class="text-ink-2">The student reads the report, verifies each finding, rates it, writes fixes and submits an assessment report, marked with the rubric below.</p>
+    <p class="text-ink-2">Read the report, verify and rate each finding, write fixes, then submit an assessment report, marked with the rubric below.</p>
   </div>
   <div class="min-w-0">
     <h3 class="mt-0">Teacher</h3>
 <pre class="term">openvapt teach answers --seed &lt;student-number&gt;</pre>
-    <p class="text-ink-2">Prints the list of weaknesses planted on that student's simulated server, with severity and category, as a Markdown table for marking.</p>
+    <p class="text-ink-2">Prints the weaknesses planted on that student's server, with severity and category, as a Markdown table for marking.</p>
   </div>
 </div>
-<div class="alert alert-warn" role="note">{{icon "triangle-alert"}}<span><strong>Limitation:</strong> the answer key is computed by the same public code every student has, so any student can print the answer key for their own seed or anyone else's. Treat practice labs as learning exercises, not secure exams. For graded work, combine them with written questions, the student's own evidence and a short oral explanation of findings. The key lists what the lab planted; it is not proof that a report is complete or correct.</span></div>
+<div class="alert alert-warn" role="note">{{icon "triangle-alert"}}<span><strong>Limitation:</strong> the code is public, so any student can print the answer key for any seed. Treat practice labs as learning exercises, not secure exams. For graded work, add written questions, the student's own evidence and a short oral explanation. The key lists what the lab planted; it is not proof that a report is complete or correct.</span></div>
 
 <h2 id="rubric">Marking Rubric</h2>
-<p>For a student's assessment report of a practice server or an authorised lab machine. Structured after the reporting guidance of NIST SP 800-115: scope and method, findings with evidence, risk, remediation and verification, limitations. Offline copy: <code>openvapt teach rubric</code></p>
+<p>For a report on a practice server or an authorised lab machine. Offline copy: <code>openvapt teach rubric</code></p>
+<div class="folds mt-6"><details class="fold"><summary><h3>See the Full Rubric</h3>{{icon "chevron-down"}}</summary><div class="fold-body">
+<p>Structured after the reporting guidance of NIST SP 800-115: scope and method, findings with evidence, risk, remediation and verification, limitations.</p>
 <div class="table-wrap">
 <table class="table">
 <thead><tr><th>Criterion</th><th>Weight</th>{{range $d.RubricLevels}}<th>{{.}}</th>{{end}}</tr></thead>
@@ -97,43 +118,45 @@
 </tbody>
 </table>
 </div>
+</div></details>
+</div>
 
 <h2 id="lab-recipe">Lab Recipe</h2>
-<p>Three ways to give students something to assess, from no setup to a full lab, each labelled by what exists today.</p>
+<p>Three ways to give students something to assess, from no setup to a full lab.</p>
 <div class="mt-6 grid gap-6 lg:grid-cols-3">
   <div class="card mb-0">
     <div class="mb-3 flex flex-wrap items-center gap-2"><span class="tag tag-low">Exists</span><span class="tag tag-plain">No Setup</span></div>
     <h3 class="mt-0">Simulated Lab: <code>openvapt demo</code></h3>
-    <p class="text-ink-2">Two servers live in memory inside the tool: one deliberately misconfigured, one hardened. Nothing is installed or listened on. It writes only the report folder and, the first time, your local report signing key (add <code>--no-sign</code> to avoid it).</p>
+    <p class="text-ink-2">Two servers in memory: one deliberately misconfigured, one hardened. Nothing is installed or listened on. It writes only the report folder and, the first time, your local report signing key (add <code>--no-sign</code> to avoid it).</p>
 <pre class="term">openvapt demo --out demo-report
 openvapt demo --lab hardened --out demo-hardened
 openvapt diff demo-report/report.json demo-hardened/report.json</pre>
-    <p class="m-0 text-[14px] text-ink-2">Classroom use: project the vulnerable report, pick three findings, and ask what the hardened report shows for each.</p>
+    <p class="m-0 text-[14px] text-ink-2">In class: project the vulnerable report, pick three findings, and ask what the hardened report shows for each.</p>
   </div>
   <div class="card mb-0">
     <div class="mb-3 flex flex-wrap items-center gap-2"><span class="tag tag-low">Exists</span><span class="tag tag-plain">One Server per Student</span></div>
     <h3 class="mt-0">Practice Lab With a Seed</h3>
-    <p class="text-ink-2">The practice lab is the vulnerable server with a seed-chosen set of weaknesses fixed, so each student assesses a different server. The teacher prints the planted weaknesses for any seed.</p>
+    <p class="text-ink-2">The vulnerable server with a seed-chosen set of weaknesses fixed. You print the planted weaknesses for any seed.</p>
 <pre class="term">openvapt demo --lab practice --seed 42 --out s42
 openvapt teach answers --seed 42</pre>
-    <p class="m-0 text-[14px] text-ink-2">Still simulated in memory; see the limitation below about answer keys being public.</p>
+    <p class="m-0 text-[14px] text-ink-2">Still simulated in memory. Answer keys are public; see the limitation above.</p>
   </div>
   <div class="card mb-0 border-dashed">
     <div class="mb-3 flex flex-wrap items-center gap-2"><span class="tag tag-medium">Planned</span><span class="tag tag-plain">Not Yet Available</span></div>
     <h3 class="mt-0">Lab Image for Virtual Machines</h3>
-    <p class="text-ink-2">A ready-made Linux virtual machine image with the same misconfigurations as the simulated vulnerable server, so a class can assess, fix and re-scan a real machine on an isolated lab network.</p>
-    <p class="m-0 text-[14px] text-ink-2">This is planned work and does not exist yet. Until it does, build your own: install a supported Linux on an isolated virtual machine your institution owns, apply the settings each failed demo check describes, snapshot it, and let students harden it and scan again.</p>
+    <p class="text-ink-2">A Linux image with the same misconfigurations as the simulated vulnerable server, so a class can assess, fix and re-scan a real machine on an isolated lab network.</p>
+    <p class="m-0 text-[14px] text-ink-2">Planned; it does not exist yet. Until then, build your own: a supported Linux on an isolated virtual machine your institution owns, with the settings each failed demo check describes. Snapshot it, then let students harden it and scan again.</p>
   </div>
 </div>
 
 <h2>Setting Up a Lab</h2>
-<ul>
-  <li><strong>No setup:</strong> the website Academy and <code>openvapt demo</code> run on any computer and do not scan it.</li>
-  <li><strong>Institution lab:</strong> isolated virtual machines on infrastructure your institution owns or controls, on a lab network with no route to production or third-party systems. Snapshot each machine so students can harden it and start again.</li>
-  <li><strong>Before scanning a lab machine:</strong> record the authorisation, run <code>openvapt scan --dry-run</code> to preview what a scan would read, run and request, then scan with <code>sudo openvapt scan --out report</code>.</li>
-  <li><strong>Install:</strong> build from source (recommended for teaching how the tool works) or use the installer on the <a href="download.html">Download</a> page.</li>
-</ul>
+<div class="facts">
+  <div><b>No Setup</b><p>The website Academy and <code>openvapt demo</code> run on any computer and do not scan it.</p></div>
+  <div><b>Institution Lab</b><p>Isolated virtual machines on infrastructure your institution owns or controls, with no route to production or third-party systems. Snapshot each so students can harden it and start again.</p></div>
+  <div><b>Before Scanning a Lab Machine</b><p>Record the authorisation. Preview what a scan would read, run and request with <code>openvapt scan --dry-run</code>. Then run <code>sudo openvapt scan --out report</code>.</p></div>
+  <div><b>Install</b><p>Build from source (recommended for teaching how the tool works), or use the installer on the <a href="download.html">Download</a> page.</p></div>
+</div>
 
 <h2>Questions</h2>
-<p>See the <a href="faq.html">FAQ</a>, or open an issue on <a href="{{$d.Repo}}">GitHub</a>, the only public channel. OpenVAPT is an academic project built by AI Cybersecurity Engineers and has no duty to provide support. It is not affiliated with, and is not endorsed by, any institution or any third party named on this page; third-party names, such as NIST, are used only to identify them.</p>
+<p>See the <a href="faq.html">FAQ</a>, or open an issue on <a href="{{$d.Repo}}">GitHub</a>, the only public channel. OpenVAPT is an academic project built by AI Cybersecurity Engineers, with no duty to provide support. It is not affiliated with, or endorsed by, any institution or third party named here; names such as NIST only identify them.</p>
 {{end}}

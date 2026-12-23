@@ -35,7 +35,7 @@ func navGroups() []NavGroup {
 		{Label: "Project", Items: []NavItem{
 			{Label: "How It's Built", Path: "how-it-works.html", Note: "The source code, explained part by part"},
 			{Label: "Release Gates", Path: "channels.html", Note: "What every release must pass, with the evidence"},
-			{Label: "Compare With Other Tools", Path: "compare.html", Note: "Lynis, OpenSCAP, OpenVAS and more"},
+			{Label: "Compare With Other Tools", Path: "compare.html", Note: "Twelve similar tools, side by side"},
 			{Label: "VAPT Skill for AI", Path: "vapt-skill.html", Note: "Teach an AI assistant to use OpenVAPT"},
 			{Label: "Contribute", Path: "contribute.html", Note: "Report a bug or suggest a check"},
 		}},

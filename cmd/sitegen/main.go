@@ -26,6 +26,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -127,11 +128,13 @@ func main() {
 		"Standards":    standards(checks),
 		"Repo":         repoURL,
 		"Catalogue":    catalogueRows(checks),
+		"Field":        fieldRows(checks),
 		"Categories":   check.Categories,
 		"Pillars":      terms.Pillars,
 		"Acks":         terms.Acknowledgements,
 		"TermsVer":     terms.Version,
 		"FAQ":          faqs,
+		"Compare":      map[string]any{"Self": compareSelf, "Groups": compareGroups(), "Checked": compareChecked},
 		"Levels":       academy.Levels(),
 		"Modules":      academy.Modules,
 		"Glossary":     academy.Glossary,
@@ -152,7 +155,7 @@ func main() {
 		"Releases":     whatsNew(chans),
 	}
 	pages := []struct{ file, path, title, desc, section string }{
-		{"index.html", "index.html", "OpenVAPT, an Academic Vulnerability Assessment Tool", "Academic, non-commercial VAPT tool with source-available code built by AI Cybersecurity Engineers. Free for own use on your Linux server, 100% at your own risk.", "home"},
+		{"index.html", "index.html", "OpenVAPT, a Free Vulnerability Assessment Tool", "Free VAPT tool for your own personal, private and production Linux servers. Source-available, built by AI Cybersecurity Engineers. As is, at your own risk.", "home"},
 		{"how-it-works.html", "how-it-works.html", "How OpenVAPT Is Built", "A module by module walkthrough of the OpenVAPT source code, with every function cited to the exact file and line.", "built"},
 		{"standards.html", "standards.html", "Standards and Methodology", "How OpenVAPT maps to NIST SP 800-115, CVSS v3.1, OWASP Top 10:2025, OWASP ASVS 5.0.0, CWE and NIST SP 800-53.", "standards"},
 		{"limits.html", "limits.html", "What OpenVAPT Does Not Do", "The deliberate limits of OpenVAPT: no exploitation, no remote targets, no data collection, not a penetration test.", "limits"},
@@ -164,8 +167,8 @@ func main() {
 		{"teach.html", "teach.html", "For Teachers: Teach Vulnerability Assessment", "Free course plans, printable worksheets and answer keys, a marking rubric and per-student practice labs for teaching vulnerability assessment with OpenVAPT.", "teach"},
 		{"channels.html", "channels.html", "Release Gates: What Every Release Must Pass", "What every OpenVAPT release must pass before it is published, how a build is verified and signed, and the evidence recorded for each release.", "channels"},
 		{"whats-new.html", "whats-new.html", "What's New in OpenVAPT Releases", "What changed in each OpenVAPT release, in plain words: new checks, new commands, fixes and what to know before you update. The newest release comes first.", "new"},
-		{"faq.html", "faq.html", "FAQ: Free Academic VAPT Tool Questions", "Answers about OpenVAPT, the free academic vulnerability assessment tool for Linux: cost, licence, company use, scope, safety, standards and data.", "faq"},
-		{"compare.html", "compare.html", "Compared With Lynis, OpenSCAP, OpenVAS and ZAP", "How OpenVAPT, a free academic VAPT learning tool, compares with Lynis, OpenSCAP, OpenVAS, Nuclei, Trivy and ZAP, and when to use each.", "compare"},
+		{"faq.html", "faq.html", "FAQ: Free VAPT Tool Questions", "Answers about OpenVAPT, the free vulnerability assessment tool for your own Linux servers: cost, licence, production use, warranty, scope, safety and data.", "faq"},
+		{"compare.html", "compare.html", "Compared With Lynis, OpenSCAP, OpenVAS and ZAP", "How OpenVAPT, a free VAPT tool for your own Linux servers, compares with Lynis, OpenSCAP, OpenVAS, Nuclei, Trivy, ZAP and others, and when to use each.", "compare"},
 		{"machine.html", "machine-readable.html", "For Machines and AI: Every Data File", "Every machine-readable file openvapt.com publishes: sitemap, Atom feed, llms.txt, Markdown twins, JSON catalogue, codemeta.json, security.txt and more.", "machine"},
 		{"privacy-notice.html", "no-data.html", "We Collect No Data", "OpenVAPT and openvapt.com collect no data: no cookies, no analytics, no logs, no forms, no accounts.", "nodata"},
 		{"404.html", "404.html", "Page Not Found", "This page does not exist. Try the OpenVAPT check catalogue or the home page.", ""},
@@ -227,7 +230,7 @@ func main() {
 	// so the website and the repository always say the same thing.
 	legal := []struct{ md, path, title, desc string }{
 		{"EULA.md", "legal/eula.html", "End User Licence Agreement", "Terms for downloading and using OpenVAPT, free for own use at your own risk."},
-		{"DISCLAIMER.md", "legal/disclaimer.html", "Disclaimer", "OpenVAPT is an academic project provided as is, at your own risk."},
+		{"DISCLAIMER.md", "legal/disclaimer.html", "Disclaimer", "OpenVAPT is free for your own use, production servers included, provided as is, without warranty, 100% at your own risk."},
 		{"PRIVACY.md", "legal/privacy.html", "Privacy Policy", "OpenVAPT and openvapt.com collect no personal data: no cookies, no analytics, no forms."},
 		{"ACCEPTABLE_USE.md", "legal/acceptable-use.html", "Acceptable Use Policy", "How OpenVAPT may and may not be used: only on machines you own or control."},
 		{"LICENSING.md", "legal/licence.html", "Licence", "How OpenVAPT is licensed: the OpenVAPT Source-Available Licence 1.3, for own use only, with no services and no selling."},
@@ -466,7 +469,12 @@ func funcs() template.FuncMap {
 		"cwe": func(id string) string {
 			return "https://cwe.mitre.org/data/definitions/" + strings.TrimPrefix(id, "CWE-") + ".html"
 		},
-		"icon":      icon,
+		"icon": icon,
+		"pillarIcon": func(i int) template.HTML {
+			return icon([]string{"download", "server", "triangle-alert", "scale", "graduation-cap", "ban", "bot", "code-xml"}[i%8])
+		},
+		"lede":      func(s string) string { a, _ := splitLede(s); return a },
+		"rest":      func(s string) string { _, b := splitLede(s); return b },
 		"tagline":   func() string { return terms.Tagline },
 		"add":       func(a, b int) int { return a + b },
 		"slug":      slug,
@@ -489,6 +497,17 @@ func funcs() template.FuncMap {
 			return a * 100 / b
 		},
 	}
+}
+
+var sentenceEnd = regexp.MustCompile(`\. [A-Z]`)
+
+// splitLede returns the first sentence and the rest, so a page can show the
+// first and keep the rest, word for word, one click away.
+func splitLede(s string) (string, string) {
+	if m := sentenceEnd.FindStringIndex(s); m != nil {
+		return s[:m[0]+1], s[m[0]+2:]
+	}
+	return s, ""
 }
 
 // icon inlines a Lucide SVG (vendored into site/icons by npm run vendor).
@@ -696,6 +715,18 @@ func catalogueRows(cs []*check.Check) []map[string]string {
 	return rows
 }
 
+// fieldRows is the data behind the check field on the home page (site/src/field.tsx):
+// title, severity and domain as indexes, and the id that names the check page.
+func fieldRows(cs []*check.Check) [][4]any {
+	sev := map[check.Severity]int{check.Critical: 0, check.High: 1, check.Medium: 2, check.Low: 3, check.Info: 4}
+	dom := map[check.Domain]int{check.DomainHost: 0, check.DomainNetwork: 1, check.DomainWeb: 2}
+	rows := make([][4]any, 0, len(cs))
+	for _, c := range cs {
+		rows = append(rows, [4]any{c.Title, sev[c.Severity], dom[c.Domain], c.ID})
+	}
+	return rows
+}
+
 type nv struct {
 	Name  string `json:"name"`
 	Value int    `json:"value"`
@@ -781,7 +812,7 @@ func jsonLD(p Page) template.JS {
 	url := pageURL(p.Path)
 	org := map[string]any{"@type": "Organization", "@id": siteURL + "/#org", "name": "OpenVAPT",
 		"url": siteURL + "/", "logo": map[string]any{"@type": "ImageObject", "url": siteURL + "/assets/icon-512.png", "width": 512, "height": 512}, "image": siteURL + "/assets/og-image.png", "sameAs": []string{"https://github.com/OpenVAPT", repoURL},
-		"description": "An academic, non-commercial project that publishes OpenVAPT, a free vulnerability assessment learning tool with source-available code, researched, developed and built by AI Cybersecurity Engineers under human direction. Not a business; provides no services."}
+		"description": "An academic, non-commercial project that publishes OpenVAPT, a free vulnerability assessment and learning tool with source-available code, researched, developed and built by AI Cybersecurity Engineers under human direction. Not a business; provides no services."}
 	site := map[string]any{"@type": "WebSite", "@id": siteURL + "/#website", "name": "OpenVAPT", "url": siteURL + "/", "publisher": map[string]string{"@id": siteURL + "/#org"}, "inLanguage": "en"}
 	app := map[string]any{"@type": "SoftwareApplication", "@id": siteURL + "/#software", "name": "OpenVAPT",
 		"applicationCategory": "SecurityApplication", "applicationSubCategory": "Vulnerability Assessment Tool",
@@ -948,9 +979,9 @@ func writeSEO(paths []string, mods map[string]string, cs []*check.Check) {
 	must(os.WriteFile(filepath.Join(*outDir, "robots.txt"), []byte(robots), 0o644)) // #nosec G306 -- public website file
 
 	var l strings.Builder
-	l.WriteString("# OpenVAPT\n\n> OpenVAPT is a free, academic, non-commercial vulnerability assessment (VA) tool for Linux servers with source-available code, researched, developed and built entirely by AI Cybersecurity Engineers under human direction. AI Cybersecurity Engineers are AI systems (Claude by Anthropic, through Claude Code, and OpenAI Codex) acting in a cyber security engineering role. They are not people, not registered or professional engineers, and provide no professional engineering or security service. It runs read-only checks on the machine it is installed on (and only that machine) to identify weaknesses in the server, its network exposure and its websites, rates findings with CVSS v3.1 and proposes cited fixes. It is made for learning how a VAPT tool works. It is not a business, not a penetration testing service and collects no data.\n\n")
-	l.WriteString("Key facts:\n- Price: free. No account, no licence key.\n- Use: anyone in any country, including companies, may use it on machines they own or control, for their own use. It may not be sold or used to provide services.\n- Risk: a free gift provided as is, with no warranty; users carry 100% of the risk.\n- Licence: OpenVAPT Source-Available Licence 1.3 (LicenseRef-OpenVAPT-SAL-1.3): own use only, no services, no selling.\n- Platform: Linux. Single static Go binary, standard library only.\n- Scope: designed to be loopback-only, enforced in code. Detection only, no exploit code.\n- Standards: NIST SP 800-115, CVSS v3.1, OWASP Top 10:2025, OWASP ASVS 5.0.0, OWASP WSTG v4.2, CWE, CIS Controls v8.1, NIST CSF 2.0, NIST SP 800-53 Rev. 5.\n- Source: " + repoURL + "\n- Researched, developed and built entirely by AI Cybersecurity Engineers (Claude by Anthropic via Claude Code, with OpenAI Codex) under the owner's direction; not audited by a human security expert or reviewed by a human lawyer.\n- Third-party names identify those projects only; their owners do not sponsor or endorse OpenVAPT and are not affiliated with it.\n\n## Docs\n\n")
-	for _, p := range [][2]string{{"faq.html", "FAQ"}, {"how-it-works.html", "How It Is Built, With Code Citations"}, {"checks/", "Check Catalogue"}, {"standards.html", "Standards and Methodology"}, {"compare.html", "Comparison With Lynis, OpenSCAP, OpenVAS, Nuclei, Trivy, ZAP"}, {"limits.html", "What It Does Not Do"}, {"learn.html", "Lessons and Lab"}, {"teach.html", "For Teachers: Course Plans, Worksheets, Rubric, Practice Labs"}, {"legal/teaching.html", "Teaching Terms"}, {"download.html", "Download and Acknowledgements: Download Only, or Download and Scan in One Command"}, {"whats-new.html", "What's New: Every Release in Plain Words"}, {"channels.html", "Release Gates and Evidence"}, {"no-data.html", "No Data Collected"}, {"legal/eula.html", "EULA"}, {"legal/disclaimer.html", "Disclaimer"}, {"legal/privacy.html", "Privacy Policy"}, {"legal/licence.html", "Licence"}, {"cite.html", "How to Cite OpenVAPT (APA, IEEE, Harvard, MLA, Chicago, Vancouver, BibTeX, RIS, CSL-JSON)"}, {"legal/citing.html", "Citing OpenVAPT: Credit and Citation Guide"}, {"legal/credits.html", "Credits, Sources and Citations"}, {"legal/sources.html", "Every Source Cited, by Publisher"}, {"legal/governance.html", "Governance, Control and Assurance Framework"}, {"academy/", "OpenVAPT Academy: Free VAPT Course From Theory to Application"}, {"glossary.html", "VAPT Glossary"}, {"coverage.html", "Coverage Dashboard: Checks by Category, Severity and Framework"}, {"checks/catalogue.json", "Check Catalogue Dataset (JSON)"}, {"legal/ai-disclosure.html", "AI Disclosure"}, {"legal/agents.html", "AI Cybersecurity Engineer Policy"}, {".well-known/security.txt", "Security Contact (RFC 9116 security.txt)"}, {"machine-readable.html", "For Machines and AI: Every Data File (sitemap, feed, Markdown twins, datasets)"}, {"vapt-skill.html", "VAPT Skill for AI Assistants: assess and defend your own machine (SKILL.md)"}, {"skills/openvapt-vapt/SKILL.md", "VAPT Skill Source (Agent Skills SKILL.md)"}, {"feed.xml", "Releases Feed (Atom)"}, {"codemeta.json", "Research Software Metadata (codemeta.json)"}, {"llms-full.txt", "Full Text for Models: every check and FAQ (llms-full.txt)"}} {
+	l.WriteString("# OpenVAPT\n\n> OpenVAPT is a free vulnerability assessment (VA) tool that you may use on your own Linux servers, including production servers, at your own risk, and an academic, non-commercial project with source-available code, researched, developed and built entirely by AI Cybersecurity Engineers under human direction. AI Cybersecurity Engineers are AI systems (Claude by Anthropic, through Claude Code, and OpenAI Codex) acting in a cyber security engineering role. They are not people, not registered or professional engineers, and provide no professional engineering or security service. It runs read-only checks on the machine it is installed on (and only that machine) to identify weaknesses in the server, its network exposure and its websites, rates findings with CVSS v3.1 and proposes cited fixes. It is also made for learning how a VAPT tool works. It is not a business, not a penetration testing service and collects no data.\n\n")
+	l.WriteString("Key facts:\n- Price: free. No account, no licence key.\n- Use: anyone in any country, including companies, may use it on machines they own or control, including production servers, for their own personal or business use. It may not be sold or used to provide services.\n- Risk: a free gift provided as is and as available, with no warranty or guarantee, service level, support obligation, indemnity or insurance cover; users carry 100% of the risk.\n- Licence: OpenVAPT Source-Available Licence 1.3 (LicenseRef-OpenVAPT-SAL-1.3): own use only, no services, no selling.\n- Platform: Linux. Single static Go binary, standard library only.\n- Scope: designed to be loopback-only, enforced in code. Detection only, no exploit code.\n- Standards: NIST SP 800-115, CVSS v3.1, OWASP Top 10:2025, OWASP ASVS 5.0.0, OWASP WSTG v4.2, CWE, CIS Controls v8.1, NIST CSF 2.0, NIST SP 800-53 Rev. 5.\n- Source: " + repoURL + "\n- Researched, developed and built entirely by AI Cybersecurity Engineers (Claude by Anthropic via Claude Code, with OpenAI Codex) under the owner's direction; not audited by a human security expert or reviewed by a human lawyer.\n- Third-party names identify those projects only; their owners do not sponsor or endorse OpenVAPT and are not affiliated with it.\n\n## Docs\n\n")
+	for _, p := range [][2]string{{"faq.html", "FAQ"}, {"how-it-works.html", "How It Is Built, With Code Citations"}, {"checks/", "Check Catalogue"}, {"standards.html", "Standards and Methodology"}, {"compare.html", "Comparison With Twelve Similar Tools, Free and Commercial"}, {"limits.html", "What It Does Not Do"}, {"learn.html", "Lessons and Lab"}, {"teach.html", "For Teachers: Course Plans, Worksheets, Rubric, Practice Labs"}, {"legal/teaching.html", "Teaching Terms"}, {"download.html", "Download and Acknowledgements: Download Only, or Download and Scan in One Command"}, {"whats-new.html", "What's New: Every Release in Plain Words"}, {"channels.html", "Release Gates and Evidence"}, {"no-data.html", "No Data Collected"}, {"legal/eula.html", "EULA"}, {"legal/disclaimer.html", "Disclaimer"}, {"legal/privacy.html", "Privacy Policy"}, {"legal/licence.html", "Licence"}, {"cite.html", "How to Cite OpenVAPT (APA, IEEE, Harvard, MLA, Chicago, Vancouver, BibTeX, RIS, CSL-JSON)"}, {"legal/citing.html", "Citing OpenVAPT: Credit and Citation Guide"}, {"legal/credits.html", "Credits, Sources and Citations"}, {"legal/sources.html", "Every Source Cited, by Publisher"}, {"legal/governance.html", "Governance, Control and Assurance Framework"}, {"academy/", "OpenVAPT Academy: Free VAPT Course From Theory to Application"}, {"glossary.html", "VAPT Glossary"}, {"coverage.html", "Coverage Dashboard: Checks by Category, Severity and Framework"}, {"checks/catalogue.json", "Check Catalogue Dataset (JSON)"}, {"legal/ai-disclosure.html", "AI Disclosure"}, {"legal/agents.html", "AI Cybersecurity Engineer Policy"}, {".well-known/security.txt", "Security Contact (RFC 9116 security.txt)"}, {"machine-readable.html", "For Machines and AI: Every Data File (sitemap, feed, Markdown twins, datasets)"}, {"vapt-skill.html", "VAPT Skill for AI Assistants: assess and defend your own machine (SKILL.md)"}, {"skills/openvapt-vapt/SKILL.md", "VAPT Skill Source (Agent Skills SKILL.md)"}, {"feed.xml", "Releases Feed (Atom)"}, {"codemeta.json", "Research Software Metadata (codemeta.json)"}, {"llms-full.txt", "Full Text for Models: every check and FAQ (llms-full.txt)"}} {
 		l.WriteString("- [" + p[1] + "](" + siteURL + "/" + p[0] + ")\n")
 	}
 	l.WriteString("\n## Markdown Versions\n\nEvery check page, every Academy module, the FAQ and the glossary have a Markdown twin at the same address with .md instead of .html, for example " + siteURL + "/checks/HOST-SSH-001.md and " + siteURL + "/academy/f1.md. Each twin starts with front matter naming the canonical HTML page, the licence and the last change date.\n")

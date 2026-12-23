@@ -8,6 +8,9 @@
   <dt>How It Detects</dt><dd>{{$c.Detection}}</dd>
   <dt>How to Fix</dt><dd>{{$c.Fix}}</dd>
   <dt>How to Verify</dt><dd><code>{{$c.Verify}}</code></dd>
+  <dt>References</dt><dd>{{range $c.Refs}}<a href="{{.URL}}" rel="noreferrer">{{.Title}}</a><br>{{end}}</dd>
+</dl>
+<div class="folds"><details class="fold"><summary><h2>Severity and Standards</h2>{{icon "chevron-down"}}</summary><div class="fold-body"><dl class="desc">
   <dt>CVSS v3.1 Vector</dt><dd><code>{{$c.CVSS}}</code></dd>
   {{with catInfo $c.Category}}<dt>Control Category</dt><dd>{{.Name}}: CIS Controls v8.1 {{join .CIS ", "}}; NIST CSF 2.0 {{join .NISTCSF ", "}}</dd>{{end}}
   <dt>Fix Effort</dt><dd>{{title (print $c.Effort)}}</dd>
@@ -19,8 +22,7 @@
   {{with $c.Standards.ASVS}}<dt>OWASP ASVS 5.0.0</dt><dd>{{join . ", "}}</dd>{{end}}
   {{with $c.Standards.NIST}}<dt>NIST SP 800-53 Rev. 5</dt><dd>{{join . ", "}}</dd>{{end}}
   {{with $c.Standards.CISTopic}}<dt>Benchmark Topic</dt><dd>{{.}} (topic only, no benchmark text)</dd>{{end}}
-  <dt>References</dt><dd>{{range $c.Refs}}<a href="{{.URL}}" rel="noreferrer">{{.Title}}</a><br>{{end}}</dd>
-</dl>
+</dl></div></details></div>
 {{with .Data.Learn}}<div class="alert alert-info mt-8" role="note">{{icon "graduation-cap"}}<span><strong>Learn the theory behind this check:</strong> {{range $i, $m := .}}{{if $i}}, {{end}}<a href="../academy/{{lower $m.ID}}.html">{{$m.ID}} {{$m.Title}}</a>{{end}}.</span></div>{{end}}
 <h2>{{icon "code-xml"}} Source Code</h2>
 <p>The complete file that defines this check. Run it with <code>openvapt scan --only {{$c.ID}}</code>, or read it offline with <code>openvapt explain {{$c.ID}}</code>.</p>

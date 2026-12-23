@@ -1,14 +1,14 @@
 # Acceptable Use Policy
 
-Version 1.6, effective 2026-10-14. Drafted by an AI Cybersecurity Engineer and reviewed by a separate AI system acting as the project's legal reviewer; no human lawyer drafted or reviewed it.
+Version 1.7, effective 2026-12-23. Drafted by an AI Cybersecurity Engineer and reviewed by a separate AI system acting as the project's legal reviewer; no human lawyer drafted or reviewed it.
 
-OpenVAPT is for academic, learning and Own Use only. It is not a business and must never be used to provide services.
+OpenVAPT is for Own Use only: personal, business and academic use on your own machines, including production servers, 100% at your own risk. It is not a business and must never be used to provide services.
 
 ## Allowed
 
 - Reading, studying and discussing the source code and documentation.
-- Downloading OpenVAPT to your own server and running it there for personal testing and learning.
-- Running OpenVAPT to test your own company's servers, on machines your company owns or controls and has authorised you to assess.
+- Downloading OpenVAPT to your own server, including a personal or private production server, and running it there for your own purposes, such as testing, learning and assessing that server.
+- Running OpenVAPT to test your own company's servers, including commercial production servers, on machines your company owns or controls and has authorised you to assess.
 - Users under 18 may use OpenVAPT only after a parent or guardian has accepted the EULA for them, in the parent's or guardian's own name (EULA section 5).
 - Running `openvapt demo` against the simulated lab for your own learning.
 - Teaching under the Teaching With OpenVAPT terms (TEACHING.md): the simulated lab, the website Academy, supervised use on institution machines and virtual machines that are authorised and isolated, adapted teaching materials with attribution and notices, online and recorded classes, and free assessment, projects and capture-the-flag exercises on those machines. Each student accepts the EULA personally, or through a parent or guardian if under 18.
@@ -23,6 +23,7 @@ OpenVAPT is for academic, learning and Own Use only. It is not a business and mu
 - Selling, renting or licensing OpenVAPT, or including it in a product, platform or service for others.
 - Presenting OpenVAPT reports as a certification, a professional penetration test, or an endorsement by OpenVAPT, or calling a modified version OpenVAPT without clearly saying it is modified.
 - Running OpenVAPT on students' machines for them, accepting the terms for students, or using OpenVAPT in commercial training, paid public bootcamps, fee-paying certification courses or training for another organisation's staff.
+- Running OpenVAPT on, or relying on it for, a high-risk system described in EULA section 12.6, such as a medical, aviation, nuclear, transport control or industrial safety system.
 - Using OpenVAPT in breach of any law.
 
 ## Consequences

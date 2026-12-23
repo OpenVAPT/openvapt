@@ -44,7 +44,7 @@ func TestVendoredFilesAreCited(t *testing.T) {
 			t.Errorf("assets/%s: SHA-256 %x is not in CREDITS.md section 3a; update the inventory after re-vendoring or rebuilding CSS", f, sum)
 		}
 	}
-	for _, lic := range []string{"ag-grid-community", "echarts", "echarts-NOTICE", "zrender", "d3", "lucide", "ibm-plex", "tailwindcss"} {
+	for _, lic := range []string{"ag-grid-community", "echarts", "echarts-NOTICE", "zrender", "d3", "react", "lucide", "ibm-plex", "tailwindcss"} {
 		if _, err := os.Stat(assets + "vendor/LICENSES/" + lic + ".txt"); err != nil {
 			t.Errorf("licence text %s.txt is missing from assets/vendor/LICENSES", lic)
 		}

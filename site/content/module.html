@@ -39,8 +39,8 @@
   {{template "citepage" .Data.PageCite}}
 
   <div class="no-print mt-10 flex flex-wrap justify-between gap-3 border-t border-line-2 pt-6">
-    {{with .Data.Prev}}<a class="btn btn-default h-auto min-h-ctl-lg min-w-0 max-w-full py-1.5 whitespace-normal" href="{{lower .ID}}.html"><span>Previous: {{.ID}} {{.Title}}</span></a>{{else}}<span></span>{{end}}
-    {{with .Data.Next}}<a class="btn btn-primary h-auto min-h-ctl-lg min-w-0 max-w-full py-1.5 whitespace-normal" href="{{lower .ID}}.html"><span>Next: {{.ID}} {{.Title}}</span></a>{{end}}
+    {{with .Data.Prev}}<a class="btn btn-default h-auto min-h-11 min-w-0 max-w-full py-1.5 whitespace-normal" href="{{lower .ID}}.html"><span>Previous: {{.ID}} {{.Title}}</span></a>{{else}}<span></span>{{end}}
+    {{with .Data.Next}}<a class="btn btn-primary h-auto min-h-11 min-w-0 max-w-full py-1.5 whitespace-normal" href="{{lower .ID}}.html"><span>Next: {{.ID}} {{.Title}}</span></a>{{end}}
   </div>
 </div>
 <aside class="min-w-0">

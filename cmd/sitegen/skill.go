@@ -67,13 +67,13 @@ func renderSkill(outDir string) (template.HTML, []string) {
 			toc += " &middot; "
 		}
 		toc += `<a href="#` + id + `">` + template.HTMLEscapeString(part.title) + `</a>`
-		body += `<section id="` + id + `">` + markdown(strings.Join(lines, "\n")) + `<p class="muted"><a href="#top">Back to Top</a> &middot; <a href="` + repoURL + `/blob/main/` + src + `">View Source</a></p></section>`
+		body += `<details class="fold" id="` + id + `"><summary><h2>` + template.HTMLEscapeString(part.title) + `</h2>` + string(icon("chevron-down")) + `</summary><div class="fold-body">` + markdown(strings.Join(lines, "\n")) + `<p class="muted"><a href="#top">Back to Top</a> &middot; <a href="` + repoURL + `/blob/main/` + src + `">View Source</a></p></div></details>`
 	}
 	toc += `</p></nav>`
 	head := `<div class="legal" id="top"><h1>VAPT Skill for AI Assistants</h1>` +
-		`<p class="lead">A free Agent Skills folder that teaches an AI assistant to assess and defend a Linux machine you own or control, with OpenVAPT and read-only checks. Detection and defence only: this machine only, no exploit code. It helps reduce risk; it does not make a machine secure.</p>` +
+		`<p class="lead">Teaches an AI assistant to assess and defend a Linux machine you own or control, with OpenVAPT. A free Agent Skills folder with read-only checks: detection and defence only, this machine only, no exploit code. It helps reduce risk; it does not make a machine secure.</p>` +
 		`<h2 id="install">Install</h2><p>Copy the folder <a href="` + skillDir + `/SKILL.md">` + skillDir + `</a> (SKILL.md, LICENSE.md and references/) into your assistant's skills folder, for example <code>~/.claude/skills/</code> or <code>.claude/skills/</code> in a project, or clone it from <a href="` + repoURL + `/tree/main/` + skillDir + `">GitHub</a>. Own Use only: keep LICENSE.md with the folder, and do not bundle it into a product or run it for clients or as a service. Version ` + template.HTMLEscapeString(skillVersion()) + ` is included in tagged releases from v0.2.0-alpha.2.</p>`
-	return template.HTML(head + toc + body + `</div>`), inputs // #nosec G203 -- markdown() HTML-escapes all text first
+	return template.HTML(head + toc + `<div class="folds">` + body + `</div></div>`), inputs // #nosec G203 -- markdown() HTML-escapes all text first
 }
 
 var skillVersionLine = regexp.MustCompile(`(?m)^\s+version:\s*"([0-9.]+)"\s*$`)
