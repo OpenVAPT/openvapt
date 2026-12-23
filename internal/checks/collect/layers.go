@@ -46,6 +46,9 @@ func LayerInventory(ctx context.Context, s sys.System) (items []Installed, found
 		if eco == "" {
 			eco = only // upper layers rarely hold os-release
 		}
+		if family, _, _ := strings.Cut(eco, ":"); family != "Debian" && family != "Ubuntu" && family != "Alpine" {
+			eco = "" // an rpm release never explains a dpkg or apk database
+		}
 		r, e := sys.ReadFileNoFollow(ctx, s, p)
 		if eco == "" || e != nil || !r.Complete {
 			complete = false
