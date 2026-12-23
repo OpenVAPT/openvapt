@@ -111,6 +111,20 @@ func minorResults(items []collect.Installed, db vulndb.Snapshot, keep func(vulnd
 	return out
 }
 
+// dataEnded says why the advisories of a release give no full answer any more.
+// An Alpine branch still gets a stray record after its support ended, so there
+// the support date decides as well.
+func dataEnded(h vulndb.Header, ecosystem string) string {
+	if why := h.ReleaseEnded(ecosystem); why != "" {
+		return why
+	}
+	branch, alpine := strings.CutPrefix(ecosystem, "Alpine:v")
+	if end := eol["alpine "+branch]; alpine && end != "" && end < h.Generated { // both are written year first
+		return "Support for Alpine " + branch + " ended on " + end + ", so its advisories are no longer complete"
+	}
+	return ""
+}
+
 // fixedFirst puts advisories with a published fix before those without, so
 // that a flaw which one record calls unfixed and a notice of the same release
 // fixes is reported with its fix.
@@ -252,7 +266,7 @@ func init() {
 					approx = []check.Result{check.IncompleteR("OS package inventory", msg, append(ev, db.Notice())...)}
 				}
 				if len(items) > 0 {
-					if ended := db.Header.ReleaseEnded(items[0].Ecosystem); ended != "" {
+					if ended := dataEnded(db.Header, items[0].Ecosystem); ended != "" {
 						approx = append(approx, check.IncompleteR("advisory data", ended, "Move to a release that the publisher still supports.", db.Notice()))
 					}
 				}
@@ -388,7 +402,7 @@ func init() {
 				out = append(out, minorResults(here, db, func(a vulndb.Advisory) bool {
 					return a.KEV || a.Severity == "high" || a.Severity == "critical"
 				}, "High, Critical or known exploited")...)
-				if ended := db.Header.ReleaseEnded(eco); ended != "" {
+				if ended := dataEnded(db.Header, eco); ended != "" {
 					out = append(out, check.IncompleteR("advisory data for "+eco, ended, "Rebuild the image from a release that the publisher still supports.", db.Notice()))
 				}
 			}
