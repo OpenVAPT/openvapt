@@ -37,5 +37,7 @@ it.
 
 The compiled program statically includes the Go standard library and runtime,
 Copyright (c) 2009 The Go Authors, under the BSD 3-Clause licence.
+Release builds embed public advisory data that belongs to its publishers and is
+not under the OpenVAPT licence.
 See THIRD_PARTY_NOTICES.md, CREDITS.md and SOURCES.md for the components and
 sources used.

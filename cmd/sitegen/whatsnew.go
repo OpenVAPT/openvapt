@@ -28,7 +28,7 @@ type releaseNote struct {
 var releaseNotes = []releaseNote{
 	{Version: "v0.3.0", Headline: "More Checks, and Results You Can Follow",
 		Highlights: []Highlight{
-			{"Scan Debian and Ubuntu Again", "Releases up to v0.2.0 hold almost no vulnerability data from after October 2024 for Debian, Ubuntu and Alpine 3.20, so a scan could miss known vulnerabilities there. This release reads current data."},
+			{"Scan Debian and Ubuntu Again", "Releases up to v0.2.0 hold almost no vulnerability data from after October 2024 for Debian, Ubuntu and Alpine 3.20, so a scan could miss known vulnerabilities there. This release reads the files that OSV still updates; the data ages from the day of the release."},
 			{"Red Hat and SUSE Packages", "Installed packages of Red Hat Enterprise Linux 8 to 10, SUSE Linux Enterprise, SUSE Linux Micro and openSUSE Leap are compared with known vulnerabilities."},
 			{"378 Checks", "21 are new: 11 for the server, 1 for the firewall and 9 for websites. They include sudo rules that can be bypassed, secrets in container settings, nginx access lists that restrict nobody, and a firewall that does not come back after a restart."},
 			{"One Area at a Time", "`--profile` scans only accounts, containers, network, updates or web, and says how many other checks did not run."},
