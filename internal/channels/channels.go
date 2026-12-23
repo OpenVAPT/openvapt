@@ -237,7 +237,7 @@ func (l LegalReview) StaleDocuments(read func(path string) ([]byte, error)) []st
 type Evidence struct {
 	Commit       string
 	CIGreen      bool   // format, vet, race tests, static analysis, security scan
-	LabPass      bool   // every check fails on the vulnerable lab and passes on the hardened lab
+	LabPass      bool   // every check passes on the hardened lab and fails on the vulnerable lab, except the informational checks that the engine test names
 	InstallerE2E bool   // the installer installs a verified build and refuses a tampered one
 	Signed       bool   // this version's own files carry verified Sigstore bundles, provenance and an SBOM
 	Run          string // link to the workflow run that produced the evidence
@@ -263,7 +263,7 @@ func Gate(s *State, e Evidence) (bool, []Check) {
 	add := func(name string, ok bool, detail string) { out = append(out, Check{name, ok, detail}) }
 
 	add("CI Green", e.CIGreen, "format, vet, race tests, static analysis, security and vulnerability scans")
-	add("Lab Proof", e.LabPass, "every check fails on the vulnerable lab and passes on the hardened lab")
+	add("Lab Proof", e.LabPass, "every check passes on the hardened lab and fails on the vulnerable lab, except the informational checks that the engine test names")
 
 	switch cur, ok := s.Current[Stable]; {
 	case e.Commit == "":

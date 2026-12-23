@@ -4,7 +4,7 @@ OpenVAPT is researched, developed and built entirely by AI Cybersecurity Enginee
 
 | Contributor | Type | Contributions |
 |---|---|---|
-| The OpenVAPT project owner | Human | Goals, rules, product, legal and policy decisions; approval of every change; publishing and operating the project. Did not hand-write the code. |
+| The OpenVAPT project owner | Human | Goals, rules, product, legal and policy decisions; approval of the changes that AGENTS.md section 3 reserves for the owner; publishing and operating the project. Did not hand-write the code. |
 | Claude (Claude Opus 5.5, Anthropic), through Claude Code | AI system | Planning, design, architecture (including the control-category framework), most original code including 82 of the first 123 checks and all 31 checks of the systemd, firewall correlation, application server and CMS expansion, the one-command installer, tests, website, OpenVAPT Academy course, documentation and legal drafts; AI legal review (as a separate AI Cybersecurity Engineer); coordination and review of Codex's work; builds, commits, pushes and deployments. On 2026-10-13: independent AI audits (separate review runs, not human audits) of the release pipeline, scanner, checks and website, and the resulting fixes; the generated source inventory SOURCES.md and `internal/sources`; the Governance, Control and Assurance Framework (GOVERNANCE-CONTROL-ASSURANCE.md). |
 | OpenAI Codex (GPT-5.6, Codex CLI 0.162.1) | AI system | Independent read-only code review (17 findings, 15 improvement proposals, 2026-10-13); implementation of those fixes and improvements on branch `codex/review-fixes`; 18 network, data-service and TLS checks plus the professional report redesign (executive summary, heat map, CIS Controls and NIST CSF coverage, remediation plan) on branch `codex/coverage-network`. All reviewed by Claude before merging. |
 | OpenAI Codex (GPT-6, Codex CLI 0.162.1 and 0.172.0) | AI system | Offline vulnerability matching engine on branch `codex/vulndb` (HOST-CVE-001 to 003, WEB-CVE-001, Debian and RPM version comparison, inventory collectors, release-time generator), reviewed and corrected by Claude before merging; four independent reviews of the 2026-12-23 round (7, 16, 11 and 8 findings). |
@@ -14,7 +14,7 @@ OpenVAPT is researched, developed and built entirely by AI Cybersecurity Enginee
 
 ## How Contributions Are Marked in Git
 
-Every commit is authored as "OpenVAPT" and carries a `Co-Authored-By` line for each AI system that contributed to it:
+In the public history, work commits are authored as "OpenVAPT" or "OpenVAPT AI" and carry a `Co-Authored-By` line for each AI system that worked on them. The first public commit (2026-11-04) joins all earlier work and names only Claude Opus 5.5; the table above lists who did that work. The lines used, before or after that date, are:
 
 - `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
 - `Co-Authored-By: OpenAI Codex (GPT-5.6, Codex CLI) <noreply@openai.com>`
@@ -27,8 +27,8 @@ The email addresses in these lines are attribution placeholders, not monitored m
 
 Known exceptions, recorded rather than hidden. The first two concern commits made before the public repository was restarted with a clean history on 2026-11-04, so those commits are not in it:
 
-- The first commits were authored as "The OpenVAPT Project"; the author name became "OpenVAPT" on 2026-10-13 and has stayed so since.
-- The three merge commits that brought OpenAI Codex's branches into main (`2704c98`, `256638b`, `a7ea7ac`) carry no `Signed-off-by` line, contrary to CONTRIBUTING.md. The Codex work itself was reviewed and accepted by Claude; the sign-off was omitted on the merge commits only. Every later commit is signed off, and a trailer check in CI is planned so this cannot recur.
+- The first commits were authored as "The OpenVAPT Project"; the author name became "OpenVAPT" on 2026-10-13. Pull requests merged since 2026-12-10 show "OpenVAPT AI".
+- The three merge commits that brought OpenAI Codex's branches into main (`2704c98`, `256638b`, `a7ea7ac`) carry no `Signed-off-by` line, contrary to CONTRIBUTING.md. The Codex work itself was reviewed and accepted by Claude; the sign-off was omitted on the merge commits only. Every commit in the public history is signed off, and CI checks the sign-off of each new commit that is not a merge commit.
 - Release promotion commits are authored as "OpenVAPT Release Agent" by the GitHub Actions bot from `cmd/channel` and carry no model trailer because no model writes them.
 
 ## Human Contributors

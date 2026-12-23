@@ -23,7 +23,8 @@ How to cite: OpenVAPT asks everyone who uses its material, in any research
 paper, thesis, coursework, presentation, poster, academic project, teaching
 material or publication, to cite it. Copying, quoting, adapting or presenting
 OpenVAPT material requires credit under section 5.4 of LICENSE. Recommended
-citations in every common style are in CITING.md and CITATION.cff. Short form:
+citations in the most common styles are in CITING.md; CITATION.cff is the
+machine-readable form. Short form:
 OpenVAPT. (2026). OpenVAPT: An Open Academic Vulnerability Assessment Tool
 (Version <the version you used>) [Computer software].
 https://openvapt.com
@@ -31,8 +32,10 @@ https://openvapt.com
 Names of other projects, products and organisations (for example Linux, Go,
 Lynis, OpenSCAP, OpenVAS, Nuclei, Trivy, ZAP, Apache Tomcat, Node.js, Django,
 Flask, WordPress, Joomla, Drupal, Claude and Codex) are used only to identify
-them. Their owners do not sponsor, endorse or have any connection with OpenVAPT.
+them. Their owners do not sponsor or endorse OpenVAPT and are not affiliated with
+it.
 
 The compiled program statically includes the Go standard library and runtime,
 Copyright (c) 2009 The Go Authors, under the BSD 3-Clause licence.
-See THIRD_PARTY_NOTICES.md and CREDITS.md for every component and source used.
+See THIRD_PARTY_NOTICES.md, CREDITS.md and SOURCES.md for the components and
+sources used.

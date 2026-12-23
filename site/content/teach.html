@@ -104,7 +104,7 @@
   <div class="card mb-0">
     <div class="mb-3 flex flex-wrap items-center gap-2"><span class="tag tag-low">Exists</span><span class="tag tag-plain">No Setup</span></div>
     <h3 class="mt-0">Simulated Lab: <code>openvapt demo</code></h3>
-    <p class="text-ink-2">Two servers live in memory inside the tool: one deliberately misconfigured, one hardened. Nothing is installed, listened on or written except the report folder you name.</p>
+    <p class="text-ink-2">Two servers live in memory inside the tool: one deliberately misconfigured, one hardened. Nothing is installed or listened on. It writes only the report folder and, the first time, your local report signing key (add <code>--no-sign</code> to avoid it).</p>
 <pre class="term">openvapt demo --out demo-report
 openvapt demo --lab hardened --out demo-hardened
 openvapt diff demo-report/report.json demo-hardened/report.json</pre>
@@ -128,7 +128,7 @@ openvapt teach answers --seed 42</pre>
 
 <h2>Setting Up a Lab</h2>
 <ul>
-  <li><strong>No setup:</strong> the website Academy and <code>openvapt demo</code> run on any computer and touch nothing.</li>
+  <li><strong>No setup:</strong> the website Academy and <code>openvapt demo</code> run on any computer and do not scan it.</li>
   <li><strong>Institution lab:</strong> isolated virtual machines on infrastructure your institution owns or controls, on a lab network with no route to production or third-party systems. Snapshot each machine so students can harden it and start again.</li>
   <li><strong>Before scanning a lab machine:</strong> record the authorisation, run <code>openvapt scan --dry-run</code> to preview what a scan would read, run and request, then scan with <code>sudo openvapt scan --out report</code>.</li>
   <li><strong>Install:</strong> build from source (recommended for teaching how the tool works) or use the installer on the <a href="download.html">Download</a> page.</li>

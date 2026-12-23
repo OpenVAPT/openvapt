@@ -42,7 +42,7 @@ openvapt diff lab-before/report.json lab-after/report.json</pre>
 <h2 id="write">Write Your Own Check</h2>
 <ol>
 <li>Copy a small check such as <code>internal/checks/host/logging_time.go</code>.</li>
-<li>Give it a new id, fill in every documentation field and cite at least one public source. Registration refuses checks without them.</li>
+<li>Give it a new id, fill in every documentation field and cite at least one public source. Registration refuses checks without a fix, a rationale, a valid CVSS vector or a reference.</li>
 <li>Read what you need only through the <code>sys.System</code> interface.</li>
 <li>Make the vulnerable lab trigger it and the hardened lab pass it in <code>internal/lab/lab.go</code>.</li>
 <li>Run <code>go test ./...</code>. The engine tests fail until both labs behave correctly.</li>

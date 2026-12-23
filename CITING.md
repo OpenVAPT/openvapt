@@ -16,9 +16,9 @@ There are two layers.
 4. say "adapted from" or "translated from" where you changed the material; and
 5. not suggest that OpenVAPT sponsors, endorses, approves or has reviewed your work.
 
-Any citation below satisfies these items. Give Credit in the way that suits the medium: reference list, slide, speaker notes, caption, footer, file header comment, or aloud. If it is impractical at the point of use, give it at the first practical place.
+The software citations in section 3 satisfy items 1, 2, 3 and 5 once you fill in the version you used. If you changed the material, also say so (item 4). Give Credit in the way that suits the medium: reference list, slide, speaker notes, caption, footer, file header comment, or aloud. If it is impractical at the point of use, give it at the first practical place.
 
-**Requested (not a licence condition).** We also ask you to cite OpenVAPT when you only ran the tool, used its findings, or used ideas, methods or knowledge you learned from it without copying its words, code or figures. The law does not let a licence require citation for ideas, facts or methods, and nothing here limits fair dealing under the Copyright Act 1987 or any other right the law gives you. But academic integrity rules at almost every university and journal require you to acknowledge the tools and sources you used, so citing OpenVAPT is usually expected of you anyway.
+**Requested (not a licence condition).** We also ask you to cite OpenVAPT when you only ran the tool, used its findings, or used ideas, methods or knowledge you learned from it without copying its words, code or figures. The law does not let a licence require citation for ideas, facts or methods, and nothing here limits fair dealing under the Copyright Act 1987 or any other right the law gives you. But academic integrity rules usually require you to acknowledge the tools and sources you used, so citing OpenVAPT is usually expected of you anyway.
 
 | Your use | Credit required? | Citation requested? |
 |---|---|---|
@@ -34,11 +34,11 @@ Any citation below satisfies these items. Give Credit in the way that suits the 
 
 | You used | Cite | Add |
 |---|---|---|
-| The software (tool, scanner, report signing) | The software reference (section 3) | The exact version, for example 0.1.0-alpha.2 |
+| The software (tool, scanner, report signing) | The software reference (section 3) | The exact version, for example 0.2.0-alpha.2 |
 | A specific build or unreleased code | The software reference | The Git commit (section 4) |
 | The Academy as a whole | The Academy reference (section 5) | The date you accessed it |
 | One Academy module, worksheet or page | The page reference (section 5) | The module title, web address and date accessed |
-| One check (for example HOST-SSH-001) | The software reference | The check ID in your text, for example "check HOST-SSH-001 of OpenVAPT 0.1.0-alpha.2 (OpenVAPT, 2026)" |
+| One check (for example HOST-SSH-001) | The software reference | The check ID in your text, for example "check HOST-SSH-001 of OpenVAPT 0.2.0-alpha.2 (OpenVAPT, 2026)" |
 | A report produced by OpenVAPT | The software reference | The version that produced the report, shown in the report |
 | The documentation or website text | The page reference (section 5) | The web address and date accessed |
 
@@ -50,12 +50,12 @@ Any citation below satisfies these items. Give Credit in the way that suits the 
 
 ## 3. Citing the Software
 
-Replace `0.1.0-alpha.2` with the version you used. All formats below describe the same work.
+Replace `0.2.0-alpha.2` with the version you used. All formats below describe the same work.
 
 **APA 7**
 
 ```
-OpenVAPT. (2026). OpenVAPT: An open academic vulnerability assessment tool (Version 0.1.0-alpha.2) [Computer software]. https://github.com/OpenVAPT/openvapt
+OpenVAPT. (2026). OpenVAPT: An open academic vulnerability assessment tool (Version 0.2.0-alpha.2) [Computer software]. https://github.com/OpenVAPT/openvapt
 ```
 
 In text: (OpenVAPT, 2026)
@@ -63,13 +63,13 @@ In text: (OpenVAPT, 2026)
 **IEEE**
 
 ```
-OpenVAPT, "OpenVAPT: An Open Academic Vulnerability Assessment Tool," version 0.1.0-alpha.2, 2026. [Online]. Available: https://github.com/OpenVAPT/openvapt
+OpenVAPT, "OpenVAPT: An Open Academic Vulnerability Assessment Tool," version 0.2.0-alpha.2, 2026. [Online]. Available: https://github.com/OpenVAPT/openvapt
 ```
 
 **Harvard**
 
 ```
-OpenVAPT (2026) OpenVAPT: An Open Academic Vulnerability Assessment Tool. Version 0.1.0-alpha.2 [Computer program]. Available at: https://github.com/OpenVAPT/openvapt (Accessed: 13 October 2026).
+OpenVAPT (2026) OpenVAPT: An Open Academic Vulnerability Assessment Tool. Version 0.2.0-alpha.2 [Computer program]. Available at: https://github.com/OpenVAPT/openvapt (Accessed: 23 December 2026).
 ```
 
 In text: (OpenVAPT, 2026)
@@ -77,7 +77,7 @@ In text: (OpenVAPT, 2026)
 **MLA 9**
 
 ```
-OpenVAPT. OpenVAPT: An Open Academic Vulnerability Assessment Tool. Version 0.1.0-alpha.2, 2026. GitHub, github.com/OpenVAPT/openvapt.
+OpenVAPT. OpenVAPT: An Open Academic Vulnerability Assessment Tool. Version 0.2.0-alpha.2, 2026. GitHub, github.com/OpenVAPT/openvapt.
 ```
 
 In text: (OpenVAPT)
@@ -85,13 +85,13 @@ In text: (OpenVAPT)
 **Chicago (17th edition, author-date)**
 
 ```
-OpenVAPT. 2026. OpenVAPT: An Open Academic Vulnerability Assessment Tool. Version 0.1.0-alpha.2. Computer software. https://github.com/OpenVAPT/openvapt.
+OpenVAPT. 2026. OpenVAPT: An Open Academic Vulnerability Assessment Tool. Version 0.2.0-alpha.2. Computer software. https://github.com/OpenVAPT/openvapt.
 ```
 
 **Vancouver**
 
 ```
-OpenVAPT. OpenVAPT: an open academic vulnerability assessment tool [Internet]. Version 0.1.0-alpha.2. 2026 [cited 2026 Oct 13]. Available from: https://github.com/OpenVAPT/openvapt
+OpenVAPT. OpenVAPT: an open academic vulnerability assessment tool [Internet]. Version 0.2.0-alpha.2. 2026 [cited 2026 Dec 23]. Available from: https://github.com/OpenVAPT/openvapt
 ```
 
 **BibTeX (@software, for biblatex or modern styles)**
@@ -101,7 +101,7 @@ OpenVAPT. OpenVAPT: an open academic vulnerability assessment tool [Internet]. V
   author       = {{OpenVAPT}},
   title        = {{OpenVAPT: An Open Academic Vulnerability Assessment Tool}},
   year         = {2026},
-  version      = {0.1.0-alpha.2},
+  version      = {0.2.0-alpha.2},
   url          = {https://github.com/OpenVAPT/openvapt},
   note         = {Built by AI Cybersecurity Engineers. https://openvapt.com},
   license      = {LicenseRef-OpenVAPT-SAL-1.3}
@@ -116,7 +116,7 @@ OpenVAPT. OpenVAPT: an open academic vulnerability assessment tool [Internet]. V
   title        = {{OpenVAPT: An Open Academic Vulnerability Assessment Tool}},
   year         = {2026},
   howpublished = {\url{https://github.com/OpenVAPT/openvapt}},
-  note         = {Computer software, version 0.1.0-alpha.2. Accessed 13 October 2026}
+  note         = {Computer software, version 0.2.0-alpha.2. Accessed 23 December 2026}
 }
 ```
 
@@ -127,9 +127,9 @@ OpenVAPT. OpenVAPT: an open academic vulnerability assessment tool [Internet]. V
   author       = {{OpenVAPT}},
   title        = {OpenVAPT: An Open Academic Vulnerability Assessment Tool},
   date         = {2026},
-  version      = {0.1.0-alpha.2},
+  version      = {0.2.0-alpha.2},
   url          = {https://github.com/OpenVAPT/openvapt},
-  urldate      = {2026-10-13},
+  urldate      = {2026-12-23},
   organization = {OpenVAPT},
   addendum     = {Built by AI Cybersecurity Engineers}
 }
@@ -142,7 +142,7 @@ TY  - COMP
 AU  - OpenVAPT
 TI  - OpenVAPT: An Open Academic Vulnerability Assessment Tool
 PY  - 2026
-ET  - 0.1.0-alpha.2
+ET  - 0.2.0-alpha.2
 UR  - https://github.com/OpenVAPT/openvapt
 N1  - Built by AI Cybersecurity Engineers. https://openvapt.com
 ER  - 
@@ -157,7 +157,7 @@ ER  -
     "type": "software",
     "author": [{ "literal": "OpenVAPT" }],
     "title": "OpenVAPT: An Open Academic Vulnerability Assessment Tool",
-    "version": "0.1.0-alpha.2",
+    "version": "0.2.0-alpha.2",
     "issued": { "date-parts": [[2026]] },
     "URL": "https://github.com/OpenVAPT/openvapt",
     "note": "Built by AI Cybersecurity Engineers"
@@ -168,20 +168,20 @@ ER  -
 **Plain text**
 
 ```
-OpenVAPT (2026). OpenVAPT: An Open Academic Vulnerability Assessment Tool, version 0.1.0-alpha.2. Built by AI Cybersecurity Engineers. https://openvapt.com
+OpenVAPT (2026). OpenVAPT: An Open Academic Vulnerability Assessment Tool, version 0.2.0-alpha.2. Built by AI Cybersecurity Engineers. https://openvapt.com
 ```
 
 GitHub also reads `CITATION.cff` and shows a "Cite this repository" button with APA and BibTeX.
 
 ## 4. Citing a Specific Commit
 
-For unreleased code, or to make your work exactly reproducible, add the commit. Get it with `git rev-parse HEAD`, or from the footer of the website ("Built ... from commit").
+For unreleased code, or to make your work exactly reproducible, add the commit. For a release, take it from the release page or from `openvapt version`. For unreleased code, get it with `git rev-parse HEAD`.
 
 ```
-OpenVAPT. (2026). OpenVAPT: An open academic vulnerability assessment tool (Version 0.1.0-alpha.2, commit <first 12 characters of the commit>) [Computer software]. https://github.com/OpenVAPT/openvapt/tree/<full commit>
+OpenVAPT. (2026). OpenVAPT: An open academic vulnerability assessment tool (Version 0.2.0-alpha.2, commit <first 12 characters of the commit>) [Computer software]. https://github.com/OpenVAPT/openvapt/tree/<full commit>
 ```
 
-In BibTeX or BibLaTeX, add `commit = {<full commit>}` (biblatex-software) or put it in `note`.
+In BibTeX or BibLaTeX, put the commit in `note`.
 
 ## 5. Citing the Academy, a Module or a Web Page
 
@@ -218,13 +218,13 @@ Use these where a full reference does not fit. Add the full reference to your re
 **Slide, poster or figure caption**
 
 ```
-Source: OpenVAPT 0.1.0-alpha.2, openvapt.com
+Source: OpenVAPT 0.2.0-alpha.2, openvapt.com
 ```
 
 **Adapted figure, table or text**
 
 ```
-Adapted from OpenVAPT (openvapt.com), version 0.1.0-alpha.2, under the OpenVAPT Source-Available Licence 1.3.
+Adapted from OpenVAPT (openvapt.com), version 0.2.0-alpha.2, under the OpenVAPT Source-Available Licence 1.3.
 ```
 
 **Adapted teaching material** (exact wording required by `TEACHING.md` section 2)
@@ -242,13 +242,13 @@ This uses OpenVAPT, an academic vulnerability assessment tool from openvapt.com.
 **Acknowledgements section of a thesis or paper**
 
 ```
-This work used OpenVAPT (version 0.1.0-alpha.2, https://openvapt.com), an academic vulnerability assessment tool built by AI Cybersecurity Engineers.
+This work used OpenVAPT (version 0.2.0-alpha.2, https://openvapt.com), an academic vulnerability assessment tool built by AI Cybersecurity Engineers.
 ```
 
 **In source code** (at the top of any file that contains copied or adapted OpenVAPT code)
 
 ```
-// Contains code adapted from OpenVAPT (https://github.com/OpenVAPT/openvapt), version 0.1.0-alpha.2,
+// Contains code adapted from OpenVAPT (https://github.com/OpenVAPT/openvapt), version 0.2.0-alpha.2,
 // Copyright (c) 2026 OpenVAPT and contributors, used under the OpenVAPT Source-Available Licence 1.3
 // (LicenseRef-OpenVAPT-SAL-1.3). Modified.
 ```
@@ -261,4 +261,4 @@ Citing OpenVAPT does not give you any permission the licence does not give, and 
 
 ## 8. Changes
 
-This guide may be updated. Each version is dated. Versions from 1.1 on are kept in the public Git history. The public repository was restarted with a clean history on 2026-11-04, so earlier versions are not in it. Version history: 1.0 (2026-10-13) first version. 1.1 (2026-10-14) refers to licence 1.3 and changes no guidance. On 2026-12-23 version 1.1 received a factual correction to this section (which versions are in the public Git history, and version 1.1 in this list); no right or obligation changed, and the version number is unchanged.
+This guide may be updated. Each version is dated. Versions from 1.1 on are kept in the public Git history. The public repository was restarted with a clean history on 2026-11-04, so earlier versions are not in it. Version history: 1.0 (2026-10-13) first version. 1.1 (2026-10-14) refers to licence 1.3 and changes no guidance. On 2026-12-23 version 1.1 received a factual correction to section 1 (which items a citation satisfies, and academic integrity rules), to sections 2 to 6 (the example version and dates, and where to find a commit) and to this section (which versions are in the public Git history, and version 1.1 in this list); no right or obligation changed, and the version number is unchanged.
