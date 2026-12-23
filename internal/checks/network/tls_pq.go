@@ -74,6 +74,9 @@ func init() {
 // probeInconclusive reports whether a handshake error says nothing about
 // what the server supports: a timeout or a reset instead of a TLS alert.
 func probeInconclusive(err error) bool {
+	if errors.Is(err, sys.ErrNoHandshake) {
+		return true
+	}
 	l := strings.ToLower(err.Error())
 	return strings.Contains(l, "timeout") || strings.Contains(l, "connection reset") || strings.Contains(l, "deadline exceeded")
 }

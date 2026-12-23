@@ -233,7 +233,7 @@ func (f *scanFlags) engineOptions() engine.Options {
 	if p := findProfile(f.profile); p != nil {
 		only = p.Only
 	}
-	return engine.Options{Only: only, Skip: splitList(f.skip), Parallel: f.parallel, Deadline: f.timeout}
+	return engine.Options{Only: only, Skip: splitList(f.skip), Parallel: f.parallel, Deadline: f.timeout, Inventory: slices.Contains(f.formatList, "cyclonedx")}
 }
 
 // parseFormats validates --format: trims, lower-cases and de-duplicates the
@@ -337,7 +337,7 @@ func defaultOutDir(prefix string) (string, error) {
 func addScanFlags(fs *flag.FlagSet, f *scanFlags, defOut string) {
 	fs.StringVar(&f.out, "out", defOut, "directory to write the report into (scan default: a new folder ~/openvapt-reports/<UTC time>, given back to the sudo user when sudo keeps HOME; demo default: a new folder in the current directory)")
 	fs.BoolVar(&f.open, "open", false, "after writing, open report.html with /usr/bin/xdg-open, only in a desktop session (DISPLAY or WAYLAND_DISPLAY set) and never as root")
-	fs.StringVar(&f.formats, "format", "html,json,sarif,md", "comma-separated report formats: html, json, sarif, md, csv (one row for each result) and junit (for build systems)")
+	fs.StringVar(&f.formats, "format", "html,json,sarif,md", "comma-separated report formats: html, json, sarif, md, csv (one row for each result), junit (for build systems) and cyclonedx (a list of the packages found, with their versions, as CycloneDX 1.6 JSON; share it with care)")
 	fs.StringVar(&f.only, "only", "", "run only these check ids or prefixes (e.g. WEB-,HOST-SSH-001)")
 	fs.StringVar(&f.skip, "skip", "", "skip these check ids or prefixes")
 	fs.StringVar(&f.profile, "profile", "", "run one group of checks: "+profileNames())
@@ -409,8 +409,8 @@ var dryRunDocRootNames = []string{
 	"compose.yaml", "compose.yml", "composer.lock", "config.production.json", "config/application.properties",
 	"config/application.yml", "config/credentials/*.key", "config/environments/production.rb", "config/master.key",
 	"config/secrets.yml", "configuration.php", "core/lib/Drupal.php", "docker-compose.yaml", "docker-compose.yml", "go.mod",
-	"includes/bootstrap.inc", "jquery*.js", "main.py", "package-lock.json", "poetry.lock", "requirements.txt", "run.py", "server.py", "settings.py",
-	"settings/*.py", "sites/*/settings.php", "storage/framework", "storage/logs", "var/cache", "var/log",
+	"includes/bootstrap.inc", "jquery*.js", "main.py", "package-lock.json", "pnpm-lock.yaml", "poetry.lock", "requirements.txt", "run.py", "server.py", "settings.py",
+	"settings/*.py", "sites/*/settings.php", "storage/framework", "storage/logs", "uv.lock", "var/cache", "var/log",
 	"wp-config.php", "wp-includes/version.php", "wsgi.py", "yarn.lock",
 }
 
@@ -439,7 +439,9 @@ Operations that depend on this machine (not listed above, by pattern):
          folders deep, as under /srv, /opt, /var/www and /home/* in the glob
          lines above (never through a link). The names looked for there are:
 ` + dryRunNameLines + `
-  walk   file metadata (never contents) under each web document root
+  walk   file metadata (never contents) under each web document root; there, and
+         under /srv and /opt, the names of *.dist-info folders give the names and
+         versions of installed Python packages
   read   files that the configuration read above points to: Include lines,
          drop-in folders, and EnvironmentFile= files of systemd units
   read   the drop-in folder of each systemd unit found, <unit>.d/*.conf, in
@@ -560,6 +562,9 @@ func cmdDemo(ctx context.Context, args []string) error {
 		if strings.TrimSpace(*seed) == "" {
 			return usageErr("--lab practice needs --seed, for example your student number")
 		}
+		if slices.Contains(f.formatList, "cyclonedx") {
+			return usageErr("--format cyclonedx is not available for the practice lab")
+		}
 		fmt.Printf("Demo: scanning your practice lab server, seed %q (simulated in memory, your machine is not touched).\n", *seed)
 		r := engine.Practice(ctx, *seed, f.engineOptions())
 		return finish(r, f)
@@ -576,6 +581,9 @@ func cmdDemo(ctx context.Context, args []string) error {
 	fmt.Printf("Demo: scanning the simulated %q lab server (in memory, your machine is not touched).\n", which)
 	r := engine.Run(ctx, s, f.engineOptions())
 	r.Scan.Host = "lab-" + which + " (simulated)"
+	if r.Inventory != nil {
+		r.Inventory.Simulated = true
+	}
 	r.Scan.AsRoot = false // a simulated server says nothing about the operator
 	return finish(r, f)
 }
@@ -641,8 +649,14 @@ func finish(r *report.Report, f scanFlags) error {
 		r.Comparison.Print(os.Stdout, true)
 	}
 	printReports(os.Stdout, files)
+	if r.Inventory != nil {
+		fmt.Println(report.InventoryNotice)
+		for _, g := range r.Inventory.Gaps {
+			fmt.Println("The CycloneDX list is incomplete:", g)
+		}
+	}
 	if r.Integrity != nil && !f.quiet {
-		fmt.Printf("report.json is signed with your local key (the HTML, Markdown and SARIF copies are not signed; check them against the verified JSON).\nKey fingerprint: %s\nAnyone can check it with: openvapt verify report.json --key-id %s\n", r.Integrity.KeyID, r.Integrity.KeyID)
+		fmt.Printf("report.json is signed with your local key (the files in other formats are not signed; check them against the verified JSON).\nKey fingerprint: %s\nAnyone can check it with: openvapt verify report.json --key-id %s\n", r.Integrity.KeyID, r.Integrity.KeyID)
 	}
 	if !f.quiet {
 		printNextSteps(os.Stdout, files, r, f.demo, selfCommand())
@@ -808,7 +822,7 @@ func cmdVerify(args []string) error {
 		fmt.Fprintln(os.Stderr, w)
 	}
 	fmt.Printf("Verified: this JSON file is unchanged since it was signed by key %s on %s.\n", r.Integrity.KeyID, r.Scan.Finished.Format("2006-01-02 15:04 UTC"))
-	fmt.Println("Only report.json is signed. HTML, Markdown and SARIF copies are views; compare them with this file.")
+	fmt.Println("Only report.json is signed. Files in other formats, such as HTML, Markdown, SARIF, CSV and JUnit, are views; compare them with this file. A CycloneDX file is a list of its own and is not signed either.")
 	if keyID == "" {
 		fmt.Println("Tip: pass --key-id to also confirm WHO signed it (the owner can tell you their key fingerprint).")
 	}

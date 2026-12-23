@@ -82,6 +82,10 @@ func (o *opLog) TLSWithGroups(ctx context.Context, port, sni string, groups []tl
 	o.add("tls", "127.0.0.1:"+port+" (SNI "+sni+")")
 	return o.Fake.TLSWithGroups(ctx, port, sni, groups)
 }
+func (o *opLog) StartTLS(ctx context.Context, port, sni string, minV, maxV uint16, suites []uint16) (sys.MailTLS, error) {
+	o.add("tls", "STARTTLS 127.0.0.1:"+port)
+	return o.Fake.StartTLS(ctx, port, sni, minV, maxV, suites)
+}
 
 // dryRunListing is the dry run output as a test reads it: the full text, and
 // each listed operation by kind with its condition and limits removed.

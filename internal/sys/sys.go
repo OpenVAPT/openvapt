@@ -210,6 +210,9 @@ type System interface {
 	// TLSWithGroups performs a TLS 1.3 handshake with 127.0.0.1:port that
 	// offers only the given key exchange groups.
 	TLSWithGroups(ctx context.Context, port, serverName string, groups []tls.CurveID) (TLSInfo, error)
+	// StartTLS asks the mail service on 127.0.0.1:port (25, 587, 143 or 110)
+	// for TLS and performs a handshake, see MailTLS.
+	StartTLS(ctx context.Context, port, serverName string, minV, maxV uint16, cipherSuites []uint16) (MailTLS, error)
 }
 
 // ErrNotAllowed is returned for a command that is not on the allow-list.
@@ -831,6 +834,11 @@ func (l *Live) tls(ctx context.Context, port, serverName string, minV, maxV uint
 	}
 	defer raw.Close()
 	_ = raw.SetDeadline(time.Now().Add(8 * time.Second))
+	return clientHandshake(ctx, raw, serverName, minV, maxV, cipherSuites, groups)
+}
+
+// clientHandshake performs a TLS handshake over raw and describes the result.
+func clientHandshake(ctx context.Context, raw net.Conn, serverName string, minV, maxV uint16, cipherSuites []uint16, groups []tls.CurveID) (TLSInfo, error) {
 	cfg := &tls.Config{ServerName: serverName, InsecureSkipVerify: true, MinVersion: minV, MaxVersion: maxV, CipherSuites: cipherSuites, CurvePreferences: groups} // #nosec G402 -- deliberately probes weak or invalid TLS on 127.0.0.1
 	conn := tls.Client(raw, cfg)
 	if err := conn.HandshakeContext(ctx); err != nil {

@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 )
 
@@ -447,7 +446,25 @@ func WebInventory(ctx context.Context, s sys.System) ([]Installed, bool) {
 				continue
 			}
 			seen[p] = true
+			// An installed Python package has a folder that carries its name and
+			// version. The folder name is all that is used; no file in it is opened.
+			if i := strings.Index(p, distInfo+"/"); i >= 0 {
+				if dir := p[:i+len(distInfo)]; !seen[dir] {
+					seen[dir] = true
+					item, ok := distInfoItem(dir)
+					complete = complete && ok
+					if item.Package != "" {
+						out = append(out, item)
+					}
+				}
+				continue
+			}
 			base := filepath.Base(p)
+			// npm packages are published with the lock file of their own
+			// development, which says nothing about what is installed.
+			if (base == "yarn.lock" || base == "pnpm-lock.yaml") && strings.Contains(p, "/node_modules/") {
+				continue
+			}
 			if base != "composer.lock" && base != "package-lock.json" && base != "version.php" && !strings.HasPrefix(base, "jquery") && !extraLockfiles[base] {
 				continue
 			}
@@ -553,15 +570,5 @@ func npmLock(data []byte, path string) ([]Installed, bool) {
 		}
 		add(name, a.Version)
 	}
-	out := make([]Installed, 0, len(found))
-	for nv := range found {
-		out = append(out, Installed{Ecosystem: "npm", Package: nv[0], Version: nv[1], Path: path})
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Package != out[j].Package {
-			return out[i].Package < out[j].Package
-		}
-		return out[i].Version < out[j].Version
-	})
-	return out, true
+	return npmItems(found, path), true
 }

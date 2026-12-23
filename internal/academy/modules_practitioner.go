@@ -409,7 +409,8 @@ var practitioner = []Module{
 		},
 		Sections: []Section{
 			{"From Inventory to Advisory", []string{
-				"Vulnerability matching starts with an inventory. It lists the installed operating system packages (from dpkg or rpm). It also lists the libraries a web application ships (from lock files such as composer.lock or package-lock.json). Each item is compared with advisories that state which versions are affected and which version fixes the problem.",
+				"Vulnerability matching starts with an inventory. It lists the installed operating system packages (from dpkg or rpm). It also lists the libraries a web application ships (from lock files such as composer.lock or package-lock.json, and from the folder names of installed Python packages). Each item is compared with advisories that state which versions are affected and which version fixes the problem.",
+				"The same inventory can be written down for others to use. Such a file is called a software bill of materials (SBOM). openvapt scan --format cyclonedx writes one in the CycloneDX format, in which every package has a package URL such as pkg:deb/debian/curl@7.88.1-10?distro=debian-12. The list also tells an attacker which software the machine runs, so share it with care. It says when a part could not be read, and it does not know software that was installed by hand.",
 				"OSV (osv.dev) publishes advisories in one open format for many ecosystems, including Debian, Ubuntu, AlmaLinux, Rocky Linux, Red Hat, SUSE, Packagist and npm. Distributions often backport fixes without changing the upstream version number, which is why matching must use the distribution's own advisory data and exact package versions.",
 			}},
 			{"Comparing Versions Correctly", []string{
@@ -437,6 +438,6 @@ var practitioner = []Module{
 			{"Why must matching use the distribution's own advisory data?", []string{"Upstream data is secret", "Distributions often backport fixes without changing the upstream version number", "Distributions never fix vulnerabilities", "Advisories exist only for Debian"}, 1, "A backported fix keeps the old upstream number, so only the distribution's data knows which package version is fixed."},
 			{"Where does a web application's library inventory come from?", []string{"Lock files such as composer.lock or package-lock.json", "The web server's access log", "Downloading the site from the internet", "The CVE website"}, 0, "Lock files list the exact library versions the application ships."},
 		},
-		Refs: []Ref{{"OSV, Open Source Vulnerability format and database", "https://osv.dev/"}, {"CISA Known Exploited Vulnerabilities Catalog", "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"}, {"Debian Policy Manual, Version numbering", "https://www.debian.org/doc/debian-policy/ch-controlfields.html#version"}},
+		Refs: []Ref{{"OSV, Open Source Vulnerability format and database", "https://osv.dev/"}, {"CISA Known Exploited Vulnerabilities Catalog", "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"}, {"Debian Policy Manual, Version numbering", "https://www.debian.org/doc/debian-policy/ch-controlfields.html#version"}, {"CycloneDX 1.6, JSON Reference", "https://cyclonedx.org/docs/1.6/json/"}, {"Package URL Specification (GitHub)", "https://github.com/package-url/purl-spec"}},
 	},
 }

@@ -20,6 +20,9 @@ var conditionalOps = []sys.Planned{
 		"/usr/sbin/ip6tables", "/usr/bin/ip6tables", "/sbin/ip6tables", "/bin/ip6tables",
 	}},
 	{Kind: "run", When: "an IPv6 listener is reachable from the network, and /proc/net/ip6_tables_names lists the filter table or ip6tables is the nf_tables variant and nf_tables is loaded", What: []string{"ip6tables -S"}},
+	{Kind: "tls", When: "a mail service listens there for the network: the greeting, STARTTLS or STLS, then handshakes with TLS 1.2 to 1.3, TLS 1.0, TLS 1.1 and one weak TLS 1.2 suite at a time, each on a new connection; no login and no mail", What: []string{
+		"STARTTLS 127.0.0.1:25", "STARTTLS 127.0.0.1:587", "STARTTLS 127.0.0.1:143", "STARTTLS 127.0.0.1:110",
+	}},
 }
 
 // PlanConditional tells a dry run about conditionalOps.

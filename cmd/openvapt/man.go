@@ -59,7 +59,7 @@ func manPage() string {
 		}
 		b.WriteString(".br\n")
 	}
-	b.WriteString(".SH DESCRIPTION\nOpenVAPT runs automated, read\\-only checks against the machine it runs on and writes a local report in HTML, JSON, SARIF and Markdown. Every network connection is restricted in code to loopback addresses. No exploitation is attempted and no data is sent anywhere. It is not a penetration test, an audit or a certification, and absence of findings is not proof of security.\n")
+	b.WriteString(".SH DESCRIPTION\nOpenVAPT runs automated, read\\-only checks against the machine it runs on and writes a local report in HTML, JSON, SARIF and Markdown, and on request in CSV, JUnit and CycloneDX. Every network connection is restricted in code to loopback addresses. No exploitation is attempted and no data is sent anywhere. It is not a penetration test, an audit or a certification, and absence of findings is not proof of security.\n")
 	b.WriteString(".SH COMMANDS\n")
 	for _, c := range commands {
 		if c.Hidden {
