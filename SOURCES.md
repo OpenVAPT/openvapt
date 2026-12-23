@@ -2,7 +2,7 @@
 
 Generated from the code by `internal/sources` (regenerate with `go test ./internal/sources -update`); do not edit by hand. Every reference that any check or Academy module cites is listed here, grouped by publisher, with the publisher's terms and any credit line those terms ask for. OpenVAPT cites sources by title, identifier and link; it does not copy their text. Use of a source does not imply that its publisher endorses OpenVAPT.
 
-Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Academy modules.
+Totals: 444 distinct sources from 61 publishers, cited by 366 checks and 48 Academy modules.
 
 ## NIST (National Institute of Standards and Technology)
 
@@ -56,6 +56,8 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 |---|---|
 | [CVE Program](https://www.cve.org/) | Academy F3 |
 | [CVE-2003-1418, Apache inode disclosure in ETag](https://www.cve.org/CVERecord?id=CVE-2003-1418) | WEB-APA-009 |
+| [CVE-2018-17207](https://www.cve.org/CVERecord?id=CVE-2018-17207) | WEB-DOC-003 |
+| [CWE-113, Improper Neutralization of CRLF Sequences in HTTP Headers](https://cwe.mitre.org/data/definitions/113.html) | WEB-NGX-015 |
 | [MITRE ATT&CK](https://attack.mitre.org/) | Academy F5, Academy P31 |
 | [MITRE ATT&CK T1040, Network Sniffing](https://attack.mitre.org/techniques/T1040/) | HOST-SVC-002, HOST-SVC-003, HOST-SVC-005, HOST-SVC-006 |
 | [MITRE ATT&CK T1053.003, Scheduled Task/Job: Cron](https://attack.mitre.org/techniques/T1053/003/) | Academy P20, HOST-CRON-001, HOST-FS-005 |
@@ -98,13 +100,14 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 | [OWASP Docker Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html) | Academy A5, Academy P9, HOST-CTR-001, HOST-CTR-003, HOST-CTR-008, HOST-CTR-013 |
 | [OWASP HTTP Headers Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html) | WEB-HDR-001, WEB-HDR-007, WEB-HDR-008, WEB-HDR-010, WEB-NGX-012 |
 | [OWASP Key Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Key_Management_Cheat_Sheet.html) | HOST-FS-007 |
-| [OWASP Logging Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) | WEB-EXP-008 |
+| [OWASP Logging Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) | WEB-APA-013, WEB-EXP-008, WEB-NGX-017 |
 | [OWASP Node.js Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Nodejs_Security_Cheat_Sheet.html) | Academy P13, NET-APP-002, WEB-NODE-002, WEB-NODE-003 |
 | [OWASP PHP Configuration Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/PHP_Configuration_Cheat_Sheet.html) | WEB-PHP-001, WEB-PHP-002, WEB-PHP-003, WEB-PHP-006 |
 | [OWASP REST Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html) | Academy P32 |
 | [OWASP Secrets Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html) | Academy A9, Academy P20, Academy P6, HOST-SEC-001, WEB-APP-002, WEB-APP-004, WEB-APP-009, WEB-DOC-001, WEB-DOC-003, WEB-EXP-002 |
 | [OWASP Secure Headers Project](https://owasp.org/projects/secure-headers-project) | Academy P5, WEB-HDR-004, WEB-HDR-005, WEB-HDR-006, WEB-HDR-010 |
 | [OWASP Session Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) | Academy P5, WEB-CK-001 |
+| [OWASP Third Party JavaScript Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Third_Party_Javascript_Management_Cheat_Sheet.html) | WEB-SEC-002, WEB-SEC-003 |
 | [OWASP Threat Modeling Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Threat_Modeling_Cheat_Sheet.html) | Academy F5 |
 | [OWASP Top 10 for Large Language Model Applications](https://genai.owasp.org/llm-top-10/) | Academy P24, Academy P32, NET-AI-001 |
 | [OWASP Top 10:2021 (older edition), A05 Security Misconfiguration](https://top10.owasp.org/2021/A05_2021-Security_Misconfiguration/) | Academy P6 |
@@ -120,7 +123,7 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 | [OWASP WSTG-CONF-09, Test File Permission](https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/09-Test_File_Permission/) | WEB-APP-010, WEB-DOC-002 |
 | [OWASP WSTG-ERRH-01, Testing for Improper Error Handling](https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/08-Testing_for_Error_Handling/01-Testing_For_Improper_Error_Handling/) | WEB-EXP-012 |
 | [OWASP WSTG-INFO-02, Fingerprint Web Server](https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/01-Information_Gathering/02-Fingerprint_Web_Server/) | WEB-APA-001, WEB-EXP-010, WEB-NGX-001 |
-| [OWASP WSTG-INPV-17, Testing for Host Header Injection](https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/07-Input_Validation_Testing/17-Testing_for_Host_Header_Injection/) | WEB-CMS-013 |
+| [OWASP WSTG-INPV-17, Testing for Host Header Injection](https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/07-Input_Validation_Testing/17-Testing_for_Host_Header_Injection/) | WEB-CMS-013, WEB-NGX-016 |
 | [OWASP WSTG-INPV-19, Testing for Server-Side Request Forgery](https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/07-Input_Validation_Testing/19-Testing_for_Server-Side_Request_Forgery/) | WEB-APA-012 |
 | [OWASP Web Security Testing Guide](https://owasp.org/projects/web-security-testing-guide) | Academy F2 |
 | [OWASP Web Security Testing Guide, Configuration and Deployment Management Testing](https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/) | Academy P18 |
@@ -159,7 +162,7 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 | [RFC 9112, HTTP/1.1, section 11.2: Request Smuggling](https://www.rfc-editor.org/rfc/rfc9112.html#name-request-smuggling) | WEB-NGX-010 |
 | [RFC 9116, A File Format to Aid in Security Vulnerability Disclosure](https://www.rfc-editor.org/rfc/rfc9116.html) | Academy A11, WEB-SEC-001 |
 | [RFC 9142, Key Exchange Method Updates for SSH](https://www.rfc-editor.org/rfc/rfc9142.html) | Academy P2, HOST-SSH-004 |
-| [RFC 9325, Recommendations for Secure Use of TLS and DTLS](https://www.rfc-editor.org/rfc/rfc9325.html) | WEB-APA-006, WEB-NGX-004 |
+| [RFC 9325, Recommendations for Secure Use of TLS and DTLS](https://www.rfc-editor.org/rfc/rfc9325.html) | NET-TLS-004, WEB-APA-006, WEB-NGX-004 |
 | [RFC 9525, Service Identity in TLS](https://www.rfc-editor.org/rfc/rfc9525.html) | NET-TLS-003 |
 
 ## CISA (U.S. Cybersecurity and Infrastructure Security Agency)
@@ -203,6 +206,9 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 | Source | Cited By |
 |---|---|
 | [W3C Content Security Policy Level 3](https://www.w3.org/TR/CSP3/) | WEB-HDR-002 |
+| [W3C, Mixed Content](https://www.w3.org/TR/mixed-content/) | WEB-TLS-002 |
+| [W3C, Subresource Integrity](https://www.w3.org/TR/sri/) | WEB-SEC-002 |
+| [W3C, Upgrade Insecure Requests](https://www.w3.org/TR/upgrade-insecure-requests/) | WEB-TLS-002 |
 
 ## WHATWG (Fetch Standard)
 
@@ -289,7 +295,7 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 
 | Source | Cited By |
 |---|---|
-| [Detectify Labs, Common Nginx Misconfigurations That Leave Your Web Server Open to Attack](https://blog.detectify.com/industry-insights/common-nginx-misconfigurations-that-leave-your-web-server-ope-to-attack/) | WEB-NGX-008, WEB-NGX-009 |
+| [Detectify Labs, Common Nginx Misconfigurations That Leave Your Web Server Open to Attack](https://blog.detectify.com/industry-insights/common-nginx-misconfigurations-that-leave-your-web-server-ope-to-attack/) | WEB-NGX-008, WEB-NGX-009, WEB-NGX-015 |
 
 ## MIT Kerberos
 
@@ -541,6 +547,7 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 | [Apache HTTP Server, ServerTokens directive](https://httpd.apache.org/docs/2.4/mod/core.html#servertokens) | WEB-APA-001, WEB-HDR-007 |
 | [Apache HTTP Server, TraceEnable directive](https://httpd.apache.org/docs/2.4/mod/core.html#traceenable) | WEB-APA-002 |
 | [Apache HTTP Server, htpasswd: security considerations](https://httpd.apache.org/docs/2.4/programs/htpasswd.html) | WEB-EXP-017 |
+| [Apache HTTP Server, mod_log_config](https://httpd.apache.org/docs/2.4/mod/mod_log_config.html) | WEB-APA-013 |
 | [Apache HTTP Server, mod_proxy: Controlling Access to Your Proxy](https://httpd.apache.org/docs/2.4/mod/mod_proxy.html#access) | WEB-APA-012 |
 | [Apache HTTP Server, mod_reqtimeout](https://httpd.apache.org/docs/2.4/mod/mod_reqtimeout.html) | Academy P25, WEB-APA-011 |
 | [Apache HTTP Server, mod_status](https://httpd.apache.org/docs/2.4/mod/mod_status.html) | WEB-EXP-006 |
@@ -558,15 +565,24 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 
 | Source | Cited By |
 |---|---|
+| [nginx development guide, HTTP request phases](https://nginx.org/en/docs/dev/development_guide.html#http_phases) | WEB-NGX-014 |
+| [nginx documentation, A Debugging Log](https://nginx.org/en/docs/debugging_log.html) | WEB-NGX-017 |
+| [nginx documentation, How nginx Processes a Request](https://nginx.org/en/docs/http/request_processing.html) | WEB-NGX-018 |
 | [nginx documentation, alias directive](https://nginx.org/en/docs/http/ngx_http_core_module.html#alias) | WEB-NGX-008 |
 | [nginx documentation, embedded variables ($uri, $request_uri)](https://nginx.org/en/docs/http/ngx_http_core_module.html#variables) | WEB-NGX-009 |
+| [nginx documentation, error_log directive](https://nginx.org/en/docs/ngx_core_module.html#error_log) | WEB-NGX-017 |
+| [nginx documentation, location directive (matching against the decoded path)](https://nginx.org/en/docs/http/ngx_http_core_module.html#location) | WEB-NGX-015 |
 | [nginx documentation, merge_slashes directive](https://nginx.org/en/docs/http/ngx_http_core_module.html#merge_slashes) | WEB-NGX-009 |
+| [nginx documentation, ngx_http_access_module](https://nginx.org/en/docs/http/ngx_http_access_module.html) | WEB-NGX-014 |
 | [nginx documentation, ngx_http_autoindex_module](https://nginx.org/en/docs/http/ngx_http_autoindex_module.html) | WEB-NGX-002 |
 | [nginx documentation, ngx_http_core_module](https://nginx.org/en/docs/http/ngx_http_core_module.html) | WEB-NGX-001, WEB-NGX-006, WEB-NGX-007 |
 | [nginx documentation, ngx_http_headers_module (add_header inheritance)](https://nginx.org/en/docs/http/ngx_http_headers_module.html) | WEB-NGX-012 |
 | [nginx documentation, ngx_http_limit_req_module](https://nginx.org/en/docs/http/ngx_http_limit_req_module.html) | Academy P25, Academy P32, WEB-NGX-006 |
-| [nginx documentation, ngx_http_proxy_module](https://nginx.org/en/docs/http/ngx_http_proxy_module.html) | WEB-APA-012 |
+| [nginx documentation, ngx_http_log_module (access_log)](https://nginx.org/en/docs/http/ngx_http_log_module.html) | WEB-NGX-017 |
+| [nginx documentation, ngx_http_proxy_module](https://nginx.org/en/docs/http/ngx_http_proxy_module.html) | WEB-APA-012, WEB-NGX-016 |
+| [nginx documentation, ngx_http_referer_module](https://nginx.org/en/docs/http/ngx_http_referer_module.html) | WEB-NGX-018 |
 | [nginx documentation, ngx_http_ssl_module](https://nginx.org/en/docs/http/ngx_http_ssl_module.html) | Academy P18, WEB-NGX-003, WEB-NGX-005, WEB-NGX-013 |
+| [nginx documentation, resolver directive](https://nginx.org/en/docs/http/ngx_http_core_module.html#resolver) | WEB-NGX-018 |
 | [nginx documentation, ssl_early_data directive](https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_early_data) | WEB-NGX-011 |
 | [nginx documentation, underscores_in_headers directive](https://nginx.org/en/docs/http/ngx_http_core_module.html#underscores_in_headers) | WEB-NGX-010 |
 
@@ -593,6 +609,7 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 
 | Source | Cited By |
 |---|---|
+| [PHP manual, Error Handling: Runtime Configuration (display_errors)](https://www.php.net/manual/en/errorfunc.configuration.php) | WEB-PHP-001 |
 | [PHP manual, FPM configuration (listen, listen.allowed_clients, security.limit_extensions)](https://www.php.net/manual/en/install.fpm.configuration.php) | WEB-PHP-006 |
 | [PHP manual, Session security](https://www.php.net/manual/en/session.security.php) | WEB-PHP-005 |
 | [PHP manual, core php.ini directives (cgi.fix_pathinfo)](https://www.php.net/manual/en/ini.core.php) | WEB-PHP-006 |
@@ -657,6 +674,7 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 | [Spring Boot documentation, Securing HTTP endpoints](https://docs.spring.io/spring-boot/reference/actuator/endpoints.html#actuator.endpoints.security) | WEB-APP-006 |
 | [Symfony documentation, Configuring Symfony (environments)](https://symfony.com/doc/current/configuration.html) | WEB-APP-003 |
 | [Symfony documentation, How to Deploy a Symfony Application](https://symfony.com/doc/current/deployment.html) | Academy A6, WEB-APP-003 |
+| [Symfony documentation, Profiler](https://symfony.com/doc/current/profiler.html) | WEB-HDR-007 |
 | [Symfony documentation, Setting up or Fixing File Permissions](https://symfony.com/doc/current/setup/file_permissions.html) | WEB-APP-010 |
 
 ## Commerce and Publishing Platforms (Adobe Commerce, Ghost)
@@ -805,6 +823,41 @@ Totals: 419 distinct sources from 57 publishers, cited by 357 checks and 48 Acad
 | [Ray documentation, Security](https://docs.ray.io/en/latest/ray-security/index.html) | NET-AI-001 |
 | [Weaviate Documentation, Authentication](https://docs.weaviate.io/deploy/configuration/authentication) | NET-AI-003 |
 | [vLLM Documentation, Security](https://docs.vllm.ai/en/latest/usage/security.html) | NET-AI-003 |
+
+## Developer Tools (Composer, Git, npm, HashiCorp Terraform)
+
+- Terms: Copyright of the publisher. Cited by title and link only; no text is copied.
+
+| Source | Cited By |
+|---|---|
+| [Composer, Authentication for Private Packages (auth.json)](https://getcomposer.org/doc/articles/authentication-for-private-packages.md) | WEB-DOC-003 |
+| [Git documentation, git-credential-store](https://git-scm.com/docs/git-credential-store) | WEB-DOC-001 |
+| [HashiCorp, Manage Sensitive Data in Terraform](https://developer.hashicorp.com/terraform/language/manage-sensitive-data) | WEB-DOC-001 |
+| [npm Docs, npmrc](https://docs.npmjs.com/cli/v11/configuring-npm/npmrc/) | WEB-DOC-003 |
+
+## Sansec
+
+- Terms: Copyright of the publisher. Cited by title and link only; no text is copied.
+
+| Source | Cited By |
+|---|---|
+| [Sansec, Polyfill Supply Chain Attack Hits 100K+ Sites](https://sansec.io/research/polyfill-supply-chain-attack) | WEB-SEC-003 |
+
+## Cloudflare
+
+- Terms: Copyright of the publisher. Cited by title and link only; no text is copied.
+
+| Source | Cited By |
+|---|---|
+| [Cloudflare, Automatically Replacing polyfill.io Links With Cloudflare's Mirror for a Safer Internet](https://blog.cloudflare.com/automatically-replacing-polyfill-io-links-with-cloudflares-mirror-for-a-safer-internet/) | WEB-SEC-003 |
+
+## Craig Campbell (Chrome Logger)
+
+- Terms: Copyright of the publisher. Cited by title and link only; no text is copied.
+
+| Source | Cited By |
+|---|---|
+| [Chrome Logger, Technical Specifications](https://craig.is/writing/chrome-logger/techspecs) | WEB-HDR-007 |
 
 ## Projects Hosted on GitHub (Publisher Named in Each Title)
 
