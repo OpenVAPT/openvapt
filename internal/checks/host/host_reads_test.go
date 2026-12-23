@@ -257,6 +257,10 @@ func TestPolkitRules(t *testing.T) {
 		{"in the background only", rule(`if (` + exec + ` && !subject.active && subject.local) return polkit.Result.YES;`), check.Fail, "in the background"},
 		{"flag inside a pattern", rule(`if (/(?i)exec/.test(action.id)) return polkit.Result.NO;`), check.Incomplete, "simple rules"},
 		{"flag after a pattern", rule(`if (/EXEC$/i.test(action.id)) return polkit.Result.YES;`), check.Fail, ""},
+		{"pattern that only Go accepts", rule(`if (/^*org/.test(action.id)) return polkit.Result.NO;`), check.Incomplete, "simple rules"},
+		{"bytes that are no text", "// f\xfcr\n" + rule(`return polkit.Result.NO;`), check.Incomplete, "simple rules"},
+		{"reserved word as a name", rule(`var new = true; if (new) return polkit.Result.NO;`), check.Incomplete, "simple rules"},
+		{"name that changes a result", rule(`var undefined = true; return undefined;`), check.Incomplete, "simple rules"},
 		{"octal number", rule(`if (action.id.indexOf("exec") == 032) return polkit.Result.YES;`), check.Incomplete, "simple rules"},
 		{"empty", "", check.Pass, ""},
 	} {
@@ -272,7 +276,7 @@ func TestPolkitRules(t *testing.T) {
 func TestPolkitFilesAndOrder(t *testing.T) {
 	yes, no := rule(`return polkit.Result.YES;`), rule(`return polkit.Result.AUTH_ADMIN;`)
 	const pkla = "[Everyone]\nIdentity=unix-user:*\nAction=org.freedesktop.systemd1.*;org.libvirt.unix.manage\nResultAny=yes\nResultActive=yes\n"
-	compat := rule(strings.Replace(pklaHelperRule, "/pkla", "/usr/bin/pkla", 1))
+	compat := rule(strings.NewReplacer("/pkla", "/usr/bin/pkla", "return null", "\nreturn null").Replace(pklaHelperRule))
 	oldPolkit := func(f *sys.Fake) {
 		f.Infos[polkitEtc+"/localauthority.conf.d"] = sys.FileInfo{Path: polkitEtc + "/localauthority.conf.d", Mode: fs.ModeDir | 0o755, IsDir: true}
 	}
@@ -299,13 +303,25 @@ func TestPolkitFilesAndOrder(t *testing.T) {
 		{"rule that polkitd may not read", map[string]string{etc + "10-a.rules": no, etc + "20-a.rules": yes}, func(f *sys.Fake) {
 			f.Infos[etc+"10-a.rules"] = sys.FileInfo{Path: etc + "10-a.rules", Mode: 0o600}
 		}, check.Incomplete, "polkitd"},
+		{"folder that polkitd may not enter", map[string]string{etc + "10-a.rules": no, share + "20-a.rules": yes}, func(f *sys.Fake) {
+			f.Infos[polkitEtc+"/rules.d"] = sys.FileInfo{Path: polkitEtc + "/rules.d", Mode: fs.ModeDir | 0o700, IsDir: true}
+		}, check.Incomplete, "polkitd"},
+		{"folder of polkitd", map[string]string{etc + "10-a.rules": yes, "/etc/passwd": "polkitd:x:990:991::/:/sbin/nologin\n"}, func(f *sys.Fake) {
+			f.Infos[polkitEtc+"/rules.d"] = sys.FileInfo{Path: polkitEtc + "/rules.d", Mode: fs.ModeDir | 0o700, UID: 990, IsDir: true}
+		}, check.Fail, etc + "10-a.rules"},
+		{"pkla that the helper may not read", map[string]string{etc + pklaCompat: compat, local + "a.pkla": strings.ReplaceAll(pkla, "=yes", "=no"), etc + "60-a.rules": yes}, func(f *sys.Fake) {
+			f.Infos[local+"a.pkla"] = sys.FileInfo{Path: local + "a.pkla", Mode: 0o600}
+		}, check.Incomplete, local + "a.pkla"},
+		{"helper that returns nothing", map[string]string{etc + pklaCompat: strings.Replace(compat, "return res", "return\nres", 1)}, nil, check.Incomplete, pklaCompat},
+		{"old polkit, a default rule that somebody made and a grant", map[string]string{etc + polkitDefault: "", etc + "60-a.rules": yes}, oldPolkit, check.Incomplete, "not clear"},
+		{"pkla action in another case", map[string]string{local + "a.pkla": pkla + strings.ReplaceAll(strings.Replace(pkla, "systemd1", "SystemD1", 1), "=yes", "=no")}, nil, check.Fail, "manage-units"},
 		{"rule that polkitd reads through its group", map[string]string{etc + "10-a.rules": no, etc + "20-a.rules": yes, "/etc/passwd": "polkitd:x:990:991::/:/sbin/nologin\n"}, func(f *sys.Fake) {
 			f.Infos[etc+"10-a.rules"] = sys.FileInfo{Path: etc + "10-a.rules", Mode: 0o640, GID: 991}
 		}, check.Pass, ""},
 		{"pkla group in capitals", map[string]string{local + "a.pkla": strings.Replace(pkla, "unix-user:*", "unix-group:Domain Users", 1)}, nil, check.Fail, ""},
 		{"pkla that refuses one wide group", map[string]string{local + "a.pkla": strings.Replace(pkla, "unix-user:*", "unix-group:users", 1) + strings.ReplaceAll(strings.Replace(pkla, "unix-user:*", "unix-group:www-data", 1), "=yes", "=no")}, nil, check.Fail, "group users"},
 		{"pkla for the background", map[string]string{local + "a.pkla": "[a]\nIdentity=unix-user:*\nAction=*\nResultInactive=yes\n"}, nil, check.Fail, "in the background"},
-		{"shipped helper", map[string]string{etc + pklaCompat: "polkit.addAdminRule(function(action, subject) {" + strings.Replace(pklaAdminRule, "/pkla", "/usr/bin/pkla", 1) + "});\n" + compat}, nil, check.Pass, ""},
+		{"shipped helper", map[string]string{etc + pklaCompat: "polkit.addAdminRule(function(action, subject) {" + strings.NewReplacer("/pkla", "/usr/bin/pkla", "return null", "\nreturn null").Replace(pklaAdminRule) + "});\n" + compat}, nil, check.Pass, ""},
 		{"folder left over from an old polkit", map[string]string{share + polkitDefault: "", etc + "10-a.rules": yes, local + "a.pkla": pkla}, oldPolkit, check.Fail, etc + "10-a.rules"},
 		{"helper that also grants", map[string]string{etc + pklaCompat: strings.Replace(compat, "return null", "return 'yes'", 1)}, nil, check.Incomplete, pklaCompat},
 		{"pkla for a small group", map[string]string{local + "a.pkla": strings.Replace(pkla, "unix-user:*", "unix-group:wheel;unix-user:ann", 1)}, nil, check.Pass, ""},
@@ -450,6 +466,11 @@ func TestSSHHostKeys(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) { want(t, "HOST-SSH-020", f, c.status, c.contains) })
 	}
 	want(t, "HOST-SSH-020", empty(), check.Skip, "")
+	alone := empty()
+	alone.Files["/etc/ssh/sshd_config"] = "HostKey /etc/ssh/ssh_host_rsa_key\n"
+	alone.Files["/etc/ssh/ssh_host_rsa_key"] = "x"
+	alone.Denied = map[string]bool{"/etc/ssh/ssh_host_rsa_key": true}
+	want(t, "HOST-SSH-020", alone, check.Incomplete, "no public half")
 	// Without root a hidden part can name the key again.
 	hidden := empty()
 	hidden.Files["/etc/ssh/sshd_config"] = "Include /etc/ssh/sshd_config.d/*.conf\nHostKey /etc/ssh/ssh_host_ed25519_key\n"

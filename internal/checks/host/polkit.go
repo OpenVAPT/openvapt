@@ -86,15 +86,18 @@ func pklaEntries(f textFile) (out []pklaEntry) {
 }
 
 // pklaMatch reports whether one of the patterns, which know * and ?, fits one
-// of the names, which are in lower case. Upper and lower case count as equal,
-// as in Active Directory. prefix is cut from each pattern first.
+// of the names. In group names, which are given in lower case, upper and lower
+// case count as equal, as in Active Directory. prefix is cut from each pattern first.
 func pklaMatch(patterns []string, prefix string, names ...string) bool {
 	for _, p := range patterns {
 		p, ok := strings.CutPrefix(strings.TrimSpace(p), prefix)
 		if !ok {
 			continue
 		}
-		p = strings.ToLower(strings.NewReplacer(`\`, `\\`, "[", `\[`).Replace(p))
+		p = strings.NewReplacer(`\`, `\\`, "[", `\[`).Replace(p)
+		if prefix == "unix-group:" {
+			p = strings.ToLower(p)
+		}
 		for _, n := range names {
 			if m, _ := path.Match(p, n); m {
 				return true
@@ -236,14 +239,25 @@ func polkitdAccount(ctx context.Context, s sys.System) (uid, gid int, passwd fil
 	return -1, -1, st
 }
 
-// polkitdReads reports whether the mode of a rule file lets polkitd read it.
-func polkitdReads(ctx context.Context, s sys.System, p string) bool {
-	st, err := statResolved(s, p)
-	if err != nil || st.Mode.Perm()&0o004 != 0 {
-		return err == nil
-	}
+// polkitdReads reports whether the permissions of a rule file and of its
+// folders let polkitd read it.
+func polkitdReads(ctx context.Context, s sys.System, file string) bool {
 	uid, gid, _ := polkitdAccount(ctx, s)
-	return st.UID == uid && st.Mode.Perm()&0o400 != 0 || st.GID == gid && st.Mode.Perm()&0o040 != 0
+	need := fs.FileMode(0o4)
+	for p := file; strings.HasPrefix(p, polkitEtc) || strings.HasPrefix(p, polkitShare); p = path.Dir(p) {
+		st, err := statResolved(s, p)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return false
+		}
+		mode := st.Mode.Perm()
+		switch {
+		case err != nil: // gone in the meantime
+		case st.UID == uid && mode>>6&need != need, st.UID != uid && st.GID == gid && mode>>3&need != need, st.UID != uid && st.GID != gid && mode&need != need:
+			return false
+		}
+		need = 0o5 // the folders are listed and entered
+	}
+	return true
 }
 
 func polkitInstalled(s sys.System) bool { return exists(s, polkitEtc) || exists(s, polkitShare) }
@@ -278,10 +292,16 @@ func init() {
 			pkla := pklaRule(entries)
 			var rules []polkitRule
 			var odd, notes []string
+			helped := pkla // what the helper program of later versions sees, as polkitd
+			for _, f := range pklaFiles {
+				if !polkitdReads(ctx, s, f.Path) {
+					helped = polkitRule{file: f.Path}
+				}
+			}
 			oldFolder := exists(s, polkitEtc+"/localauthority.conf.d")
 			usesPkla, newer, unclear := false, false, false
 			for _, f := range files {
-				add, ok := polkitFileRules(f, pkla)
+				add, ok := polkitFileRules(f, helped)
 				switch {
 				case !ok:
 					odd = append(odd, f.Path+": holds more than the simple rules this check understands")
@@ -293,6 +313,9 @@ func init() {
 					add = []polkitRule{{file: f.Path}}
 				}
 				rules = append(rules, add...)
+				if path.Base(f.Path) == pklaCompat && helped.answer == nil {
+					odd = append(odd, helped.file+": may be closed to the polkitd account, which then skips it")
+				}
 				usesPkla = usesPkla || path.Base(f.Path) == pklaCompat
 				if path.Base(f.Path) == polkitDefault {
 					// In /etc it may also be a file that an administrator made.
@@ -314,7 +337,7 @@ func init() {
 				if open, unsure, odd = open2, unsure2, nil; len(files) > 0 {
 					notes = append(notes, "this polkit reads .pkla files only, so its .rules files have no effect")
 				}
-			case len(open2)+len(unsure2) > 0:
+			case len(open2)+len(unsure2) > 0 || unclear && len(open) > 0:
 				open, unsure = nil, append(append(open, unsure...), "it is not clear whether this polkit reads "+polkitPkla)
 				unsure = append(append(unsure, open2...), unsure2...)
 			}

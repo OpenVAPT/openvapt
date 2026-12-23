@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // A strict reader for polkit rule files. They are JavaScript, and a text
@@ -63,6 +64,11 @@ var errPolkit = errors.New("not a rule of the known shape")
 
 var jsSigns = []string{"===", "!==", "=>", "==", "!=", "<=", ">=", "&&", "||", "++", "--", "+=", "-="}
 
+var jsWords = strings.Fields(`polkit undefined arguments eval NaN Infinity true false null this
+break case catch class const continue debugger default delete do else enum export extends finally for function
+if implements import in instanceof interface let new package private protected public return static super
+switch throw try typeof var void while with yield await async`)
+
 var polkitResults = map[string]string{
 	"YES": "yes", "NO": "no", "AUTH_SELF": "auth_self", "AUTH_SELF_KEEP": "auth_self_keep",
 	"AUTH_ADMIN": "auth_admin", "AUTH_ADMIN_KEEP": "auth_admin_keep", "NOT_HANDLED": "",
@@ -76,7 +82,7 @@ func jsName(c byte) bool {
 func jsTokens(src string) []jsToken {
 	// JavaScript ends a line, and so a comment, at these characters too. An
 	// editor that does not would show a rule as part of a comment.
-	if src = strings.ReplaceAll(src, "\r\n", "\n"); strings.ContainsAny(src, "\r\u2028\u2029") {
+	if src = strings.ReplaceAll(src, "\r\n", "\n"); strings.ContainsAny(src, "\r\u2028\u2029") || !utf8.ValidString(src) {
 		panic(errPolkit)
 	}
 	var out []jsToken
@@ -271,18 +277,28 @@ func polkitFileRules(f textFile, pkla polkitRule) (rules []polkitRule, ok bool) 
 	return rules, true
 }
 
+// newName reads a name that the script gives. Words with a meaning of their
+// own are refused.
+func (p *polkitParser) newName() string {
+	name := p.next('i')
+	if slices.Contains(jsWords, name) {
+		panic(errPolkit)
+	}
+	return name
+}
+
 // rule reads function(action, subject) { ... }.
 func (p *polkitParser) rule(file string, pkla polkitRule) polkitRule {
 	p.need("function", "(")
 	p.action, p.subject, p.vars = "", "", map[string]bool{}
 	if !p.is(")") {
-		p.action = p.next('i')
+		p.action = p.newName()
 		if p.take(",") {
-			p.subject = p.next('i')
+			p.subject = p.newName()
 		}
 	}
 	p.need(")")
-	if p.action == p.subject && p.action != "" || p.action == "polkit" || p.subject == "polkit" {
+	if p.action == p.subject && p.action != "" {
 		panic(errPolkit)
 	}
 	from := p.at
@@ -335,6 +351,13 @@ const (
 )
 
 func sameScript(toks []jsToken, src string) bool {
+	for i := 1; i < len(toks); i++ {
+		// A line end after return ends the statement. Before a return it stands
+		// for a missing semicolon.
+		if before := toks[i-1].text; before == "return" && toks[i].line || before == ")" && toks[i].text == "return" && !toks[i].line {
+			return false
+		}
+	}
 	return slices.EqualFunc(toks, jsTokens(src), func(a, b jsToken) bool {
 		return a.kind == b.kind && (a.text == b.text || strings.HasPrefix(b.text, "/pkla") && strings.HasSuffix(a.text, b.text))
 	})
@@ -434,8 +457,8 @@ func (p *polkitParser) statement() []polkitStep {
 		p.end()
 		return nil
 	case p.take("var"):
-		name := p.next('i')
-		if p.vars[name] || name == p.action || name == p.subject || name == "polkit" {
+		name := p.newName()
+		if p.vars[name] || name == p.action || name == p.subject {
 			panic(errPolkit)
 		}
 		p.need("=")
@@ -672,7 +695,7 @@ func (p *polkitParser) compared(index func(*polkitRequest) int) polkitCond {
 
 // polkitOdd finds the parts of a pattern that JavaScript and Go could read in
 // different ways.
-var polkitOdd = regexp.MustCompile(`\\[a-ce-vx-zA-CE-VX-Z0-9]|\(\?[^:]|\[\[|\[:|\[\^?\]|\{,|[^\x00-\x7f]`)
+var polkitOdd = regexp.MustCompile(`\\[a-ce-vx-zA-CE-VX-Z0-9]|\(\?[^:]|\[\[|\[:|\[\^?\]|\{,|[\^$][*+?{]|[^\x00-\x7f]`)
 
 func polkitPattern(t jsToken) *regexp.Regexp {
 	flag := ""

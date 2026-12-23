@@ -209,7 +209,7 @@ func init() {
 				algos, inUse = "", nil
 			}
 			for _, p := range private {
-				if slices.Contains(inUse, p) && !exists(s, p+".pub") {
+				if (len(inUse) == 0 || slices.Contains(inUse, p)) && !exists(s, p+".pub") {
 					unread = append(unread, p+" (no public half beside it, and the private key is never read)")
 				}
 			}
