@@ -25,6 +25,7 @@ import (
 	"os/signal"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"time"
 
@@ -229,8 +230,6 @@ func (f *scanFlags) engineOptions() engine.Options {
 	return engine.Options{Only: splitList(f.only), Skip: splitList(f.skip), Parallel: f.parallel, Deadline: f.timeout}
 }
 
-var knownFormats = map[string]bool{"html": true, "json": true, "sarif": true, "md": true}
-
 // parseFormats validates --format: trims, lower-cases and de-duplicates the
 // list, and rejects unknown or empty values as a usage error (exit 2).
 func parseFormats(s string) ([]string, error) {
@@ -241,8 +240,8 @@ func parseFormats(s string) ([]string, error) {
 		if f == "" {
 			continue
 		}
-		if !knownFormats[f] {
-			return nil, usageErr("unknown report format %q (use html, json, sarif, md)", f)
+		if !slices.Contains(report.Formats, f) {
+			return nil, usageErr("unknown report format %q (use %s)", f, strings.Join(report.Formats, ", "))
 		}
 		if !seen[f] {
 			seen[f] = true
@@ -250,7 +249,7 @@ func parseFormats(s string) ([]string, error) {
 		}
 	}
 	if len(out) == 0 {
-		return nil, usageErr("--format needs at least one of html, json, sarif, md")
+		return nil, usageErr("--format needs at least one of %s", strings.Join(report.Formats, ", "))
 	}
 	return out, nil
 }
@@ -324,7 +323,7 @@ func defaultOutDir(prefix string) (string, error) {
 func addScanFlags(fs *flag.FlagSet, f *scanFlags, defOut string) {
 	fs.StringVar(&f.out, "out", defOut, "directory to write the report into (scan default: a new folder ~/openvapt-reports/<UTC time>, given back to the sudo user when sudo keeps HOME; demo default: a new folder in the current directory)")
 	fs.BoolVar(&f.open, "open", false, "after writing, open report.html with /usr/bin/xdg-open, only in a desktop session (DISPLAY or WAYLAND_DISPLAY set) and never as root")
-	fs.StringVar(&f.formats, "format", "html,json,sarif,md", "comma-separated report formats: html,json,sarif,md")
+	fs.StringVar(&f.formats, "format", "html,json,sarif,md", "comma-separated report formats: html, json, sarif, md, csv (one row for each result) and junit (for build systems)")
 	fs.StringVar(&f.only, "only", "", "run only these check ids or prefixes (e.g. WEB-,HOST-SSH-001)")
 	fs.StringVar(&f.skip, "skip", "", "skip these check ids or prefixes")
 	fs.StringVar(&f.baseline, "baseline", "", "previous report.json, or its folder, to compare against; what changed is printed and written into the new report")

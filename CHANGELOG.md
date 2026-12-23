@@ -6,6 +6,7 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 ### Added
 
+- CSV and JUnit XML reports (`--format csv,junit`), and `openvapt export <report>`, which writes a report that already exists in any format. In CSV, text that a spreadsheet would run as a formula is marked as text.
 - Website: a comparison of OpenVAPT with twelve similar tools, free and commercial, read from each maker's own website, with a side-by-side view and the sources.
 
 ### Changed

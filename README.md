@@ -118,7 +118,7 @@ curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/inst
 
 | Command | Purpose |
 |---|---|
-| `openvapt scan` | Assess this machine; writes `report.html`, `report.json`, `report.sarif`, `report.md` |
+| `openvapt scan` | Assess this machine; writes `report.html`, `report.json`, `report.sarif`, `report.md`; `--format` also takes `csv` and `junit` |
 | `openvapt demo [vulnerable\|hardened]` | Scan a simulated server, for learning |
 | `openvapt demo practice --seed <SEED>` | Scan a practice server generated from a seed, for example a student number |
 | `openvapt checks [WORDS] [--domain D] [--severity S] [--json]` | List every check, or search them, for example `openvapt checks ssh root` |
@@ -126,6 +126,7 @@ curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/inst
 | `openvapt learn [MODULE] [--quiz] [--term WORD]` | The OpenVAPT Academy offline: modules, quizzes and the glossary |
 | `openvapt teach courses\|course <ID>\|worksheet <MODULE>\|rubric\|answers --seed <SEED>` | Teacher toolkit: course plans, worksheets, the marking rubric and practice lab answer keys |
 | `openvapt plan <report>` | What to fix first, with the fix and how to verify it; `--top`, `--severity`, `--effort`, `--format md` for a checklist |
+| `openvapt export <report> --format csv\|junit\|sarif\|html\|md\|json [--out DIR]` | Write a report that already exists in another format: CSV has one row for each result, JUnit XML is for build systems |
 | `openvapt diff <old report> <new report>` | What was fixed, what is new, what is still open, and what could not be confirmed this time |
 | `openvapt verify report.json [--key-id FINGERPRINT]` | Confirm a signed report was not edited; `--key-id` takes the signer's 64 character key fingerprint (an older 16 character key id is still accepted as a prefix, with a warning) |
 | `openvapt vulndb` | Show the embedded vulnerability snapshot: date, sources and whether it is the test fixture |
