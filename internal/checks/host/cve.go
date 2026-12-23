@@ -111,6 +111,66 @@ func minorResults(items []collect.Installed, db vulndb.Snapshot, keep func(vulnd
 	return out
 }
 
+// listed is how many advisories of one package HOST-CVE-001 reports one by one.
+const listed = 25
+
+// condense keeps a long result readable: an old kernel can match thousands of
+// advisories. Advisories without a published fix become one line for each
+// package, because no update can clear them yet, and so do those of a package
+// past the first listed, most severe first. The counts always add up to every
+// match.
+func condense(found []advisoryFinding, notice string, notes []string) []check.Result {
+	var names []string
+	fixable, waiting := map[string][]advisoryFinding{}, map[string][]advisoryFinding{}
+	for _, f := range found {
+		if fixable[f.name] == nil && waiting[f.name] == nil {
+			names = append(names, f.name)
+		}
+		if f.fixed {
+			fixable[f.name] = append(fixable[f.name], f)
+		} else {
+			waiting[f.name] = append(waiting[f.name], f)
+		}
+	}
+	sum := func(object, text string, fs []advisoryFinding) check.Result {
+		var ids []string
+		for _, f := range fs[:min(5, len(fs))] {
+			ids = append(ids, f.id)
+		}
+		word := "advisories"
+		if len(fs) == 1 {
+			word = "advisory"
+		}
+		return check.FailR(object, fmt.Sprintf("%s %s: %d %s High or Critical %s, including %s", fs[0].name, fs[0].version, len(fs), text, word, strings.Join(ids, ", ")), append(slices.Clone(notes), notice)...)
+	}
+	var out []check.Result
+	for _, n := range names {
+		for _, fs := range [][]advisoryFinding{fixable[n], waiting[n]} {
+			sort.SliceStable(fs, func(i, j int) bool { return fs[i].critical && !fs[j].critical })
+		}
+		fs := fixable[n]
+		for _, f := range fs[:min(listed, len(fs))] {
+			out = append(out, f.result)
+		}
+		if len(fs) > listed {
+			out = append(out, sum(n+" (further advisories)", "further", fs[listed:]))
+		}
+		if w := waiting[n]; len(w) > 0 {
+			r := sum(n+" (no fix published)", "unfixed", w)
+			r.Evidence = append([]string{"The snapshot names no fixed version for this release. Watch for an update, or remove the package if it is not needed. A package the publisher no longer supports gets no fix: move to a supported one."}, r.Evidence...)
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// advisoryFinding is one match of HOST-CVE-001 before condense.
+type advisoryFinding struct {
+	name, version, id string
+	critical, fixed   bool
+	result            check.Result
+}
+
 func init() {
 	for _, spec := range []struct {
 		id, title string
@@ -136,10 +196,10 @@ func init() {
 			Category:  check.CatPatch,
 			Effort:    check.EffortMedium,
 			CVSS:      x.cvss,
-			Summary:   "Checks installed packages against an offline vulnerability snapshot. HOST-CVE-001 lists High and Critical advisories one by one, HOST-CVE-002 known exploited ones, and HOST-CVE-004 sums up Medium, Low and unrated advisories per package.",
+			Summary:   "Checks installed packages against an offline vulnerability snapshot. HOST-CVE-001 lists High and Critical advisories, HOST-CVE-002 known exploited ones, and HOST-CVE-004 sums up Medium, Low and unrated advisories per package.",
 			Rationale: "Known vulnerable package versions can expose a server to documented attacks.",
-			Detection: "Reads installed package versions and matches OSV ecosystem ranges; each match names its matcher (exact version or range) and the snapshot date. Red Hat Enterprise Linux hosts are compared with the errata of the main release only, so a host on an extended support subscription can show a fix it already holds under another version, and other Red Hat products are not compared. SUSE Linux Enterprise, SUSE Linux Micro and openSUSE Leap hosts are compared with every module of their release; SUSE publishes no rating in this feed, so severity is the highest that other publishers in the snapshot give the same CVE, and an advisory nobody rates is counted by HOST-CVE-004. Known exploited findings show the dates and the ransomware flag of the CISA catalogue; its due date applies to US federal agencies. A release the snapshot does not cover, such as CentOS Stream or openSUSE Tumbleweed, is reported Incomplete. When the binary carries only the test fixture snapshot (a source build without 'make vulndb'), the check reports Incomplete rather than Pass, because no advisory data was available.",
-			Fix:       "Install the vendor security update. For a source build, run 'make vulndb' to embed a snapshot generated from OSV and CISA KEV, then rebuild.",
+			Detection: "Reads installed package versions and matches OSV ecosystem ranges; each match names its matcher (exact version or range) and the snapshot date. HOST-CVE-001 lists up to 25 advisories with a published fix for each package, Critical ones first, and gives the number of the others. Advisories without a published fix are one line for each package. Red Hat Enterprise Linux hosts are compared with the errata of the main release only, so a host on an extended support subscription can show a fix it already holds under another version, and other Red Hat products are not compared. SUSE Linux Enterprise, SUSE Linux Micro and openSUSE Leap hosts are compared with every module of their release; SUSE publishes no rating in this feed, so severity is the highest that other publishers in the snapshot give the same CVE, and an advisory nobody rates is counted by HOST-CVE-004. Known exploited findings show the dates and the ransomware flag of the CISA catalogue; its due date applies to US federal agencies. A release the snapshot does not cover, such as CentOS Stream or openSUSE Tumbleweed, is reported Incomplete. When the binary carries only the test fixture snapshot (a source build without 'make vulndb'), the check reports Incomplete rather than Pass, because no advisory data was available.",
+			Fix:       "Install the vendor security update, and restart the server after a kernel update. No update clears an advisory without a published fix: remove the package if it is not needed, or move to a supported release. For a source build, run 'make vulndb' to embed a snapshot generated from OSV and CISA KEV, then rebuild.",
 			Verify:    "Re-run OpenVAPT after patching and confirm the finding is absent.",
 			Refs:      cveRefs,
 			Standards: cveStandards,
@@ -189,6 +249,7 @@ func init() {
 					return out
 				}
 				var out []check.Result
+				var found []advisoryFinding  // one for each of out
 				seen := map[string]int{}     // binaries of one source share one advisory; its place in out, or -1
 				seenCVE := map[string]bool{} // and sources repeat one flaw under several ids
 				for _, p := range items {
@@ -225,8 +286,9 @@ func init() {
 							}
 							seen[key] = len(out)
 							fixed := vulndb.FixedVersion(a, p.Ecosystem, name, version)
-							if fixed == "" {
-								fixed = "not specified"
+							known := fixed != ""
+							if !known {
+								fixed = "no version published yet"
 							}
 							ev := []string{"matcher: " + p.Matcher(m.Matcher), "installed package: " + p.Package}
 							if x.kev {
@@ -234,8 +296,15 @@ func init() {
 							}
 							ev = append(append(ev, notes...), db.Notice())
 							out = append(out, check.FailR(name, fmt.Sprintf("%s %s: %s (%s), fixed in %s, severity %s", name, version, a.ID, strings.Join(a.Aliases, ", "), fixed, a.Severity), ev...).About(a.ID, a.Aliases))
+							found = append(found, advisoryFinding{name: name, version: version, id: a.ID, critical: a.Severity == "critical", fixed: known})
 						}
 					}
+				}
+				if !x.kev {
+					for i := range out { // evidence was still being added until here
+						found[i].result = out[i]
+					}
+					out = condense(found, db.Notice(), notes)
 				}
 				out = append(out, approx...)
 				if len(out) == 0 {

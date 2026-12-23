@@ -47,4 +47,10 @@ Licences: Red Hat publishes its security data under CC BY 4.0 and asks for attri
 
 ## Generator Limits
 
-Downloads are HTTPS only, including redirects, streamed to temporary files with a 1 GiB cap per file (checked against Content-Length first, then while copying), with a 15 minute timeout. Ecosystems are processed one at a time and only one export is kept on disk. A record over 64 MiB, more than 2,000,000 records or more than 8 GiB of uncompressed records in one export is an error. Parse failures are counted and reported per ecosystem, and more than 1% fails the build.
+Downloads are HTTPS only, including redirects, streamed to temporary files with a 4 GiB cap per file (checked against Content-Length first, then while copying), with a 15 minute timeout. Exports are processed one at a time and only one is kept on disk. A record over 64 MiB, more than 2,000,000 records or more than 40 GiB of uncompressed records in one export is an error (the Ubuntu export was about 1 GB compressed and 10 GB uncompressed on 2026-12-23). Parse failures are counted and reported per ecosystem, and more than 1% fails the build.
+
+## Stopped Feeds
+
+OSV also serves exports for single releases, such as `Debian:12/all.zip` and `Ubuntu:24.04:LTS/all.zip`, but has not updated them since October 2024. The generator reads only the export named after the ecosystem (`Debian/all.zip`), which holds the records of every release, and filters the records by release. It stops the build when the newest record of an export changed more than 30 days ago, or carries no date.
+
+Until 2026-12-23 the generator preferred the exports of single releases. Every published build up to v0.2.0 therefore holds almost no advisories from after October 2024 for Debian 11 to 13, Ubuntu 20.04 to 24.04 LTS and Alpine 3.20, and no Ubuntu advisory in it is marked as known exploited.

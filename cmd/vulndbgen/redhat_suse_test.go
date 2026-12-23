@@ -96,7 +96,7 @@ func TestRedHatAndSUSERecords(t *testing.T) {
 	row := func(name, eco, fixed, more string) string {
 		return `{"package":{"name":"` + name + `","ecosystem":"` + eco + `"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"` + fixed + `"}]}]` + more + `}`
 	}
-	redHat := `{"id":"RHSA-1","upstream":["CVE-2024-0001"],"summary":"Red Hat Security Advisory: nodejs:20 security update",
+	redHat := `{"id":"RHSA-1","modified":"` + today + `","upstream":["CVE-2024-0001"],"summary":"Red Hat Security Advisory: nodejs:20 security update",
 		"references":[{"url":"https://access.redhat.com/security/updates/classification/#important"}],"affected":[` + strings.Join([]string{
 		row("nodejs", "Red Hat:enterprise_linux:9::appstream", "1:20.2-1.module+el9.4.0+1+a", ""),
 		row("npm", "Red Hat:enterprise_linux:9::appstream", "1:20.2-1.module+el9.4.0+1+a", ""),
@@ -107,7 +107,7 @@ func TestRedHatAndSUSERecords(t *testing.T) {
 	}, ",") + `]}`
 	binaries := `,"ecosystem_specific":{"binaries":[{"cups-client":"2.2-1.5","cups-libs":"2.2-1.5","cups-extra":"9-1"}]}`
 	suse := func(id, cve string) string {
-		return `{"id":"` + id + `","upstream":[` + cve + `],"affected":[` + row("cups", "SUSE:Linux Enterprise Module for Basesystem 15 SP6", "2.2-1.5", binaries) + `]}`
+		return `{"id":"` + id + `","modified":"` + today + `","upstream":[` + cve + `],"affected":[` + row("cups", "SUSE:Linux Enterprise Module for Basesystem 15 SP6", "2.2-1.5", binaries) + `]}`
 	}
 	s, err := build([]string{"Red Hat:enterprise_linux:9", "SUSE:Linux Enterprise 15 SP6"}, nil, exports(t,
 		`{"vulnerabilities":[{"cveID":"CVE-2024-0001","dateAdded":"2024-02-01","dueDate":"2024-02-22","knownRansomwareCampaignUse":"Known"},{"cveID":"CVE-2024-0002","dateAdded":"bad\nline"}]}`,
@@ -157,7 +157,7 @@ func TestRedHatAndSUSERecords(t *testing.T) {
 	}
 }
 
-// Ubuntu records name their CVE only inside their own identifier.
+// Some Ubuntu records name their CVE only inside their own identifier.
 func TestKEVMatchesUbuntuIdentifier(t *testing.T) {
 	kev, err := parseKEV([]byte(`{"vulnerabilities":[{"cveID":"CVE-2023-4911","knownRansomwareCampaignUse":"Unknown"}]}`))
 	if err != nil {

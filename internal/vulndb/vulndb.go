@@ -37,8 +37,8 @@ type Header struct {
 
 // Event is one OSV range event. Exactly one field is normally set.
 type Event struct {
-	Introduced   string
-	Fixed        string
+	Introduced   string `json:",omitempty"`
+	Fixed        string `json:",omitempty"`
 	LastAffected string `json:"last_affected,omitempty"`
 	Limit        string `json:"limit,omitempty"`
 }
@@ -50,9 +50,9 @@ type Affected struct {
 	Ecosystem string
 	Package   string
 	Ranges    []Range
-	Versions  []string
-	// Also names further packages with exactly these ranges. Red Hat and SUSE
-	// list every binary package of an erratum, so one row holds them all.
+	Versions  []string `json:",omitempty"`
+	// Also names further packages with exactly these ranges: the binary
+	// packages of a Red Hat or SUSE erratum, or the many kernels of Ubuntu.
 	Also []string `json:",omitempty"`
 }
 
@@ -71,15 +71,15 @@ type Exploited struct {
 }
 type Advisory struct {
 	ID         string
-	Aliases    []string
-	Summary    string
+	Aliases    []string `json:",omitempty"`
+	Summary    string   `json:",omitempty"`
 	Severity   string
-	CVSSScore  float64
-	CVSSVector string
-	Published  string
-	Modified   string
-	References []string
-	KEV        bool
+	CVSSScore  float64  `json:",omitempty"`
+	CVSSVector string   `json:",omitempty"`
+	Published  string   `json:",omitempty"`
+	Modified   string   `json:",omitempty"`
+	References []string `json:",omitempty"`
+	KEV        bool     `json:",omitempty"`
 	Affected   []Affected
 	// Exploited holds the catalogue entries behind KEV. A snapshot built
 	// before this field existed has none, even where KEV is true.
@@ -99,7 +99,12 @@ type Snapshot struct {
 	// index maps ecosystem + package to the positions of the advisories
 	// that name it, so Match never scans the whole snapshot. It is built
 	// once by Decode and shared read-only between copies of the Snapshot.
-	index map[string][]int
+	index map[string][]int32
+	// Long lists of further packages repeat across thousands of advisories
+	// (Ubuntu kernels), so they are indexed once: lists gives the list numbers
+	// of an ecosystem + package, byList the advisories that use a list.
+	lists  map[string][]int32
+	byList [][]int32
 }
 
 // Matcher names how a version was matched, in the style of other
@@ -158,8 +163,8 @@ func Embedded() (Snapshot, error) {
 	return embeddedSnap, embeddedErr
 }
 
-// maxSnapshot caps uncompressed snapshot bytes; a full build is about 170 MiB.
-const maxSnapshot = 256 << 20
+// maxSnapshot caps uncompressed snapshot bytes.
+const maxSnapshot = 512 << 20
 
 // Decode reads a gzip-compressed JSON snapshot.
 func Decode(r io.Reader) (Snapshot, error) {
@@ -190,6 +195,7 @@ func decode(r io.Reader, headerOnly bool) (Snapshot, error) {
 	// A tighter collector for the load keeps the peak low on small servers.
 	defer debug.SetGCPercent(debug.SetGCPercent(25))
 	strs := map[string]string{}
+	lists := map[string][]string{}
 	intern := func(v string) string {
 		if c, ok := strs[v]; ok {
 			return c
@@ -237,8 +243,15 @@ func decode(r io.Reader, headerOnly bool) (Snapshot, error) {
 					for j := range x.Ranges {
 						x.Ranges[j].Type = intern(x.Ranges[j].Type)
 					}
-					for j := range x.Also {
-						x.Also[j] = intern(x.Also[j])
+					if len(x.Also) > 0 {
+						key := strings.Join(x.Also, "\x00")
+						if lists[key] == nil {
+							for j := range x.Also {
+								x.Also[j] = intern(x.Also[j])
+							}
+							lists[key] = slices.Clip(x.Also)
+						}
+						x.Also = lists[key]
 					}
 				}
 				a.Severity = intern(a.Severity)
@@ -304,22 +317,48 @@ func (s Snapshot) Covers(ecosystem string) bool {
 }
 
 func (s *Snapshot) buildIndex() {
-	s.index = make(map[string][]int, len(s.Advisories))
+	s.index = make(map[string][]int32, len(s.Advisories))
+	s.lists = map[string][]int32{}
+	numbers := map[string]int32{} // ecosystem and list to the list number
+	add := func(at map[string][]int32, k string, v int32) {
+		if l := at[k]; len(l) == 0 || l[len(l)-1] != v {
+			at[k] = append(l, v)
+		}
+	}
 	for i, a := range s.Advisories {
-		seen := map[string]bool{}
+		n := int32(i) // #nosec G115 -- a snapshot of at most 512 MiB holds far fewer advisories
 		for _, p := range a.Affected {
-			for n := -1; n < len(p.Also); n++ {
-				name := p.Package
-				if n >= 0 {
-					name = p.Also[n]
+			add(s.index, indexKey(p.Ecosystem, p.Package), n)
+			if len(p.Also) == 0 {
+				continue
+			}
+			key := indexKey(p.Ecosystem, strings.Join(p.Also, "\x00"))
+			id, ok := numbers[key]
+			if !ok {
+				id = int32(len(s.byList)) // #nosec G115 -- fewer lists than rows
+				numbers[key] = id
+				s.byList = append(s.byList, nil)
+				for _, name := range p.Also {
+					add(s.lists, indexKey(p.Ecosystem, name), id)
 				}
-				if k := indexKey(p.Ecosystem, name); !seen[k] {
-					seen[k] = true
-					s.index[k] = append(s.index[k], i)
-				}
+			}
+			if l := s.byList[id]; len(l) == 0 || l[len(l)-1] != n {
+				s.byList[id] = append(l, n)
 			}
 		}
 	}
+}
+
+// naming returns the positions of the advisories that name the package, in
+// snapshot order.
+func (s Snapshot) naming(ecosystem, pkg string) []int32 {
+	k := indexKey(ecosystem, pkg)
+	out := slices.Clone(s.index[k])
+	for _, id := range s.lists[k] {
+		out = append(out, s.byList[id]...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // HasEcosystem reports whether any advisory in the snapshot names an
@@ -377,7 +416,7 @@ func (s Snapshot) Match(ecosystem, packageName, version string) []Match {
 		}
 	}
 	if s.index != nil {
-		for _, i := range s.index[indexKey(ecosystem, packageName)] {
+		for _, i := range s.naming(ecosystem, packageName) {
 			visit(s.Advisories[i])
 		}
 		return out
