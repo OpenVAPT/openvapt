@@ -118,7 +118,7 @@ curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/inst
 
 | Command | Purpose |
 |---|---|
-| `openvapt scan` | Assess this machine; writes `report.html`, `report.json`, `report.sarif`, `report.md`; `--format` also takes `csv` and `junit` |
+| `openvapt scan` | Assess this machine; writes `report.html`, `report.json`, `report.sarif`, `report.md`; `--format` also takes `csv`, `junit` and `cyclonedx` (a list of the packages found) |
 | `openvapt demo [vulnerable\|hardened]` | Scan a simulated server, for learning |
 | `openvapt demo practice --seed <SEED>` | Scan a practice server generated from a seed, for example a student number |
 | `openvapt checks [WORDS] [--domain D] [--severity S] [--json]` | List every check, or search them, for example `openvapt checks ssh root` |
