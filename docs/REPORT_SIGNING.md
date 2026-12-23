@@ -63,7 +63,7 @@ gh attestation verify openvapt_linux_amd64 --repo OpenVAPT/openvapt \
   --signer-workflow OpenVAPT/openvapt/.github/workflows/release.yml
 ```
 
-To check the Sigstore bundle with cosign:
+To check the Sigstore bundle with cosign (3.1.3 or newer, or 2.6.5 or newer in the 2.x series; older versions can accept an old-format bundle without checking who signed it):
 
 ```sh
 cosign verify-blob --bundle openvapt_linux_amd64.sigstore.json \

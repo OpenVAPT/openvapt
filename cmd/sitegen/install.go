@@ -38,6 +38,7 @@ func installBoxes(sc siteChannels) map[string]any {
 			b.WriteString("curl -fsSLO " + base + f + "\n")
 		}
 		b.WriteString("sha256sum -c SHA256SUMS --ignore-missing      # must print: openvapt_linux_amd64: OK\n")
+		b.WriteString("# cosign 3.1.3 or newer, or 2.6.5 or newer in the 2.x series\n")
 		b.WriteString("cosign verify-blob --certificate-identity-regexp '^https://github\\.com/OpenVAPT/openvapt/\\.github/workflows/release\\.yml@refs/heads/main$' \\\n")
 		b.WriteString("  --certificate-oidc-issuer https://token.actions.githubusercontent.com \\\n")
 		b.WriteString("  --bundle openvapt_linux_amd64.sigstore.json openvapt_linux_amd64\n")

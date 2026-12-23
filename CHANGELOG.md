@@ -4,7 +4,9 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 ## [Unreleased]
 
-_No changes recorded yet._
+### Security
+
+- Until 2026-12-23, the OpenVAPT installer passed any signature bundle to the cosign on your machine. cosign up to 3.1.2 and 2.6.4 can accept an old-format bundle without checking who signed it (GHSA-fx35-mq7g-6g98). The installer is now designed to refuse such bundles for every cosign version.
 
 ## [v0.2.0] - 2026-12-23
 
