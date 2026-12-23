@@ -449,9 +449,21 @@ Operations that depend on this machine (not listed above, by pattern):
          /usr/lib/systemd/system and /lib/systemd/system
   stat   the program each systemd unit starts, and each folder named in a PATH
          setting of cron, /etc/environment or a login script (metadata only)
-  stat   in the home folder of each account in /etc/passwd: .rhosts, .shosts,
-         .netrc, .ssh and the private keys .ssh/id_* (metadata only); the
-         authorized_keys file of root is read
+  stat   in the home folder of each account in /etc/passwd: the folder itself,
+         .rhosts, .shosts, .netrc, .ssh and the private keys .ssh/id_*
+         (metadata only); the authorized_keys file of root is read
+  stat   also in those home folders, owner and permissions only, never the
+         contents, and through no link that leads out of the folder:
+         .aws/credentials, .azure/msal_token_cache.json,
+         .config/gcloud/credentials.db, .kube/config, .docker/config.json,
+         .git-credentials, .pgpass, .my.cnf, .npmrc, .pypirc, .bash_history,
+         .zsh_history, .histfile, .ash_history, .sh_history, .history,
+         .local/share/fish/fish_history, .mysql_history, .mariadb_history,
+         .psql_history, .rediscli_history, .sqlite_history,
+         .mongodb/mongosh/mongosh_repl_history, .dbshell, and no other file
+  xattr  the file capabilities (security.capability, no other attribute) of the
+         executable files found in the walks of /bin, /sbin, /usr/bin,
+         /usr/sbin, /usr/libexec and /usr/lib; the files are not opened
   read   in each Tomcat installation found: RELEASE-NOTES, the context files
          under Catalina/localhost, and web.xml, context.xml and index.html of
          the manager, host-manager, docs and examples applications

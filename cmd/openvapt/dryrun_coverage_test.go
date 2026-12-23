@@ -45,6 +45,12 @@ func (o *opLog) ReadFileNoFollow(ctx context.Context, p string) (sys.ReadResult,
 }
 func (o *opLog) Stat(p string) (sys.FileInfo, error) { o.add("stat", p); return o.Fake.Stat(p) }
 func (o *opLog) Glob(p string) ([]string, error)     { o.add("glob", p); return o.Fake.Glob(p) }
+func (o *opLog) StatIn(root, rel string) (sys.FileInfo, error) {
+	o.add("stat", path.Join(root, rel))
+	return o.Fake.StatIn(root, rel)
+}
+func (o *opLog) Readlink(p string) (string, error) { o.add("link", p); return o.Fake.Readlink(p) }
+func (o *opLog) FileCaps(p string) ([]byte, error) { o.add("xattr", p); return o.Fake.FileCaps(p) }
 func (o *opLog) Walk(ctx context.Context, root string, n int) (sys.WalkResult, error) {
 	o.add("walk", root)
 	return o.Fake.Walk(ctx, root, n)
@@ -106,7 +112,7 @@ func dryRun(t *testing.T) dryRunListing {
 			continue
 		}
 		switch f[0] {
-		case "read", "stat", "glob", "walk", "run", "http", "tls":
+		case "read", "stat", "link", "xattr", "glob", "walk", "run", "http", "tls":
 		case "DENY":
 			t.Errorf("the dry run lists an operation the allow-list refuses: %s", l)
 			continue
@@ -145,7 +151,7 @@ func (d dryRunListing) lists(what string, kinds ...string) bool {
 var (
 	unitDropInRe  = regexp.MustCompile(`^/(etc|run|lib|usr/lib|usr/local/lib)/systemd/system/[^/]+\.d(/[^/]+)?$`)
 	programDirRe  = regexp.MustCompile(`^(/usr)?(/local)?/s?bin(/[^/]+)?$|^/usr/lib/systemd/[^/]+$|/bin/[^/]+$`)
-	homeFileRe    = regexp.MustCompile(`/(\.rhosts|\.shosts|\.netrc|\.ssh|\.ssh/id_[^/]*|\.ssh/authorized_keys)$`)
+	homeFileRe    = regexp.MustCompile(`^/root$|/(\.rhosts|\.shosts|\.netrc|\.ssh|\.ssh/id_[^/]*|\.ssh/authorized_keys)$`)
 	systemctlRe   = regexp.MustCompile(`^systemctl (is-active|is-enabled) \S+$`)
 	tlsLoopbackRe = regexp.MustCompile(`^127\.0\.0\.1:\d+ `)
 )
@@ -163,6 +169,13 @@ func endsInListedName(p string) bool {
 		}
 	}
 	return false
+}
+
+// homeSecret reports whether p ends in one of the credential or history files
+// that dryRunPatterns names for home folders.
+func homeSecret(p string) bool {
+	i := strings.Index(p, "/.")
+	return i >= 0 && strings.Contains(strings.Join(strings.Fields(dryRunPatterns), " "), " "+p[i+1:]+",")
 }
 
 func underAny(p string, roots ...string) bool {
@@ -195,6 +208,12 @@ var dryRunFamilies = []struct {
 	}},
 	{"files in account home folders", "in the home folder of each account in /etc/passwd", func(k, w string) bool {
 		return (k == "stat" || k == "glob") && homeFileRe.MatchString(w) || k == "read" && w == "/root/.ssh/authorized_keys"
+	}},
+	{"credential and history files", "also in those home folders, owner and permissions only", func(k, w string) bool {
+		return k == "stat" && homeSecret(w)
+	}},
+	{"file capabilities", "of the executable files found in the walks of", func(k, w string) bool {
+		return k == "xattr" && underAny(w, "/bin/", "/sbin/", "/usr/bin/", "/usr/sbin/", "/usr/libexec/", "/usr/lib/")
 	}},
 	{"Tomcat installations", "in each Tomcat installation found", func(k, w string) bool {
 		return (k == "read" || k == "stat") && strings.Contains(w, "/tomcat")
@@ -297,6 +316,11 @@ var notOperations = map[string]string{
 	"/etc/sysctl.d/99-sysctl.conf":    "file name compared with the drop-in list already read",
 	"/run/openvapt/lab-snapshot.json": "honoured only on the in-memory lab, never on a real machine",
 	"/usr/lib/ssl/":                   "folder prefix that limits which OpenSSL include files are followed",
+	"/lib64/":                         "folder prefix compared with the program files of running processes",
+	"/usr/lib32/":                     "folder prefix compared with the program files of running processes",
+	"/usr/lib64/":                     "folder prefix compared with the program files of running processes",
+	"/usr/libexec/":                   "folder prefix compared with the program files of running processes",
+	"/usr/libx32/":                    "folder prefix compared with the program files of running processes",
 }
 
 // setuidHelperDirRe matches the folders of known setuid helper programs that
