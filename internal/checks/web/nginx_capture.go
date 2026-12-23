@@ -42,7 +42,8 @@ func ngxPattern(b *ngxNode) (pat string, path, ok bool) {
 	return "", false, false
 }
 
-// ngxCapture finds capture number n, or the one called name, in pat.
+// ngxCapture finds capture number n, or the one called name, in pat. nginx
+// turns the name into a variable, whose case does not matter.
 func ngxCapture(pat string, n int, name string) *syntax.Regexp {
 	re, err := syntax.Parse(pat, syntax.Perl)
 	if err != nil {
@@ -50,7 +51,7 @@ func ngxCapture(pat string, n int, name string) *syntax.Regexp {
 	}
 	var find func(*syntax.Regexp) *syntax.Regexp
 	find = func(r *syntax.Regexp) *syntax.Regexp {
-		if r.Op == syntax.OpCapture && (name == "" && r.Cap == n || name != "" && r.Name == name) {
+		if r.Op == syntax.OpCapture && (name == "" && r.Cap == n || name != "" && strings.EqualFold(r.Name, name)) {
 			return r
 		}
 		for _, s := range r.Sub {
@@ -91,64 +92,141 @@ func admits(r *syntax.Regexp, want ...rune) bool {
 	return false
 }
 
-// startsWithSlash reports whether everything a pattern matches begins with
-// a slash, so it can only continue a URL after its host.
-func startsWithSlash(r *syntax.Regexp) bool {
+// pathOnly reports whether everything a pattern matches is empty or begins
+// with a slash, so it can only continue a URL after its host.
+func pathOnly(r *syntax.Regexp) bool {
 	switch r.Op {
 	case syntax.OpLiteral:
 		return len(r.Rune) > 0 && r.Rune[0] == '/'
-	case syntax.OpCapture, syntax.OpPlus:
-		return startsWithSlash(r.Sub[0])
+	case syntax.OpCapture, syntax.OpPlus, syntax.OpStar, syntax.OpQuest, syntax.OpRepeat:
+		return pathOnly(r.Sub[0])
 	case syntax.OpConcat:
-		return len(r.Sub) > 0 && startsWithSlash(r.Sub[0])
+		for _, s := range r.Sub {
+			if !pathOnly(s) {
+				return false
+			}
+			if !mayBeEmpty(s) {
+				return true
+			}
+		}
+		return true
 	case syntax.OpAlternate:
 		for _, s := range r.Sub {
-			if !startsWithSlash(s) {
+			if !pathOnly(s) {
 				return false
 			}
 		}
 		return true
 	}
+	return mayBeEmpty(r)
+}
+
+// mayBeEmpty reports whether a pattern can match without taking a character.
+func mayBeEmpty(r *syntax.Regexp) bool {
+	switch r.Op {
+	case syntax.OpEmptyMatch, syntax.OpBeginLine, syntax.OpEndLine, syntax.OpBeginText, syntax.OpEndText,
+		syntax.OpWordBoundary, syntax.OpNoWordBoundary, syntax.OpStar, syntax.OpQuest:
+		return true
+	case syntax.OpRepeat:
+		return r.Min == 0 || mayBeEmpty(r.Sub[0])
+	case syntax.OpCapture, syntax.OpPlus:
+		return mayBeEmpty(r.Sub[0])
+	case syntax.OpConcat:
+		for _, s := range r.Sub {
+			if !mayBeEmpty(s) {
+				return false
+			}
+		}
+		return true
+	case syntax.OpAlternate:
+		for _, s := range r.Sub {
+			if mayBeEmpty(s) {
+				return true
+			}
+		}
+	}
 	return false
+}
+
+// ngxSource says what text a capture was taken from.
+type ngxSource int
+
+const (
+	fromOther ngxSource = iota // a variable tested by an if
+	fromPath                   // the decoded request path
+	fromName                   // the host name, by a server_name pattern
+)
+
+func ngxFrom(path bool) ngxSource {
+	if path {
+		return fromPath
+	}
+	return fromOther
 }
 
 // ngxCaptureOf resolves a variable match of ngxCaptureVar used in directive
 // d to the capture it holds. A number means the last expression that ran, so
 // it is resolved only when that is certain: the nearest enclosing location
 // or if with a pattern, and no rewrite and no other if with a pattern next
-// to d. A name is looked up in every enclosing block.
-func ngxCaptureOf(d *ngxNode, m []string) (group *syntax.Regexp, path bool) {
+// to d. A name is looked up in every enclosing block. The regular
+// expressions of server_name come last.
+func ngxCaptureOf(d *ngxNode, m []string) (group *syntax.Regexp, from ngxSource) {
 	if m[1] != "" {
 		n, _ := strconv.Atoi(m[1])
 		for b := d.Parent; b != nil; b = b.Parent {
 			for _, c := range b.Children {
 				if c.Name == "rewrite" {
-					return nil, false
+					return nil, fromOther
 				}
 				if _, _, ok := ngxPattern(c); ok && c.Name == "if" && !ngxHolds(c, d) {
-					return nil, false
+					return nil, fromOther
 				}
 			}
 			if p, path, ok := ngxPattern(b); ok {
-				return ngxCapture(p, n, ""), path
+				return ngxCapture(p, n, ""), ngxFrom(path)
 			}
 		}
-		return nil, false
+		// With several patterns it is not certain which one matched.
+		if pats := ngxNamePatterns(d); len(pats) == 1 {
+			return ngxCapture(pats[0], n, ""), fromName
+		}
+		return nil, fromOther
 	}
 	name := m[2] + m[3]
 	if d.Name == "rewrite" {
 		if g := ngxCapture(d.arg(0), 0, name); g != nil {
-			return g, true
+			return g, fromPath
 		}
 	}
 	for b := d.Parent; b != nil; b = b.Parent {
 		if p, path, ok := ngxPattern(b); ok {
 			if g := ngxCapture(p, 0, name); g != nil {
-				return g, path
+				return g, ngxFrom(path)
 			}
 		}
 	}
-	return nil, false
+	for _, p := range ngxNamePatterns(d) {
+		if g := ngxCapture(p, 0, name); g != nil {
+			return g, fromName
+		}
+	}
+	return nil, fromOther
+}
+
+// ngxNamePatterns returns the regular expressions among the server names of
+// the server block around d.
+func ngxNamePatterns(d *ngxNode) []string {
+	var out []string
+	if srv := ngxServerOf(d); srv != nil {
+		for _, l := range srv.own("server_name") {
+			for _, a := range l.Args {
+				if strings.HasPrefix(a, "~") {
+					out = append(out, a[1:])
+				}
+			}
+		}
+	}
+	return out
 }
 
 // ngxHolds reports whether block b contains directive d.
@@ -169,7 +247,7 @@ func ngxLineBreakVars(d *ngxNode, value string, namedOnly bool) []string {
 		if namedOnly && m[1] != "" {
 			continue
 		}
-		if g, path := ngxCaptureOf(d, m); g != nil && path && admits(g, '\n') {
+		if g, from := ngxCaptureOf(d, m); g != nil && from == fromPath && admits(g, '\n') {
 			out = append(out, m[0]+" from "+g.String())
 		}
 	}
@@ -177,11 +255,11 @@ func ngxLineBreakVars(d *ngxNode, value string, namedOnly bool) []string {
 }
 
 // ngxClientVar matches variables that hold one value the client writes.
-var ngxClientVar = regexp.MustCompile(`\$\{?(arg|cookie|http)_[a-z0-9_]+`)
+var ngxClientVar = regexp.MustCompile(`(?i)\$\{?(arg|cookie|http)_[a-z0-9_]+`)
 
 // ngxWholeURI matches a target with one slash after the scheme: $request_uri
 // and $uri start with a slash, so a request for /name/page supplies the host.
-var ngxWholeURI = regexp.MustCompile(`^(https?|\$scheme|\$\{scheme\}):/\$\{?(request_uri|uri|document_uri)\b`)
+var ngxWholeURI = regexp.MustCompile(`(?i)^(https?|\$scheme|\$\{scheme\}):/\$\{?(request_uri|uri|document_uri)\b`)
 
 // ngxClientHost says how the client chooses the host or port of the target
 // of p, or returns "". It covers what ngxHostVar does not: a header, cookie
@@ -189,11 +267,12 @@ var ngxWholeURI = regexp.MustCompile(`^(https?|\$scheme|\$\{scheme\}):/\$\{?(req
 func ngxClientHost(p *ngxNode) string {
 	target := p.arg(0)
 	auth := ngxAuthority(target)
-	why := ""
+	why, name := "", "" // name is the variable that a test may restrict
 	if m := ngxWholeURI.FindString(target); m != "" {
 		why = "the request path supplies the host"
-	} else if m := ngxClientVar.FindString(auth); m != "" && !strings.Contains(m, "http_host") {
-		why = strings.Replace(m, "{", "", 1) + " supplies the host or port"
+	} else if m := ngxClientVar.FindString(auth); m != "" && !strings.Contains(strings.ToLower(m), "http_host") {
+		name = strings.Replace(m, "{", "", 1)
+		why = name + " supplies the host or port"
 	} else {
 		for _, i := range ngxCaptureVar.FindAllStringSubmatchIndex(auth, -1) {
 			sub := make([]string, 4)
@@ -202,15 +281,17 @@ func ngxClientHost(p *ngxNode) string {
 					sub[k] = auth[i[2*k]:i[2*k+1]]
 				}
 			}
-			g, _ := ngxCaptureOf(p, sub)
-			if g == nil || startsWithSlash(g) || !admits(g, '.') {
+			g, from := ngxCaptureOf(p, sub)
+			if g == nil || pathOnly(g) || !admits(g, '.') {
 				continue
 			}
 			// A fixed domain after the capture holds unless the capture
-			// itself can end the host.
-			if strings.HasPrefix(auth[i[1]:], ".") && !admits(g, '/', '?') {
+			// itself can end the host. nginx refuses a host name with a
+			// slash, and current versions one with a question mark.
+			if strings.HasPrefix(auth[i[1]:], ".") && (from == fromName || !admits(g, '/', '?')) {
 				continue
 			}
+			name = "$" + sub[1] + sub[2] + sub[3]
 			why = sub[0] + " from " + g.String() + " supplies the host"
 			break
 		}
@@ -224,13 +305,13 @@ func ngxClientHost(p *ngxNode) string {
 		}
 		// A test of the same variable may refuse other hosts.
 		for _, c := range b.own("if") {
-			cond := strings.Join(c.Args, " ")
-			if v := ngxClientVar.FindString(auth); v != "" && strings.Contains(cond, strings.Replace(v, "{", "", 1)) {
+			cond := strings.ToLower(strings.Replace(strings.Join(c.Args, " "), "${", "$", 1))
+			if name != "" && strings.Contains(cond, strings.ToLower(name)) {
 				return ""
 			}
 		}
 	}
-	if ngxAuthenticated(p.Parent) || ngxDeniesAll(ngxAccessList(p.Parent)) {
+	if ngxAuthenticated(p.Parent) || ngxDeniesAll(p.Parent) {
 		return ""
 	}
 	return why
@@ -275,7 +356,7 @@ func init() {
 						return
 					}
 					if v := ngxLineBreakVars(n, value, namedOnly); len(v) > 0 {
-						bad = append(bad, n.File+": "+n.raw()+" ("+strings.Join(v, ", ")+")")
+						bad = append(bad, n.File+": "+n.evidence()+" ("+strings.Join(v, ", ")+")")
 					}
 				})
 				return bad, nil

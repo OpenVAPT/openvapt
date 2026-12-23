@@ -55,10 +55,10 @@ var serversDBMail = []Module{
 				"Two TLS conveniences have a cost. Early data can be replayed, so WEB-NGX-011 fails ssl_early_data on when a proxied location does not pass the Early-Data header to the application. Session tickets are encrypted with a key that nginx keeps until it restarts. WEB-NGX-013 asks for tickets off, and notes a ticket key file that could be rotated instead.",
 			}},
 			{"Access Rules, Captures and Logs", []string{
-				"nginx reads allow and deny lines in order and lets in a client that matches none. A list of allowed addresses needs deny all at its end. A return in the same block answers before those lines are checked. WEB-NGX-014 reports both.",
+				"nginx reads allow and deny lines in order and lets in a client that matches none. A list of allowed addresses needs deny all at its end. A return answers before those lines are checked, even when they stand in the server block around it. WEB-NGX-014 reports both.",
 				"A location pattern is matched against the decoded path. A class such as [^/] also matches a line break, and WEB-NGX-015 finds such a capture copied into a header, redirect or proxy target. Name the characters you accept instead.",
 				"The client also writes the Host header. WEB-NGX-016 reports $http_host passed on to an application, where $host is the name nginx itself used to pick the site.",
-				"An incident starts with the access log. WEB-NGX-017 reports a site with its access log off, and an error log that is discarded or left at debug level. WEB-APA-013 reports an Apache site with no CustomLog.",
+				"An incident starts with the access log. WEB-NGX-017 reports a site with its access log off, and an error log that is discarded or left at debug level. WEB-APA-013 reports an Apache site that keeps no access log.",
 				"WEB-NGX-018 is informational. It lists TLS sites that share a port with no marked default server, a Referer test that admits an empty Referer, and a public DNS server used for proxy targets.",
 			}},
 			{"In Summary", []string{
