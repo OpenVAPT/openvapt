@@ -19,12 +19,12 @@ func init() {
 		Category:  check.CatCrypto,
 		Effort:    check.EffortLow,
 		CVSS:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:L/A:N",
-		Summary:   "A local TLS service accepts an RC4, 3DES, or CBC with SHA-1 cipher suite under TLS 1.2.",
-		Rationale: "Obsolete cipher constructions lack modern authenticated encryption and are prohibited by current TLS hardening guidance.",
-		Detection: "First completes a normal handshake with each loopback TLS service; if that fails the result is Incomplete. It then offers one weak TLS 1.2 suite at a time, for RSA and ECDSA certificates: RC4, 3DES and CBC with SHA-1, with RSA or ECDHE key exchange. A successful handshake proves the weak suite is accepted. Go does not implement NULL, EXPORT, or anonymous suites, so those cannot be actively offered and remain a documented limitation.",
-		Fix:       "Allow only modern AEAD suites for TLS 1.2 and prefer TLS 1.3. Remove RC4, 3DES, NULL, EXPORT, anonymous, and CBC with SHA-1 suites. Caution: very old clients and devices that support only those suites stop connecting; check the access logs for them first.",
+		Summary:   "A local TLS service accepts an RC4, 3DES, or CBC with SHA-1 cipher suite, or one without forward secrecy, under TLS 1.2.",
+		Rationale: "Obsolete cipher constructions lack modern authenticated encryption and are prohibited by current TLS hardening guidance. With RSA key exchange the session key is sent encrypted to the server certificate key, so anyone who records traffic today and obtains that key later can read all of it. RFC 9325 advises against these suites for that reason, also when the cipher itself is modern.",
+		Detection: "First completes a normal handshake with each loopback TLS service; if that fails the result is Incomplete. It then offers one weak TLS 1.2 suite at a time, for RSA and ECDSA certificates: RC4, 3DES and CBC with SHA-1, with RSA or ECDHE key exchange, and the AES GCM and CBC with SHA-256 suites with RSA key exchange, which have no forward secrecy. A successful handshake proves the weak suite is accepted. Go does not implement NULL, EXPORT, anonymous or DHE suites, nor TLS_RSA_WITH_AES_256_CBC_SHA256, so those cannot be actively offered and remain a documented limitation.",
+		Fix:       "Allow only modern AEAD suites with ECDHE key exchange for TLS 1.2 and prefer TLS 1.3. Remove RC4, 3DES, NULL, EXPORT, anonymous, and CBC with SHA-1 suites, and every suite with RSA key exchange (in OpenSSL cipher lists add !kRSA). Caution: very old clients and devices that support only those suites stop connecting; check the access logs for them first.",
 		Verify:    "Use an approved local TLS scanner and confirm each prohibited TLS 1.2 suite is rejected. Implicit TLS mail ports 465, 993, and 995 are included; STARTTLS is out of scope.",
-		Refs:      refTLS,
+		Refs:      append([]check.Ref{{Title: "RFC 9325, Recommendations for Secure Use of TLS and DTLS", URL: "https://www.rfc-editor.org/rfc/rfc9325.html"}}, refTLS...),
 		Standards: check.Standards{CWE: []string{"CWE-326", "CWE-327"}, OWASP: []string{"A04:2025"}, WSTG: []string{"WSTG-CRYP-01"}, ASVS: []string{"12.1.2"}, NIST: []string{"SC-8", "SC-13"}},
 		Run: withGaps(func(ctx context.Context, s sys.System) []check.Result {
 			targets := tlsTargets(s)
@@ -93,7 +93,8 @@ func init() {
 		}, "Leaf certificate uses a SHA-1 signature")})
 }
 
-// weakTLS12Suites are the RC4, 3DES and CBC with SHA-1 suites that Go's
+// weakTLS12Suites are the RC4, 3DES and CBC with SHA-1 suites, and the
+// remaining suites with RSA key exchange (no forward secrecy), that Go's
 // crypto/tls can still offer when asked for by id, for servers with an RSA
 // or an ECDSA certificate.
 var weakTLS12Suites = []uint16{
@@ -101,6 +102,9 @@ var weakTLS12Suites = []uint16{
 	tls.TLS_RSA_WITH_3DES_EDE_CBC_SHA,
 	tls.TLS_RSA_WITH_AES_128_CBC_SHA,
 	tls.TLS_RSA_WITH_AES_256_CBC_SHA,
+	tls.TLS_RSA_WITH_AES_128_CBC_SHA256,
+	tls.TLS_RSA_WITH_AES_128_GCM_SHA256,
+	tls.TLS_RSA_WITH_AES_256_GCM_SHA384,
 	tls.TLS_ECDHE_RSA_WITH_RC4_128_SHA,
 	tls.TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA,
 	tls.TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA,
