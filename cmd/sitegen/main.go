@@ -242,7 +242,7 @@ func main() {
 	// Documents that carry a version and effective date also say which version
 	// governs a given copy (LICENSE sections 12 and 15; EULA section 27).
 	versioned := map[string]bool{"EULA.md": true, "DISCLAIMER.md": true, "PRIVACY.md": true, "ACCEPTABLE_USE.md": true, "LICENSING.md": true, "LICENSE": true, "TEACHING.md": true, "CITING.md": true}
-	const versionNote = `<p class="muted">This is the current published version. The version that travels with your copy of OpenVAPT governs that copy (licence sections 12 and 15; EULA section 27). Earlier versions are in the public Git history.</p>`
+	const versionNote = `<p class="muted">This is the current published version. The version that travels with your copy of OpenVAPT governs that copy (licence sections 12 and 15; EULA section 27). Versions published since 2026-11-04 are in the public Git history.</p>`
 	for _, l := range legal {
 		b, err := os.ReadFile(l.md)
 		must(err)

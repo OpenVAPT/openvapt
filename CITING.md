@@ -261,4 +261,4 @@ Citing OpenVAPT does not give you any permission the licence does not give, and 
 
 ## 8. Changes
 
-This guide may be updated. Each version is dated and kept in the public Git history. Version history: 1.0 (2026-10-13) first version.
+This guide may be updated. Each version is dated. Versions from 1.1 on are kept in the public Git history. The public repository was restarted with a clean history on 2026-11-04, so earlier versions are not in it. Version history: 1.0 (2026-10-13) first version. 1.1 (2026-10-14) refers to licence 1.3 and changes no guidance. On 2026-12-23 version 1.1 received a factual correction to this section (which versions are in the public Git history, and version 1.1 in this list); no right or obligation changed, and the version number is unchanged.

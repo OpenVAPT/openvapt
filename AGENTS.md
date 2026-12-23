@@ -123,7 +123,7 @@ OpenVAPT has one codebase, one website and one release channel, Stable. The owne
 
 ## 10. Changes to This Policy
 
-Only the AI legal reviewer may draft changes to this policy, and only the owner may approve them in chat. Each version is dated and kept in the Git history.
+Only the AI legal reviewer may draft changes to this policy, and only the owner may approve them in chat. Each version is dated. Versions from 1.5 on are kept in the public Git history, which starts on 2026-11-04.
 
 Version history:
 
@@ -134,7 +134,9 @@ Version history:
 | 1.4 | 2026-10-14 | Publishing versus pushing clarified (2.7, 3.9); sync duty for EULA section 8 and PRIVACY section 3 on collector, path or command changes (3.11, 6.2); reviewer never approves its own drafting in the same run (6.2); self-describing legal review record with document hashes and accepted High risks (5.8); third-party vulnerability handling (6.10); confidentiality of real scan output (6.11); personal data in issues (6.12); model deprecation (7.1, 6.7); click-through terms (3.12); acknowledgement sync rule covers the tagline and pillars (3.6); GCA 1.1 incorporated (section 11). Drafted by the AI legal reviewer; approved by the owner in chat on 2026-10-14. |
 | 1.3 | 2026-10-13 | Clarified the stable gate in section 5.4: release/legal-review.json must cover the exact stable candidate version, as internal/channels already enforces; a launch approval recorded for an earlier pre-release does not count. No rule changed. Drafted by the AI legal reviewer. |
 | 1.2 | 2026-10-13 | Adopted the Governance, Control and Assurance Framework 1.0 and incorporated it by reference (section 11). Drafted by the AI legal reviewer; approved by the owner in chat. Precedence in section 1.3 unchanged. |
-| 1.1 | 2026-10-13 | Earlier version, kept in the Git history. |
+| 1.1 | 2026-10-13 | Earlier version. |
+
+On 2026-12-23 this section and the row for version 1.1 received a factual correction (which versions are in the public Git history); no rule, right or obligation changed, and the version number is unchanged.
 
 ## 11. Governance, Control and Assurance Framework
 

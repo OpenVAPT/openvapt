@@ -123,7 +123,7 @@ Installed (Download Only). Nothing has been scanned.</pre>
         <ol class="path-steps">
           <li>Everything Download Only does: picks the release, verifies the checksum (and the signature with <code>cosign</code>) and installs without root.</li>
           <li>Because <code>--run</code> executes the downloaded binary (as root with <code>--sudo</code>), it needs a verified signature: <code>cosign</code>, or <code>gh attestation verify</code> when the GitHub CLI is signed in. Without one the installer stops and installs nothing. Setting <code>OPENVAPT_ALLOW_UNSIGNED_RUN=1</code> lets it continue on the checksum alone, with a warning, at your own risk.</li>
-          <li>Starts a read-only scan of this machine only. Every connection stays on 127.0.0.1.</li>
+          <li>Starts a read-only scan of this machine only. It is designed to connect only to this machine (127.0.0.1 and ::1).</li>
           <li>The scan shows the acknowledgements and waits for you to type <code>I ACCEPT</code> on the terminal, even when the installer is piped. The installer never answers for you; with no terminal it refuses to scan.</li>
           <li>Writes all four reports, signed with your local key: <code>report.html</code>, <code>report.json</code>, <code>report.sarif</code> and <code>report.md</code>.</li>
           <li>Prints the severity summary, the exit code and what it means, every report path, and how to open the HTML report.</li>
@@ -207,6 +207,6 @@ openvapt scan --baseline &lt;report folder&gt;    # after fixing: what is fixed,
   <p>If OpenVAPT helps your coursework, thesis, paper or project, please cite the version you used (<code>openvapt version</code>). Copy a ready-made reference from <a href="cite.html">How to Cite OpenVAPT</a>{{if not $d.Features.Released}} or the <a href="CITATION.cff">CITATION.cff</a> file{{end}}, or read <a href="legal/citing.html">Citing OpenVAPT</a>.{{if $d.Features.Released}} <code>openvapt cite</code> prints the citation for your exact build.{{end}}</p>
 
   <h3>Uninstall</h3>
-  <p>OpenVAPT installs nothing beyond its own binary. Delete the binary (<code>rm ~/.local/bin/openvapt</code> if you used the installer) and your report folders ({{if $d.Features.Released}}<code>~/openvapt-reports</code>{{else}}each <code>openvapt-report-&lt;time&gt;</code> folder, or the folders you chose with <code>--out</code>{{end}}). If you signed reports, also delete <code>~/.config/openvapt/report-key</code>.</p>
+  <p>OpenVAPT installs only its own binary and, when the installer verified its signature, a small marker file beside it. Delete both (<code>rm -f ~/.local/bin/openvapt ~/.local/bin/.openvapt.verified</code> if you used the installer) and your report folders ({{if $d.Features.Released}}<code>~/openvapt-reports</code>{{else}}each <code>openvapt-report-&lt;time&gt;</code> folder, or the folders you chose with <code>--out</code>{{end}}). If you signed reports, also delete <code>~/.config/openvapt/report-key</code>.</p>
 </section>
 {{end}}

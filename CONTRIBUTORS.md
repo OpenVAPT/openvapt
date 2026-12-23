@@ -25,7 +25,7 @@ Every commit is authored as "OpenVAPT" and carries a `Co-Authored-By` line for e
 
 The email addresses in these lines are attribution placeholders, not monitored mailboxes.
 
-Known exceptions, recorded rather than rewritten (published history is never rewritten, AGENTS.md 3.3):
+Known exceptions, recorded rather than hidden. The first two concern commits made before the public repository was restarted with a clean history on 2026-11-04, so those commits are not in it:
 
 - The first commits were authored as "The OpenVAPT Project"; the author name became "OpenVAPT" on 2026-10-13 and has stayed so since.
 - The three merge commits that brought OpenAI Codex's branches into main (`2704c98`, `256638b`, `a7ea7ac`) carry no `Signed-off-by` line, contrary to CONTRIBUTING.md. The Codex work itself was reviewed and accepted by Claude; the sign-off was omitted on the merge commits only. Every later commit is signed off, and a trailer check in CI is planned so this cannot recur.
