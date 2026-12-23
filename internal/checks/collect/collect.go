@@ -607,7 +607,8 @@ func ListensOn(ls []Listener, port int) bool {
 // ---------- Websites (virtual hosts) ----------
 
 var vhostPatterns = []string{
-	"/etc/apache2/sites-enabled/*", "/etc/httpd/conf.d/*.conf", "/etc/httpd/conf/httpd.conf",
+	"/etc/apache2/sites-enabled/*", "/etc/apache2/apache2.conf", "/etc/apache2/httpd.conf",
+	"/etc/httpd/conf.d/*.conf", "/etc/httpd/conf/httpd.conf",
 	"/etc/nginx/sites-enabled/*", "/etc/nginx/conf.d/*.conf", "/etc/nginx/nginx.conf",
 	"/usr/local/lsws/conf/vhosts/*/vhconf.conf",
 }
@@ -660,7 +661,6 @@ func listenPort(arg string) string {
 }
 
 func safeConfigPattern(p string) bool {
-	p = strings.Trim(p, `"'`)
 	return strings.HasPrefix(p, "/etc/apache2/") || strings.HasPrefix(p, "/etc/httpd/") || strings.HasPrefix(p, "/etc/nginx/") || strings.HasPrefix(p, "/usr/local/lsws/conf/")
 }
 

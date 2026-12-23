@@ -77,16 +77,21 @@ type siteBlock struct {
 
 // webConfig is the web server configuration of one scan.
 type webConfig struct {
-	names   []string // in the order found
-	sites   map[string][]siteBlock
-	claims  []listenAddr    // every address that is exactly 127.0.0.1
-	split   map[string]bool // ports where another program may hold 127.0.0.1
-	named   map[string]bool // ports of an Apache *:port, which wins over a bare *
-	targets []WebTarget
-	roots   map[string]bool // document roots, see DocRoots
-	gaps    []string
-	sslOn   bool            // the old nginx "ssl on" outside every block
-	tls     map[string]bool // nginx addresses where some listen line says ssl
+	names  []string // in the order found
+	sites  map[string][]siteBlock
+	claims []listenAddr    // every address that is exactly 127.0.0.1
+	split  map[string]bool // ports where another program may hold 127.0.0.1
+	named  map[string]bool // ports of an Apache *:port, which wins over a bare * ("")
+	// The Apache main server: its names, its Listen lines, and the blocks
+	// that have no name and so use the main one.
+	main     []string
+	listen   []listenAddr
+	nameless []siteBlock
+	targets  []WebTarget
+	roots    map[string]bool // document roots, see DocRoots
+	gaps     []string
+	sslOn    bool            // the old nginx "ssl on" outside every block
+	tls      map[string]bool // nginx addresses where some listen line says ssl
 }
 
 var webConfigs sync.Map // sys.System -> *webConfig, for the duration of one scan
@@ -368,7 +373,7 @@ func (w *webConfig) read(s sys.System, path string, read map[string]bool, depth 
 		if key == "include" || key == "includeoptional" {
 			for _, p := range fields[1:] {
 				p = includePath(path, p)
-				if !safeConfigPattern(p) {
+				if !safeConfigPattern(p) || strings.Contains(p, "${") {
 					outside[p] = true
 					continue
 				}
@@ -380,12 +385,6 @@ func (w *webConfig) read(s sys.System, path string, read map[string]bool, depth 
 			}
 		}
 	}
-	add := func(name string, b siteBlock) {
-		if w.sites[name] == nil {
-			w.names = append(w.names, name)
-		}
-		w.sites[name] = append(w.sites[name], b)
-	}
 	// Decide the scheme per <VirtualHost> or server {} block, so an http-only
 	// name in a file that also holds an https block is not tagged https (a
 	// fetch that then fails would hide the site). Names outside any block
@@ -396,16 +395,24 @@ func (w *webConfig) read(s sys.System, path string, read map[string]bool, depth 
 			if l.reach == exact {
 				w.claims = append(w.claims, l)
 			}
-			if !b.nginx && l.host == "0.0.0.0" && l.port != "" {
+			if !b.nginx && (l.host == "0.0.0.0" || l.host == "::") {
 				w.named[l.port] = true
 			}
 			if b.nginx && l.tls {
 				w.tls[l.host+":"+l.port] = true
 			}
 		}
-		for _, name := range parseVHostNames(b.text) {
-			add(name, b.siteBlock)
+		names := parseVHostNames(b.text)
+		for _, name := range names {
+			w.add(name, b.siteBlock)
 		}
+		if len(names) == 0 && !b.nginx {
+			w.nameless = append(w.nameless, b.siteBlock)
+		}
+	}
+	apache := strings.HasPrefix(path, "/etc/apache2/") || strings.HasPrefix(path, "/etc/httpd/")
+	if apache {
+		w.readMain(rest)
 	}
 	scheme := "http"
 	lower := strings.ToLower(text)
@@ -413,7 +420,9 @@ func (w *webConfig) read(s sys.System, path string, read map[string]bool, depth 
 		scheme = "https"
 	}
 	for _, name := range parseVHostNames(rest) {
-		add(name, siteBlock{scheme: scheme, open: true})
+		if !apache {
+			w.add(name, siteBlock{scheme: scheme, open: true})
+		}
 	}
 	w.sslOn = w.sslOn || nginxSSLOn.MatchString(rest)
 	// An include inside a block cannot add a website; one outside can.
@@ -425,15 +434,60 @@ func (w *webConfig) read(s sys.System, path string, read map[string]bool, depth 
 		for _, p := range fields[1:] {
 			if p = includePath(path, p); outside[p] && !noWebsites.MatchString(p) {
 				delete(outside, p)
-				w.gaps = append(w.gaps, path+" includes "+p+", which is outside the folders this scan reads, so the websites in it were not assessed")
+				w.gaps = append(w.gaps, path+" includes "+p+", which this scan does not read, so any website in it was not assessed")
 			}
 		}
 	}
 }
 
+func (w *webConfig) add(name string, b siteBlock) {
+	if w.sites[name] == nil {
+		w.names = append(w.names, name)
+	}
+	w.sites[name] = append(w.sites[name], b)
+}
+
+// readMain notes what an Apache file says outside every <VirtualHost>: the
+// name of the main server, and the addresses Apache listens on.
+func (w *webConfig) readMain(rest string) {
+	for _, name := range parseVHostNames(rest) {
+		if _, err := netip.ParseAddr(name); err != nil { // not a site of its own
+			w.main = append(w.main, name)
+		}
+	}
+	for _, line := range strings.Split(rest, "\n") {
+		if f := strings.Fields(line); len(f) > 1 && strings.EqualFold(f[0], "listen") && !strings.EqualFold(f[len(f)-1], "https") {
+			w.listen = append(w.listen, parseListen(f[1:], true))
+		}
+	}
+}
+
+// addMain adds the Apache main server where Apache uses its name: for the
+// <VirtualHost> blocks that have none, and on the ports that no block takes.
+// Port 443 needs a block to serve TLS.
+func (w *webConfig) addMain() {
+	if len(w.listen) == 0 {
+		w.listen = []listenAddr{{host: "0.0.0.0", port: "80", reach: shared}}
+	}
+	own := siteBlock{}
+	for _, l := range w.listen {
+		if l.port != "443" && !w.named[l.port] && !w.named[""] && !w.claimed(l.port) {
+			own.listens = append(own.listens, l)
+		}
+	}
+	for _, name := range w.main {
+		for _, b := range w.nameless {
+			w.add(name, b)
+		}
+		if len(own.listens) > 0 {
+			w.add(name, own)
+		}
+	}
+}
+
 // noWebsites matches packaged files that hold no website: the nginx modules
-// of RHEL and the TLS options of certbot.
-var noWebsites = regexp.MustCompile(`^(/usr/share/nginx/modules/|/etc/letsencrypt/options-ssl-)[^/]*$`)
+// of RHEL, the TLS options of certbot and the rules of ModSecurity.
+var noWebsites = regexp.MustCompile(`^(/usr/share/nginx/modules/|/etc/letsencrypt/options-ssl-)[^/]*$|^(/etc/modsecurity|/usr/share/modsecurity-crs|/etc/crs4)/`)
 
 // includePath returns the path an include line in file names. A relative one
 // starts at the server's own configuration folder.
@@ -466,7 +520,7 @@ func parseListen(args []string, apache bool) listenAddr {
 	} else if i := strings.LastIndex(a, ":"); i >= 0 {
 		host = a[:i]
 	}
-	if host != "*" {
+	if host != "*" && host != "_default_" {
 		l.host = host
 	}
 	if host == "localhost" {
@@ -591,6 +645,7 @@ func nginxLines(text string) string {
 // Apache uses SSLEngine, which often stands in an included file, so port 443
 // is taken as TLS.
 func (w *webConfig) finish() {
+	w.addMain()
 	for _, blocks := range w.sites {
 		for i := range blocks {
 			b := &blocks[i]

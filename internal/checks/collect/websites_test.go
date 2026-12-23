@@ -245,9 +245,49 @@ func TestIncludesThatAreFollowedAndNot(t *testing.T) {
 
 // Apache answers from the block that names the port when another has a bare *.
 func TestApacheNamedPortWins(t *testing.T) {
-	f := &sys.Fake{Files: map[string]string{"/etc/apache2/sites-enabled/a": "<VirtualHost *>\nServerName bare.test\n</VirtualHost>\n<VirtualHost *:80>\nServerName port.test\n</VirtualHost>\n"}}
-	if !OffLoopback(f, "bare.test", "80") || OffLoopback(f, "bare.test", "443") || OffLoopback(f, "port.test", "80") {
-		t.Errorf("targets %+v", WebTargets(f))
+	for _, all := range []string{"*", "_default_", "[::]"} {
+		f := &sys.Fake{Files: map[string]string{"/etc/apache2/sites-enabled/a": "<VirtualHost *>\nServerName bare.test\n</VirtualHost>\n<VirtualHost " + all + ":80>\nServerName port.test\n</VirtualHost>\n"}}
+		if !OffLoopback(f, "bare.test", "80") || OffLoopback(f, "bare.test", "443") || OffLoopback(f, "port.test", "80") {
+			t.Errorf("%s: targets %+v", all, WebTargets(f))
+		}
+	}
+}
+
+// Sites outside sites-enabled are found from Apache's main file, and the name
+// of the main server is used only where Apache uses it.
+func TestApacheMainFile(t *testing.T) {
+	const deb, suse, rhel = "/etc/apache2/apache2.conf", "/etc/apache2/httpd.conf", "/etc/httpd/conf/httpd.conf"
+	vh := func(addr, more string) string { return "<VirtualHost " + addr + ">\n" + more + "\n</VirtualHost>\n" }
+	for _, x := range []struct {
+		name  string
+		files map[string]string
+		want  string
+		gaps  int
+	}{
+		{"openSUSE", map[string]string{suse: "IncludeOptional /etc/apache2/vhosts.d/*.conf\n", "/etc/apache2/vhosts.d/a.conf": vh("*:443", "ServerName a.test\nSSLEngine on")}, "a.test https:443", 0},
+		{"Debian, relative", map[string]string{deb: "Include ports.conf\nIncludeOptional own/*.conf\n", "/etc/apache2/ports.conf": "Listen 80\n<IfModule ssl_module>\n\tListen 443\n</IfModule>\n", "/etc/apache2/own/a.conf": vh("*:80", "ServerName a.test")}, "a.test http:80", 0},
+		{"a general name that no block leaves room for", map[string]string{deb: "ServerName host.test\nListen 80\nListen 443\n", "/etc/apache2/sites-enabled/a": vh("*:80", "ServerName a.test")}, "a.test http:80", 0},
+		{"a general name for a block without one", map[string]string{deb: "ServerName host.test\n", "/etc/apache2/sites-enabled/000": vh("*:80", "DocumentRoot /var/www/html")}, "host.test http:80", 0},
+		{"an address is no name", map[string]string{deb: "ServerName 127.0.0.1\n", "/etc/apache2/sites-enabled/000": vh("*:80", "DocumentRoot /var/www/html")}, "", 0},
+		{"Red Hat with mod_ssl", map[string]string{rhel: "ServerName www.test:80\nListen 80\nIncludeOptional conf.d/*.conf\n", "/etc/httpd/conf.d/ssl.conf": "Listen 443 https\n" + vh("_default_:443", "SSLEngine on")}, "www.test http:80, www.test https:443", 0},
+		{"main server on its own port", map[string]string{rhel: "ServerName www.test\nListen 127.0.0.1:8080\nListen 8443 https\n"}, "www.test http:8080", 0},
+		{"no Listen line seen", map[string]string{rhel: "ServerName www.test\n"}, "www.test http:80", 0},
+		{"main server hidden by an exact address", map[string]string{rhel: "ServerName www.test\nListen 80\n" + vh("127.0.0.1:80", "ServerName a.test")}, "a.test http:80", 0},
+		{"variable", map[string]string{deb: "IncludeOptional ${SITES}/*.conf\n"}, "", 1},
+		{"ModSecurity", map[string]string{deb: "IncludeOptional mods-enabled/*.conf\n", "/etc/apache2/mods-enabled/security2.conf": "<IfModule security2_module>\nIncludeOptional /etc/modsecurity/*.conf\nIncludeOptional /usr/share/modsecurity-crs/*.load\n</IfModule>\n"}, "", 0},
+	} {
+		f := &sys.Fake{Files: x.files}
+		var got []string
+		for _, w := range WebTargets(f) {
+			s := w.Name + " " + w.Scheme + ":" + w.Port
+			if w.OffLoopback {
+				s += " off"
+			}
+			got = append(got, s)
+		}
+		if s := strings.Join(got, ", "); s != x.want || len(WebGaps(f)) != x.gaps {
+			t.Errorf("%s: got %q, gaps %q; want %q", x.name, s, WebGaps(f), x.want)
+		}
 	}
 }
 
