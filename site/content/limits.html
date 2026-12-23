@@ -12,7 +12,7 @@
 <tr><td>Look up DNS records of your domains</td><td>DNS lookups would leave the machine.</td><td>Not implemented, on purpose.</td></tr>
 <tr><td>Replace a penetration test or code review</td><td>Logic flaws such as SQL injection, broken access control or business rule errors need a human tester.</td><td>Every report states this limitation.</td></tr>
 <tr><td>Prove that two reports come from one machine</td><td>A report names the machine by its host name only. Two cloned machines can have the same one.</td><td>Reports with different host names are never compared as one machine: such a pass is listed under Not Confirmed. With the same host name, make sure yourself that both reports come from the same machine.</td></tr>
-<tr><td>Certify or approve anything</td><td>No automated tool can prove a system is secure.</td><td>No seal, badge or score is produced. Signatures prove only that a report was not edited.</td></tr>
+<tr><td>Certify or approve anything</td><td>No automated tool can prove a system is secure.</td><td>No seal, badge, overall security score or certificate is produced. A signature shows only that <code>report.json</code> was not edited after it was signed.</td></tr>
 <tr><td>Promise that a Stable release is free of errors</td><td>Stable means that every release gate passed for that build. Checks, advice and data can still be wrong or incomplete.</td><td>Confirm important findings by hand. Every build is used 100% at your own risk, and older pre-release builds are labelled as such.</td></tr>
 <tr><td>Support Windows or macOS scans</td><td>The first version focuses on Linux servers.</td><td><code>openvapt scan</code> exits on other systems. <code>openvapt demo</code> works everywhere.</td></tr>
 </tbody></table></div>
