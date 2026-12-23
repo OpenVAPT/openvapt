@@ -409,7 +409,7 @@ var practitioner = []Module{
 		},
 		Sections: []Section{
 			{"From Inventory to Advisory", []string{
-				"Vulnerability matching starts with an inventory. It lists the installed operating system packages (from dpkg or rpm). It also lists the libraries a web application ships (from lock files such as composer.lock or package-lock.json). Each item is compared with advisories that state which versions are affected and which version fixes the problem.",
+				"Vulnerability matching starts with an inventory. It lists the installed operating system packages (from dpkg or rpm). It also lists the libraries a web application ships (from lock files such as composer.lock or package-lock.json, and from the folder names of installed Python packages). Each item is compared with advisories that state which versions are affected and which version fixes the problem.",
 				"OSV (osv.dev) publishes advisories in one open format for many ecosystems, including Debian, Ubuntu, AlmaLinux, Rocky Linux, Red Hat, SUSE, Packagist and npm. Distributions often backport fixes without changing the upstream version number, which is why matching must use the distribution's own advisory data and exact package versions.",
 			}},
 			{"Comparing Versions Correctly", []string{

@@ -106,6 +106,7 @@ var Publishers = []Publisher{
 	{"Time, Management and Remote Desktop Services (NTPsec, Net-SNMP, TigerVNC)", []string{"docs.ntpsec.org", "www.net-snmp.org", "tigervnc.org"}, linkOnly, ""},
 	{"AI Tooling Documentation (Project Jupyter, Ray, Model Context Protocol, Ollama, Open WebUI, Qdrant, Weaviate, vLLM)", []string{"jupyter-server.readthedocs.io", "docs.ray.io", "modelcontextprotocol.io", "docs.ollama.com", "docs.openwebui.com", "qdrant.tech", "docs.weaviate.io", "docs.vllm.ai"}, linkOnly, ""},
 	{"Developer Tools (Composer, Git, npm, HashiCorp Terraform)", []string{"getcomposer.org", "git-scm.com", "docs.npmjs.com", "developer.hashicorp.com"}, linkOnly, ""},
+	{"Python Packaging Authority (Python Packaging User Guide)", []string{"packaging.python.org"}, linkOnly, ""},
 	{"Sansec", []string{"sansec.io"}, linkOnly, ""},
 	{"Cloudflare", []string{"blog.cloudflare.com"}, linkOnly, ""},
 	{"Craig Campbell (Chrome Logger)", []string{"craig.is"}, linkOnly, ""},

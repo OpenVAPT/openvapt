@@ -409,8 +409,8 @@ var dryRunDocRootNames = []string{
 	"compose.yaml", "compose.yml", "composer.lock", "config.production.json", "config/application.properties",
 	"config/application.yml", "config/credentials/*.key", "config/environments/production.rb", "config/master.key",
 	"config/secrets.yml", "configuration.php", "core/lib/Drupal.php", "docker-compose.yaml", "docker-compose.yml", "go.mod",
-	"includes/bootstrap.inc", "jquery*.js", "main.py", "package-lock.json", "poetry.lock", "requirements.txt", "run.py", "server.py", "settings.py",
-	"settings/*.py", "sites/*/settings.php", "storage/framework", "storage/logs", "var/cache", "var/log",
+	"includes/bootstrap.inc", "jquery*.js", "main.py", "package-lock.json", "pnpm-lock.yaml", "poetry.lock", "requirements.txt", "run.py", "server.py", "settings.py",
+	"settings/*.py", "sites/*/settings.php", "storage/framework", "storage/logs", "uv.lock", "var/cache", "var/log",
 	"wp-config.php", "wp-includes/version.php", "wsgi.py", "yarn.lock",
 }
 
@@ -439,7 +439,9 @@ Operations that depend on this machine (not listed above, by pattern):
          folders deep, as under /srv, /opt, /var/www and /home/* in the glob
          lines above (never through a link). The names looked for there are:
 ` + dryRunNameLines + `
-  walk   file metadata (never contents) under each web document root
+  walk   file metadata (never contents) under each web document root; there, and
+         under /srv and /opt, the names of *.dist-info folders give the names and
+         versions of installed Python packages
   read   files that the configuration read above points to: Include lines,
          drop-in folders, and EnvironmentFile= files of systemd units
   read   the drop-in folder of each systemd unit found, <unit>.d/*.conf, in

@@ -2,7 +2,7 @@
 
 Generated from the code by `internal/sources` (regenerate with `go test ./internal/sources -update`); do not edit by hand. Every reference that any check or Academy module cites is listed here, grouped by publisher, with the publisher's terms and any credit line those terms ask for. OpenVAPT cites sources by title, identifier and link; it does not copy their text. Use of a source does not imply that its publisher endorses OpenVAPT.
 
-Totals: 452 distinct sources from 64 publishers, cited by 378 checks and 48 Academy modules.
+Totals: 454 distinct sources from 65 publishers, cited by 378 checks and 48 Academy modules.
 
 ## NIST (National Institute of Standards and Technology)
 
@@ -864,6 +864,14 @@ Totals: 452 distinct sources from 64 publishers, cited by 378 checks and 48 Acad
 | [HashiCorp, Manage Sensitive Data in Terraform](https://developer.hashicorp.com/terraform/language/manage-sensitive-data) | WEB-DOC-001 |
 | [npm Docs, npmrc](https://docs.npmjs.com/cli/v11/configuring-npm/npmrc/) | WEB-DOC-003 |
 
+## Python Packaging Authority (Python Packaging User Guide)
+
+- Terms: Copyright of the publisher. Cited by title and link only; no text is copied.
+
+| Source | Cited By |
+|---|---|
+| [Python Packaging User Guide, Recording Installed Projects](https://packaging.python.org/en/latest/specifications/recording-installed-packages/) | WEB-CVE-001 |
+
 ## Sansec
 
 - Terms: Copyright of the publisher. Cited by title and link only; no text is copied.
@@ -908,4 +916,5 @@ Totals: 452 distinct sources from 64 publishers, cited by 378 checks and 48 Acad
 | [containers-policy.json(5), signature verification policy for container images](https://github.com/containers/image/blob/main/docs/containers-policy.json.5.md) | HOST-CTR-015 |
 | [containers.conf(5), Podman configuration](https://github.com/containers/common/blob/main/docs/containers.conf.5.md) | HOST-CTR-014 |
 | [fail2ban project](https://github.com/fail2ban/fail2ban) | HOST-IDS-001 |
+| [pnpm, Specifications of the Lockfile (GitHub)](https://github.com/pnpm/spec/tree/master/lockfile) | WEB-CVE-001 |
 
