@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -313,10 +314,11 @@ func init() {
 					add = []polkitRule{{file: f.Path}}
 				}
 				rules = append(rules, add...)
-				if path.Base(f.Path) == pklaCompat && helped.answer == nil {
+				helper := slices.ContainsFunc(add, func(r polkitRule) bool { return r.file == helped.file })
+				if helper && helped.answer == nil {
 					odd = append(odd, helped.file+": may be closed to the polkitd account, which then skips it")
 				}
-				usesPkla = usesPkla || path.Base(f.Path) == pklaCompat
+				usesPkla = usesPkla || helper || path.Base(f.Path) == pklaCompat
 				if path.Base(f.Path) == polkitDefault {
 					// In /etc it may also be a file that an administrator made.
 					made := oldFolder && strings.HasPrefix(f.Path, polkitEtc)

@@ -312,6 +312,9 @@ func TestPolkitFilesAndOrder(t *testing.T) {
 		{"pkla that the helper may not read", map[string]string{etc + pklaCompat: compat, local + "a.pkla": strings.ReplaceAll(pkla, "=yes", "=no"), etc + "60-a.rules": yes}, func(f *sys.Fake) {
 			f.Infos[local+"a.pkla"] = sys.FileInfo{Path: local + "a.pkla", Mode: 0o600}
 		}, check.Incomplete, local + "a.pkla"},
+		{"helper under another name", map[string]string{etc + "48-p.rules": compat, local + "a.pkla": pkla, local + "b.pkla": ""}, func(f *sys.Fake) {
+			f.Infos[local+"b.pkla"] = sys.FileInfo{Path: local + "b.pkla", Mode: 0o600}
+		}, check.Incomplete, local + "b.pkla"},
 		{"helper that returns nothing", map[string]string{etc + pklaCompat: strings.Replace(compat, "return res", "return\nres", 1)}, nil, check.Incomplete, pklaCompat},
 		{"old polkit, a default rule that somebody made and a grant", map[string]string{etc + polkitDefault: "", etc + "60-a.rules": yes}, oldPolkit, check.Incomplete, "not clear"},
 		{"pkla action in another case", map[string]string{local + "a.pkla": pkla + strings.ReplaceAll(strings.Replace(pkla, "systemd1", "SystemD1", 1), "=yes", "=no")}, nil, check.Fail, "manage-units"},
