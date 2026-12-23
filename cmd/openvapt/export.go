@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"slices"
 
 	"github.com/openvapt/openvapt/internal/report"
 )
@@ -12,7 +13,7 @@ type exportFlags struct{ format, out string }
 
 func exportFlagSet(f *exportFlags) *flag.FlagSet {
 	fs := flag.NewFlagSet("export", flag.ExitOnError)
-	fs.StringVar(&f.format, "format", "csv", "comma-separated formats: csv, junit, sarif, html, md or json")
+	fs.StringVar(&f.format, "format", "csv", "comma-separated formats: csv, junit, sarif, html, md or json (cyclonedx is written by a scan only)")
 	fs.StringVar(&f.out, "out", "", "directory to write the files into; without it, one format is printed")
 	return fs
 }
@@ -28,6 +29,9 @@ func cmdExport(args []string) error {
 	formats, err := parseFormats(f.format)
 	if err != nil {
 		return err
+	}
+	if slices.Contains(formats, "cyclonedx") {
+		return usageErr("%v", report.ErrNoInventory)
 	}
 	if f.out == "" && len(formats) > 1 {
 		return usageErr("more than one format needs --out DIR")

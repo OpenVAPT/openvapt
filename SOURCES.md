@@ -2,7 +2,7 @@
 
 Generated from the code by `internal/sources` (regenerate with `go test ./internal/sources -update`); do not edit by hand. Every reference that any check or Academy module cites is listed here, grouped by publisher, with the publisher's terms and any credit line those terms ask for. OpenVAPT cites sources by title, identifier and link; it does not copy their text. Use of a source does not imply that its publisher endorses OpenVAPT.
 
-Totals: 461 distinct sources from 65 publishers, cited by 384 checks and 48 Academy modules.
+Totals: 463 distinct sources from 66 publishers, cited by 384 checks and 48 Academy modules.
 
 ## NIST (National Institute of Standards and Technology)
 
@@ -871,6 +871,14 @@ Totals: 461 distinct sources from 65 publishers, cited by 384 checks and 48 Acad
 | [HashiCorp, Manage Sensitive Data in Terraform](https://developer.hashicorp.com/terraform/language/manage-sensitive-data) | WEB-DOC-001 |
 | [npm Docs, npmrc](https://docs.npmjs.com/cli/v11/configuring-npm/npmrc/) | WEB-DOC-003 |
 
+## CycloneDX (OWASP Foundation, Ecma International)
+
+- Terms: The CycloneDX 1.6 JSON format is implemented; the specification text is not copied.
+
+| Source | Cited By |
+|---|---|
+| [CycloneDX 1.6, JSON Reference](https://cyclonedx.org/docs/1.6/json/) | Academy P10 |
+
 ## Python Packaging Authority (Python Packaging User Guide)
 
 - Terms: Copyright of the publisher. Cited by title and link only; no text is copied.
@@ -916,6 +924,7 @@ Totals: 461 distinct sources from 65 publishers, cited by 384 checks and 48 Acad
 | [Node.js Release Working Group, release schedule](https://github.com/nodejs/Release) | WEB-NODE-001 |
 | [OWASP ASVS 5.0.0, V13 Configuration](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x22-V13-Configuration.md) | Academy A6, WEB-APP-001, WEB-APP-002, WEB-APP-003 |
 | [OpenVAPT source code](https://github.com/OpenVAPT/openvapt) | Academy A4 |
+| [Package URL Specification (GitHub)](https://github.com/package-url/purl-spec) | Academy P10 |
 | [SPDX specification (GitHub repository)](https://github.com/spdx/spdx-spec) | Academy P28 |
 | [SigmaHQ, Sigma: Generic Signature Format for SIEM Systems (GitHub repository)](https://github.com/SigmaHQ/sigma) | Academy P31 |
 | [Sigstore, cosign (GitHub repository)](https://github.com/sigstore/cosign) | Academy A5 |

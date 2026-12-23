@@ -97,7 +97,7 @@ func (r *Report) WriteAll(dir string, formats []string) ([]string, error) {
 }
 
 // Formats lists every report format; the first four are written by default.
-var Formats = []string{"html", "json", "sarif", "md", "csv", "junit"}
+var Formats = []string{"html", "json", "sarif", "md", "csv", "junit", "cyclonedx"}
 
 // Render returns the report in one format and the file name it is saved as.
 func (r *Report) Render(format string) (name string, data []byte, err error) {
@@ -116,6 +116,9 @@ func (r *Report) Render(format string) (name string, data []byte, err error) {
 	case "junit":
 		name = "report.junit.xml"
 		data, err = r.JUnit()
+	case "cyclonedx":
+		name = "report.cdx.json"
+		data, err = r.CycloneDX()
 	default:
 		err = fmt.Errorf("unknown format %q (use %s)", format, strings.Join(Formats, ", "))
 	}

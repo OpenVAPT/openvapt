@@ -36,6 +36,9 @@ type Report struct {
 	Comparison *Comparison `json:"comparison,omitempty"`
 	// Citation is the How to Cite block; see citation.go.
 	Citation *Citation `json:"citation,omitempty"`
+	// Inventory is set when the CycloneDX format was asked for; see
+	// cyclonedx.go. It goes into that file only.
+	Inventory *Inventory `json:"-"`
 }
 
 type Tool struct {
