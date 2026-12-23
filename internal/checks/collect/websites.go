@@ -69,8 +69,8 @@ type siteBlock struct {
 	scheme  string
 	listens []listenAddr
 	nginx   bool
-	// open says that an nginx block includes a file next to its own lines,
-	// which may hold a listen or TLS line that is not seen here.
+	// open says that an nginx block includes a file next to its own lines
+	// that was not read, and may hold a listen or TLS line.
 	open        bool
 	sslOn, cert bool // what the block says about TLS apart from its addresses
 }
@@ -93,6 +93,16 @@ type webConfig struct {
 	gaps     []string
 	sslOn    bool            // the old nginx "ssl on" outside every block
 	tls      map[string]bool // nginx addresses where some listen line says ssl
+	files    map[string]confFile
+	snippets map[string][]string // see snippet
+	inBlock  map[string]bool     // files that a block includes
+}
+
+// confFile is what one file says outside every block. It counts only when the
+// web server reads it there, which is known once every file is read.
+type confFile struct {
+	text, rest string
+	includes   []string // files included outside every block
 }
 
 var webConfigs sync.Map // sys.System -> *webConfig, for the duration of one scan
@@ -284,11 +294,21 @@ func webConfigOf(s sys.System) *webConfig {
 	if v, ok := webConfigs.Load(s); ok {
 		return v.(*webConfig)
 	}
-	w := &webConfig{sites: map[string][]siteBlock{}, roots: map[string]bool{}, named: map[string]bool{}, tls: map[string]bool{}, split: splitPorts(s)}
+	w := &webConfig{sites: map[string][]siteBlock{}, roots: map[string]bool{}, named: map[string]bool{}, tls: map[string]bool{}, split: splitPorts(s),
+		files: map[string]confFile{}, snippets: map[string][]string{}, inBlock: map[string]bool{}}
 	read := map[string]bool{}
+	var found []string
 	for _, pat := range vhostPatterns {
 		for _, f := range w.glob(s, pat) {
 			w.read(s, f, read, 0)
+			found = append(found, f)
+		}
+	}
+	// A file that a block includes counts outside the blocks only when
+	// another file includes it there.
+	for _, f := range found {
+		if !w.inBlock[f] {
+			w.addOutside(f)
 		}
 	}
 	w.finish()
@@ -332,13 +352,117 @@ func webConfigOf(s sys.System) *webConfig {
 	return w
 }
 
-// glob is Glob that notes a search which stopped early.
+// gap notes once what was left out.
+func (w *webConfig) gap(text string) {
+	if !slices.Contains(w.gaps, text) {
+		w.gaps = append(w.gaps, text)
+	}
+}
+
+// glob is Glob, sorted, that notes a search which stopped early.
 func (w *webConfig) glob(s sys.System, pattern string) []string {
 	files, err := s.Glob(pattern)
 	if errors.Is(err, sys.ErrTooMany) {
-		w.gaps = append(w.gaps, pattern+" matches too many files, so the websites in some of them were not assessed")
+		w.gap(pattern + " matches too many files, so the websites in some of them were not assessed")
 	}
+	sort.Strings(files)
 	return files
+}
+
+// load reads one configuration file, notes its document roots, and reports
+// whether it was read completely.
+func (w *webConfig) load(s sys.System, path string, lines func(string) string) (string, bool) {
+	r, err := s.ReadFile(context.Background(), path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", false
+	}
+	text := lines(string(r.Data))
+	if err == nil {
+		w.addRoots(text)
+	}
+	if err != nil || !r.Complete {
+		w.gap(path + " could not be read completely, so the websites in it were not assessed")
+		return "", false
+	}
+	return text, true
+}
+
+// includes returns the paths that one line of file includes, if any.
+func includes(file, line string) []string {
+	line = strings.TrimSpace(strings.SplitN(line, "#", 2)[0])
+	f := strings.Fields(strings.TrimSuffix(line, ";"))
+	if len(f) < 2 || !strings.EqualFold(f[0], "include") && !strings.EqualFold(f[0], "includeoptional") {
+		return nil
+	}
+	for i, p := range f {
+		f[i] = includePath(file, p)
+	}
+	return f[1:]
+}
+
+// followed reports whether this scan reads an included path.
+func followed(p string) bool { return safeConfigPattern(p) && !strings.Contains(p, "${") }
+
+// inline returns what stands for one line inside a block of file: the line
+// itself, or for an include the snippet of every included file. An include
+// line that remains says that something was not read.
+func (w *webConfig) inline(s sys.System, file, line string, nginx bool) []string {
+	paths := includes(file, line)
+	if paths == nil {
+		return []string{line}
+	}
+	var out []string
+	for _, p := range paths {
+		var files []string
+		if followed(p) {
+			files = w.glob(s, p)
+		}
+		if len(files) == 0 {
+			out = append(out, line)
+		}
+		for _, f := range files {
+			w.inBlock[f] = true
+			out = append(out, w.snippet(s, f, nginx)...)
+		}
+	}
+	return out
+}
+
+// siteLine matches the lines that name a site or say how it is served.
+var siteLine = regexp.MustCompile(`(?i)^\s*(include|includeoptional|servername|serveralias|server_name|listen|sslengine|ssl|ssl_certificate)\s`)
+
+// snippet returns the site lines of a file that a block includes, each once,
+// so that many blocks can share one long file.
+func (w *webConfig) snippet(s sys.System, path string, nginx bool) []string {
+	if out, ok := w.snippets[path]; ok {
+		return out
+	}
+	w.snippets[path] = nil // an include loop ends here
+	lines := nginxLines
+	if nginx {
+		lines = nginxStatements
+	}
+	text, ok := w.load(s, path, lines)
+	if !ok {
+		w.snippets[path] = []string{"include " + path + ";"}
+		return w.snippets[path]
+	}
+	var out []string
+	seen := map[string]bool{}
+	depth := 0 // inside a location the lines are not about the site
+	for _, line := range strings.Split(text, "\n") {
+		if nginx {
+			depth += strings.Count(line, "{") - strings.Count(line, "}")
+		}
+		for _, l := range w.inline(s, path, line, nginx) {
+			if depth == 0 && !seen[l] && siteLine.MatchString(l) {
+				seen[l] = true
+				out = append(out, l)
+			}
+		}
+	}
+	w.snippets[path] = out
+	return out
 }
 
 // read adds one configuration file and the files it includes, each once.
@@ -351,46 +475,30 @@ func (w *webConfig) read(s sys.System, path string, read map[string]bool, depth 
 		return
 	}
 	read[path] = true
-	r, err := s.ReadFile(context.Background(), path)
-	if errors.Is(err, fs.ErrNotExist) {
+	text, ok := w.load(s, path, nginxLines)
+	if !ok {
 		return
 	}
-	text := nginxLines(string(r.Data))
-	if err == nil {
-		w.addRoots(text)
-	}
-	if err != nil || !r.Complete {
-		w.gaps = append(w.gaps, path+" could not be read completely, so the websites in it were not assessed")
-		return
-	}
-	outside := map[string]bool{} // included files that are never read
-	for _, raw := range strings.Split(text, "\n") {
-		line := strings.TrimSpace(strings.SplitN(raw, "#", 2)[0])
-		fields := strings.Fields(strings.TrimSuffix(line, ";"))
-		if len(fields) < 2 {
-			continue
-		}
-		key := strings.ToLower(fields[0])
-		if key == "include" || key == "includeoptional" {
-			for _, p := range fields[1:] {
-				p = includePath(path, p)
-				if !safeConfigPattern(p) || strings.Contains(p, "${") {
-					outside[p] = true
-					continue
+	blocks, rest := vhostBlocks(text, func(line string, nginx bool) []string { return w.inline(s, path, line, nginx) })
+	file := confFile{text: text, rest: rest}
+	for _, line := range strings.Split(rest, "\n") {
+		for _, p := range includes(path, line) {
+			if !followed(p) {
+				if !noWebsites.MatchString(p) {
+					w.gap(path + " includes " + p + ", which this scan does not read, so any website in it was not assessed")
 				}
-				files := w.glob(s, p)
-				sort.Strings(files)
-				for _, f := range files {
-					w.read(s, f, read, depth+1)
-				}
+				continue
+			}
+			for _, f := range w.glob(s, p) {
+				w.read(s, f, read, depth+1)
+				file.includes = append(file.includes, f)
 			}
 		}
 	}
+	w.files[path] = file
 	// Decide the scheme per <VirtualHost> or server {} block, so an http-only
 	// name in a file that also holds an https block is not tagged https (a
-	// fetch that then fails would hide the site). Names outside any block
-	// (LiteSpeed vhdomain, bare includes) use the file-level heuristic.
-	blocks, rest := vhostBlocks(text)
+	// fetch that then fails would hide the site).
 	for _, b := range blocks {
 		for _, l := range b.listens {
 			if l.reach == exact {
@@ -410,12 +518,27 @@ func (w *webConfig) read(s sys.System, path string, read map[string]bool, depth 
 			w.nameless = append(w.nameless, b.siteBlock)
 		}
 	}
+}
+
+// addOutside adds what a file, and every file it includes outside a block,
+// says outside every block. Names there (LiteSpeed vhdomain, bare includes)
+// use the file-level heuristic for the scheme.
+func (w *webConfig) addOutside(path string) {
+	file, ok := w.files[path]
+	if !ok {
+		return
+	}
+	delete(w.files, path) // each file once
+	for _, f := range file.includes {
+		w.addOutside(f)
+	}
+	rest := file.rest
 	apache := strings.HasPrefix(path, "/etc/apache2/") || strings.HasPrefix(path, "/etc/httpd/")
 	if apache {
 		w.readMain(rest)
 	}
 	scheme := "http"
-	lower := strings.ToLower(text)
+	lower := strings.ToLower(file.text)
 	if strings.Contains(lower, "<virtualhost") && strings.Contains(lower, ":443") || strings.Contains(lower, "listen 443") || strings.Contains(lower, "ssl on") || strings.Contains(lower, "ssl_certificate") {
 		scheme = "https"
 	}
@@ -425,19 +548,6 @@ func (w *webConfig) read(s sys.System, path string, read map[string]bool, depth 
 		}
 	}
 	w.sslOn = w.sslOn || nginxSSLOn.MatchString(rest)
-	// An include inside a block cannot add a website; one outside can.
-	for _, line := range strings.Split(rest, "\n") {
-		fields := strings.Fields(strings.TrimSuffix(strings.TrimSpace(line), ";"))
-		if len(fields) < 2 || !strings.HasPrefix(strings.ToLower(fields[0]), "include") {
-			continue
-		}
-		for _, p := range fields[1:] {
-			if p = includePath(path, p); outside[p] && !noWebsites.MatchString(p) {
-				delete(outside, p)
-				w.gaps = append(w.gaps, path+" includes "+p+", which this scan does not read, so any website in it was not assessed")
-			}
-		}
-	}
 }
 
 func (w *webConfig) add(name string, b siteBlock) {
@@ -569,6 +679,10 @@ func nginxLines(text string) string {
 	if !nginxServer.MatchString(text) || activeVirtualHost.MatchString(text) {
 		return text
 	}
+	return nginxStatements(text)
+}
+
+func nginxStatements(text string) string {
 	mask := func(s string) string {
 		return strings.Map(func(r rune) rune {
 			if strings.ContainsRune("{};#\n", r) {
@@ -648,10 +762,11 @@ func nginxLines(text string) string {
 // block or in another one (often a default server without a name), or everywhere with the
 // old "ssl on". A certificate or port 443 alone changes nothing. A block
 // without a listen line answers plain HTTP on port 80. Where the block includes
-// a file that may say more, a certificate or port 443 is taken as TLS.
+// a file that was not read and may say more, a certificate or port 443 is
+// taken as TLS.
 //
-// Apache uses SSLEngine, which often stands in an included file, so port 443
-// is taken as TLS.
+// Apache uses SSLEngine, which may stand in an included file that was not
+// read, so port 443 is taken as TLS.
 func (w *webConfig) finish() {
 	w.addMain()
 	for _, blocks := range w.sites {
@@ -681,8 +796,9 @@ func (w *webConfig) finish() {
 
 // vhostBlocks splits a web server configuration into its Apache
 // <VirtualHost> blocks and nginx server {} blocks, each with the scheme its
-// own directives imply, and returns the text outside every block.
-func vhostBlocks(text string) ([]vhostBlock, string) {
+// own directives imply, and returns the text outside every block. inline gives
+// the lines that stand for one line inside a block.
+func vhostBlocks(text string, inline func(line string, nginx bool) []string) ([]vhostBlock, string) {
 	var blocks []vhostBlock
 	var rest, body strings.Builder
 	var cur vhostBlock
@@ -693,7 +809,7 @@ func vhostBlocks(text string) ([]vhostBlock, string) {
 		blocks = append(blocks, cur)
 		body.Reset()
 	}
-	for _, raw := range strings.Split(text, "\n") {
+	add := func(raw string) {
 		line := strings.TrimSpace(strings.SplitN(raw, "#", 2)[0])
 		lower := strings.ToLower(line)
 		switch {
@@ -706,7 +822,7 @@ func vhostBlocks(text string) ([]vhostBlock, string) {
 				}
 			}
 			body.WriteString(raw + "\n")
-			continue
+			return
 		case inApache:
 			body.WriteString(raw + "\n")
 			if f := strings.Fields(lower); len(f) > 1 && f[0] == "sslengine" && strings.Trim(f[1], `"`) == "on" {
@@ -716,13 +832,13 @@ func vhostBlocks(text string) ([]vhostBlock, string) {
 				inApache = false
 				flush()
 			}
-			continue
+			return
 		case !inApache && !inNginx && (lower == "server {" || lower == "server{" || strings.HasPrefix(lower, "server ") && strings.HasSuffix(lower, "{")):
 			inNginx = true
 			cur = vhostBlock{siteBlock: siteBlock{nginx: true}}
 			depth = 1
 			body.WriteString(raw + "\n")
-			continue
+			return
 		case inNginx:
 			body.WriteString(raw + "\n")
 			if f := strings.Fields(strings.TrimSuffix(lower, ";")); len(f) > 1 {
@@ -744,9 +860,18 @@ func vhostBlocks(text string) ([]vhostBlock, string) {
 				inNginx = false
 				flush()
 			}
-			continue
+			return
 		}
 		rest.WriteString(raw + "\n")
+	}
+	for _, raw := range strings.Split(text, "\n") {
+		if !inApache && !inNginx {
+			add(raw)
+			continue
+		}
+		for _, line := range inline(raw, inNginx) {
+			add(line)
+		}
 	}
 	if body.Len() > 0 { // unterminated block: judge what was seen
 		flush()
