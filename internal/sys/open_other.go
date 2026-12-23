@@ -18,6 +18,8 @@ func openRead(path string, noFollow bool) (*os.File, error) {
 
 func openDir(path string) (*os.File, error) { return openRead(path, false) }
 
+func openDirIn(r *os.Root, rel string) (*os.File, error) { return r.Open(rel) }
+
 // openNoSymlinks has no ownership information to find the first folder a
 // non-root user can write on this system, so only the final component is
 // checked. Scans run on Linux only; this keeps other platforms building.

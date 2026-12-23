@@ -31,6 +31,7 @@ func init() {
 		Refs:      []check.Ref{{Title: "OWASP Transport Layer Security Cheat Sheet", URL: "https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html"}},
 		Standards: check.Standards{CWE: []string{"CWE-319"}, OWASP: []string{"A04:2025"}, ASVS: []string{"12.2.1"}, WSTG: []string{"WSTG-CRYP-01"}, NIST: []string{"SC-8"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
+			port80 := map[string]fetched{} // a name can have several HTTPS ports
 			return ForEachSite(ctx, s, func(st Site) check.Result {
 				if !st.HTTPS {
 					return judgePlain(s, fetched{site: st}) // each plain HTTP port is a site of its own
@@ -41,11 +42,15 @@ func init() {
 					has80 = has80 || f.site.Port == sys.DefaultPort("http")
 				}
 				if !has80 {
-					f := fetched{site: Site{Name: st.Name, Port: sys.DefaultPort("http")}}
-					if collect.OffLoopback(s, st.Name, f.site.Port) {
-						f.err = collect.ErrOffLoopback
-					} else {
-						f.site.Home, f.err = s.HTTPDo(ctx, f.site.request("/"))
+					f, done := port80[st.Name]
+					if !done {
+						f.site = Site{Name: st.Name, Port: sys.DefaultPort("http")}
+						if collect.OffLoopback(s, st.Name, f.site.Port) {
+							f.err = collect.ErrOffLoopback
+						} else {
+							f.site.Home, f.err = s.HTTPDo(ctx, f.site.request("/"))
+						}
+						port80[st.Name] = f
 					}
 					plain = append([]fetched{f}, plain...)
 				}

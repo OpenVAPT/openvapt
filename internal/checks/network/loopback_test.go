@@ -35,7 +35,7 @@ func TestTLSSiteBoundToAnotherAddressIsIncomplete(t *testing.T) {
 // another site serves on 443, and a second block on another address is said.
 func TestTLSTargetsAreTheNamesServedOverTLS(t *testing.T) {
 	f := fakeSockets(procTCP([2]string{"00000000", "01BB"}, [2]string{"00000000", "0050"}))
-	f.Files["/etc/nginx/conf.d/a.conf"] = "server { listen 80; server_name plain.example.test; }\n" +
+	f.Files["/etc/nginx/conf.d/a.conf"] = "server { listen 80; server_name plain.example.test; }\nserver { server_name plain.nolisten.test; }\n" +
 		"server { listen 127.0.0.1:443 ssl; server_name a.example.test; }\nserver { listen 192.0.2.1:443 ssl; server_name a.example.test; }\n"
 	got := map[string]check.Status{}
 	for _, r := range check.Get("NET-TLS-002").Run(context.Background(), f) {

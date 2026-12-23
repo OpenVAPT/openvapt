@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"fmt"
-	"io/fs"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -105,11 +104,6 @@ type rootScan struct {
 
 var rootScans sync.Map // sys.System -> *rootScan, for the duration of one scan
 
-func isLink(s sys.System, p string) bool {
-	st, err := s.Stat(p)
-	return err == nil && st.Mode&fs.ModeSymlink != 0
-}
-
 // webRoots walks each document root once per scan, whichever document root
 // check asks first. A check that runs out of time leaves the finished roots
 // for the next one, which carries on from there.
@@ -128,18 +122,11 @@ func webRoots(ctx context.Context, s sys.System, roots []string) []rootFiles {
 			out = append(out, r)
 			continue
 		}
-		if isLink(s, root) {
-			sc.done[root] = rootFiles{root: root, linked: true}
-			out = append(out, sc.done[root])
-			continue
-		}
 		w, err := s.Walk(ctx, root, 50000)
 		if ctx.Err() != nil {
 			return nil // the engine reports the timeout
 		}
-		r := rootFiles{root: root, files: len(w.Files), unreadable: err != nil && len(w.Files) == 0, complete: w.Complete,
-			// Looked at again, because the folder can be swapped during the walk.
-			linked: w.Linked || isLink(s, root)}
+		r := rootFiles{root: root, files: len(w.Files), unreadable: err != nil && len(w.Files) == 0, complete: w.Complete, linked: w.Linked}
 		for _, f := range w.Files {
 			name := filepath.Base(f.Path)
 			if why, ok := sensitive(name); ok {

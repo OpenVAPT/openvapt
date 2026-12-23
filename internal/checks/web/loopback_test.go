@@ -213,6 +213,7 @@ func TestPlainPortsOfAnHTTPSSiteAreJudged(t *testing.T) {
 	}{
 		{"content on 8080", "listen 8080; listen 8443 ssl;", map[string]sys.HTTPResponse{"https://" + u + ":8443/": html("s"), "http://" + u + ":8080/": html("p")}, map[string]error{"http://" + u + "/": refused}, check.Fail},
 		{"redirect on 80", "listen 80; listen 443 ssl;", map[string]sys.HTTPResponse{"https://" + u + "/": html("s"), "http://" + u + "/": {Status: 301, Header: http.Header{"Location": {"https://" + u + "/"}}}}, nil, check.Pass},
+		{"two HTTPS ports", "listen 443 ssl; listen 8443 ssl;", map[string]sys.HTTPResponse{"https://" + u + "/": html("s"), "https://" + u + ":8443/": html("s")}, map[string]error{"http://" + u + "/": refused}, check.Pass},
 		{"8080 elsewhere", "listen 192.0.2.1:8080; listen 443 ssl;", map[string]sys.HTTPResponse{"https://" + u + "/": html("s")}, map[string]error{"http://" + u + "/": refused}, check.Incomplete},
 	} {
 		f := &sys.Fake{Files: map[string]string{"/etc/nginx/conf.d/a.conf": "server { " + x.listens + " server_name " + u + "; }"}, HTTPResp: x.resp, HTTPErr: x.err}
@@ -253,27 +254,48 @@ func TestUnreadableConfigurationIsIncomplete(t *testing.T) {
 	}
 }
 
-// swapped is a web root replaced by a link while it is walked.
-type swapped struct {
-	*sys.Fake
-	walked atomic.Bool
-}
+// swapped is a web root found to be a link when its walk begins.
+type swapped struct{ *sys.Fake }
 
-func (s *swapped) Walk(ctx context.Context, root string, n int) (sys.WalkResult, error) {
-	s.walked.Store(true)
+func (s swapped) Walk(ctx context.Context, root string, n int) (sys.WalkResult, error) {
+	if root == "/srv/b" {
+		return sys.WalkResult{Linked: true}, nil
+	}
 	return s.Fake.Walk(ctx, root, n)
 }
 
-func (s *swapped) Stat(p string) (sys.FileInfo, error) {
-	if s.walked.Load() && p == "/srv/b" {
-		return sys.FileInfo{Path: p, Mode: fs.ModeSymlink | 0o777}, nil
-	}
-	return s.Fake.Stat(p)
-}
-
-func TestDocumentRootSwappedDuringTheWalkIsIncomplete(t *testing.T) {
-	rs := check.Get("WEB-DOC-001").Run(context.Background(), &swapped{Fake: docRootFake().Fake})
+func TestDocumentRootSwappedBeforeTheWalkIsIncomplete(t *testing.T) {
+	rs := check.Get("WEB-DOC-001").Run(context.Background(), &swapped{docRootFake().Fake})
 	if len(rs) != 2 || rs[1].Target != "/srv/b" || rs[1].Status != check.Incomplete {
 		t.Errorf("got %+v", rs)
+	}
+}
+
+// A name in two blocks on two HTTPS ports still gets one port 80 request.
+func TestPort80IsRequestedOnceForTwoHTTPSPorts(t *testing.T) {
+	f := &sys.Fake{Files: map[string]string{"/etc/nginx/conf.d/a.conf": "server { listen 443 ssl; server_name " + shop + "; }\nserver { listen 8443 ssl; server_name " + shop + "; }"},
+		HTTPResp: map[string]sys.HTTPResponse{"https://" + shop + "/": html("s"), "https://" + shop + ":8443/": html("s"), "http://" + shop + "/": html("p")}}
+	rs := check.Get("WEB-TLS-001").Run(context.Background(), f)
+	n := 0
+	for _, r := range f.Requests {
+		if r.Scheme == "http" {
+			n++
+		}
+	}
+	if len(rs) != 2 || rs[0].Status != check.Fail || rs[1].Status != check.Fail || n != 1 {
+		t.Errorf("%d plain requests, results %+v", n, rs)
+	}
+}
+
+// Lock files left out by the document root limit are said, even when none of
+// the searched folders has one.
+func TestLockFileCheckSaysWhatItLeftOut(t *testing.T) {
+	var b strings.Builder
+	for i := range 40 {
+		fmt.Fprintf(&b, "root /data/r%02d/public;\n", i)
+	}
+	f := &sys.Fake{Files: map[string]string{"/etc/nginx/conf.d/a.conf": b.String(), "/data/r39/public/yarn.lock": ""}}
+	if r := one(t, "WEB-APP-008", f); r.Status != check.Incomplete {
+		t.Errorf("got %+v", r)
 	}
 }

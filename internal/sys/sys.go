@@ -24,6 +24,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -350,6 +351,7 @@ type Live struct {
 	client     *http.Client
 	folders    sync.Map     // folder path to its folderList, for Glob
 	remembered atomic.Int64 // names held in folders
+	cut        atomic.Int64 // searches that stopped early
 }
 
 // NewLive builds a Live system whose network access is confined to loopback.
@@ -489,36 +491,107 @@ func Pruned(p string, prune []string) bool {
 	return false
 }
 
+// WalkPrune lists the regular files under root (see System). The folder is
+// opened once and everything beneath it is reached from there, so
+// a root or a folder that is swapped for a link during the walk cannot lead
+// outside. Folders are read a batch at a time.
 func (l *Live) WalkPrune(ctx context.Context, root string, maxFiles int, prune []string) (WalkResult, error) {
-	var out []FileInfo
-	complete, linked := true, false
-	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if e := ctx.Err(); e != nil {
-			return e
-		}
+	res := WalkResult{Complete: true}
+	top, err := os.Lstat(root)
+	if err != nil {
+		return WalkResult{}, ctx.Err()
+	}
+	switch {
+	case isPseudoFS(root):
+		return res, ctx.Err()
+	case top.Mode()&fs.ModeSymlink != 0:
+		res.Linked = true
+		return res, ctx.Err()
+	case !top.IsDir():
+		res.Files = []FileInfo{toInfo(root, top)}
+		res.Complete = maxFiles > 1
+		return res, ctx.Err()
+	}
+	r, err := os.OpenRoot(root)
+	if err != nil {
+		return WalkResult{}, ctx.Err()
+	}
+	defer func() { _ = r.Close() }()
+	if st, err := r.Stat("."); err != nil || !os.SameFile(st, top) {
+		return WalkResult{Linked: true}, ctx.Err() // swapped since it was looked at
+	}
+	// at is the open folder that rel starts from, and dir its full path.
+	var walk func(at *os.Root, dir, rel string, depth int) error
+	walk = func(at *os.Root, dir, rel string, depth int) error {
+		f, err := openDirIn(at, rel)
 		if err != nil {
-			complete = false
+			res.Complete = false
 			return nil
 		}
-		if d.IsDir() && (isPseudoFS(p) || p != root && Pruned(p, prune)) {
-			return filepath.SkipDir
+		var sub []string
+		for {
+			entries, err := f.ReadDir(1024)
+			for _, d := range entries {
+				if e := ctx.Err(); e != nil {
+					_ = f.Close()
+					return e
+				}
+				p := filepath.Join(dir, rel, d.Name())
+				switch {
+				case d.IsDir():
+					if !isPseudoFS(p) && !Pruned(p, prune) {
+						sub = append(sub, filepath.Join(rel, d.Name()))
+					}
+					continue
+				case d.Type()&fs.ModeSymlink != 0:
+					continue
+				}
+				if st, e := d.Info(); e == nil {
+					res.Files = append(res.Files, toInfo(p, st))
+				} else {
+					res.Complete = false
+				}
+				if len(res.Files) >= maxFiles {
+					res.Complete = false
+					_ = f.Close()
+					return fs.SkipAll
+				}
+			}
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			if err != nil {
+				res.Complete = false
+				break
+			}
 		}
-		if d.Type()&fs.ModeSymlink != 0 || d.IsDir() {
-			linked = linked || p == root && !d.IsDir()
-			return nil
-		}
-		if st, e := d.Info(); e == nil {
-			out = append(out, toInfo(p, st))
-		} else {
-			complete = false
-		}
-		if len(out) >= maxFiles {
-			complete = false
-			return filepath.SkipAll
+		_ = f.Close()
+		sort.Strings(sub)
+		for _, s := range sub {
+			// Starting from the folder above is cheaper than from the root.
+			// Only so many are held open at a time.
+			next, nextDir, nextRel := at, dir, s
+			if depth < 24 {
+				if c, err := at.OpenRoot(s); err == nil {
+					next, nextDir, nextRel = c, filepath.Join(dir, s), "."
+				}
+			}
+			err := walk(next, nextDir, nextRel, depth+1)
+			if next != at {
+				_ = next.Close()
+			}
+			if err != nil {
+				return err
+			}
 		}
 		return nil
-	})
-	return WalkResult{Files: out, Complete: complete, Linked: linked}, err
+	}
+	err = walk(r, root, ".", 0)
+	if errors.Is(err, fs.SkipAll) {
+		err = nil
+	}
+	sort.Slice(res.Files, func(i, j int) bool { return res.Files[i].Path < res.Files[j].Path })
+	return res, err
 }
 
 func isPseudoFS(p string) bool {

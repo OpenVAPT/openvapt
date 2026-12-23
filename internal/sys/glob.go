@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 )
 
 // Glob returns the same paths as filepath.Glob for an absolute pattern, at a
@@ -43,7 +42,7 @@ func (l *Live) Glob(pattern string) ([]string, error) {
 				}
 				continue
 			}
-			names, err := l.names(dir, part, last)
+			names, err := l.names(dir, part, last, maxGlob-len(next))
 			if err != nil {
 				cut = err
 			}
@@ -53,8 +52,15 @@ func (l *Live) Glob(pattern string) ([]string, error) {
 		}
 		paths = next
 	}
+	if cut != nil {
+		l.cut.Add(1)
+	}
 	return paths, cut
 }
+
+// CutSearches counts the searches that stopped early, so that a scan can say
+// which checks may have missed files.
+func (l *Live) CutSearches() int64 { return l.cut.Load() }
 
 // maxGlob bounds the paths one level of a pattern may hold in memory. Real
 // servers stay far below it; a user who creates folders without end does not.
@@ -65,21 +71,40 @@ var ErrTooMany = errors.New("too many matching paths; the search stopped early")
 
 // folderList is the remembered result of listing one folder.
 type folderList struct {
-	changed time.Time // modification time of the folder when it was listed
-	names   []string
+	folder fs.FileInfo // the folder as it was when it was listed
+	names  []string
 }
 
-// names returns the sorted names in dir that match pattern. Unless files is
+// current reports whether dir is still the folder that was listed, unchanged.
+// The path can lead to another folder with the same modification time.
+func (f folderList) current(dir string) bool {
+	st, err := os.Stat(dir)
+	return err == nil && os.SameFile(st, f.folder) && st.ModTime().Equal(f.folder.ModTime())
+}
+
+// names returns the sorted names in dir that match pattern, at most limit. Unless files is
 // set only folders, and links to folders, are returned. An unreadable folder
 // has no names, as in filepath.Glob. A folder's subfolders are remembered
 // until the folder changes.
-func (l *Live) names(dir, pattern string, files bool) ([]string, error) {
+func (l *Live) names(dir, pattern string, files bool, limit int) ([]string, error) {
 	var out []string
 	keep := func(name string) bool {
-		if ok, _ := filepath.Match(pattern, name); ok {
-			out = append(out, name)
+		if ok, _ := filepath.Match(pattern, name); !ok {
+			return true
 		}
-		return len(out) < maxGlob
+		if len(out) >= limit {
+			return false
+		}
+		out = append(out, name)
+		return true
+	}
+	keepAll := func(names []string) error {
+		for _, name := range names {
+			if !keep(name) {
+				return ErrTooMany
+			}
+		}
+		return nil
 	}
 	if files {
 		_, err := eachEntry(dir, func(e fs.DirEntry) bool { return keep(e.Name()) })
@@ -87,33 +112,34 @@ func (l *Live) names(dir, pattern string, files bool) ([]string, error) {
 		return out, tooMany(err)
 	}
 	if v, ok := l.folders.Load(dir); ok {
-		if st, err := os.Stat(dir); err == nil && st.ModTime().Equal(v.(folderList).changed) {
-			for _, name := range v.(folderList).names {
-				keep(name)
-			}
-			return out, nil
+		if f := v.(folderList); f.current(dir) {
+			err := keepAll(f.names)
+			return out, err
 		}
 	}
 	var sub []string
-	changed, err := eachEntry(dir, func(e fs.DirEntry) bool {
+	folder, err := eachEntry(dir, func(e fs.DirEntry) bool {
 		isDir := e.IsDir()
 		if e.Type()&fs.ModeSymlink != 0 {
 			st, err := os.Stat(filepath.Join(dir, e.Name()))
 			isDir = err == nil && st.IsDir()
 		}
+		if isDir && len(sub) >= maxGlob {
+			return false
+		}
 		if isDir {
 			sub = append(sub, e.Name())
 		}
-		return len(sub) < maxGlob
+		return true
 	})
 	sort.Strings(sub)
 	// Kernel and runtime folders change without a new modification time. What
 	// is remembered for all folders together stays bounded.
 	if err == nil && !volatile(dir) && l.remembered.Add(int64(len(sub)+1)) <= int64(maxGlob) {
-		l.folders.Store(dir, folderList{changed, sub})
+		l.folders.Store(dir, folderList{folder, sub})
 	}
-	for _, name := range sub {
-		keep(name)
+	if e := keepAll(sub); e != nil {
+		return out, e
 	}
 	return out, tooMany(err)
 }
@@ -137,29 +163,29 @@ func volatile(dir string) bool {
 
 // eachEntry calls fn for every entry of dir until fn returns false, reading a
 // batch at a time so a very large folder is never held in memory. It returns
-// the folder's modification time from before the listing.
-func eachEntry(dir string, fn func(fs.DirEntry) bool) (time.Time, error) {
+// the folder as it was before the listing.
+func eachEntry(dir string, fn func(fs.DirEntry) bool) (fs.FileInfo, error) {
 	f, err := openDir(dir)
 	if err != nil {
-		return time.Time{}, err
+		return nil, err
 	}
 	defer f.Close()
 	st, err := f.Stat()
 	if err != nil {
-		return time.Time{}, err
+		return nil, err
 	}
 	for {
 		entries, err := f.ReadDir(1024)
 		for _, e := range entries {
 			if !fn(e) {
-				return st.ModTime(), ErrTooMany
+				return st, ErrTooMany
 			}
 		}
 		if errors.Is(err, io.EOF) {
-			return st.ModTime(), nil
+			return st, nil
 		}
 		if err != nil {
-			return st.ModTime(), err
+			return st, err
 		}
 	}
 }

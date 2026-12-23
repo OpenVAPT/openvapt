@@ -66,6 +66,11 @@ func (l listenAddr) takes(port string) bool {
 type siteBlock struct {
 	scheme  string
 	listens []listenAddr
+	nginx   bool
+	// open says that an nginx block includes a file next to its own lines,
+	// which may hold a listen or TLS line that is not seen here.
+	open        bool
+	sslOn, cert bool // what the block says about TLS apart from its addresses
 }
 
 // webConfig is the web server configuration of one scan.
@@ -76,6 +81,7 @@ type webConfig struct {
 	split   map[string]bool // ports where another program may hold 127.0.0.1
 	targets []WebTarget
 	gaps    []string
+	sslOn   bool // the old nginx "ssl on" outside every block
 }
 
 var webConfigs sync.Map // sys.System -> *webConfig, for the duration of one scan
@@ -234,6 +240,10 @@ func OffLoopback(s sys.System, name, port string) bool {
 // plain HTTP is left out: another site's certificate would answer for it.
 func TLSNames(s sys.System) []string {
 	w := webConfigOf(s)
+	assessed := map[string]bool{} // WebGaps counts the sites over the limit
+	for _, t := range w.targets {
+		assessed[t.Name] = true
+	}
 	var out []string
 	for _, name := range w.names {
 		for _, b := range w.sites[name] {
@@ -241,7 +251,7 @@ func TLSNames(s sys.System) []string {
 			for _, l := range b.listens {
 				ok = ok || l.tls && l.takes("443")
 			}
-			if ok {
+			if ok && assessed[name] {
 				out = append(out, name)
 				break
 			}
@@ -266,11 +276,11 @@ func webConfigOf(s sys.System) *webConfig {
 	w := &webConfig{sites: map[string][]siteBlock{}, split: splitPorts(s)}
 	read := map[string]bool{}
 	for _, pat := range vhostPatterns {
-		files, _ := s.Glob(pat)
-		for _, f := range files {
+		for _, f := range w.glob(s, pat) {
 			w.read(s, f, read, 0)
 		}
 	}
+	w.finish()
 	seen := map[WebTarget]bool{}
 	for _, name := range w.names {
 		for _, b := range w.sites[name] {
@@ -304,9 +314,22 @@ func webConfigOf(s sys.System) *webConfig {
 	return w
 }
 
+// glob is Glob that notes a search which stopped early.
+func (w *webConfig) glob(s sys.System, pattern string) []string {
+	files, err := s.Glob(pattern)
+	if errors.Is(err, sys.ErrTooMany) {
+		w.gaps = append(w.gaps, pattern+" matches too many files, so the websites in some of them were not assessed")
+	}
+	return files
+}
+
 // read adds one configuration file and the files it includes, each once.
 func (w *webConfig) read(s sys.System, path string, read map[string]bool, depth int) {
-	if depth > 16 || read[path] {
+	if read[path] {
+		return
+	}
+	if depth > 16 {
+		w.gaps = append(w.gaps, path+" is included through more than 16 other files and was not read, so the websites in it were not assessed")
 		return
 	}
 	read[path] = true
@@ -331,7 +354,7 @@ func (w *webConfig) read(s sys.System, path string, read map[string]bool, depth 
 				if !safeConfigPattern(p) {
 					continue
 				}
-				files, _ := s.Glob(strings.Trim(p, `"'`))
+				files := w.glob(s, strings.Trim(p, `"'`))
 				sort.Strings(files)
 				for _, f := range files {
 					w.read(s, f, read, depth+1)
@@ -366,8 +389,9 @@ func (w *webConfig) read(s sys.System, path string, read map[string]bool, depth 
 		scheme = "https"
 	}
 	for _, name := range parseVHostNames(rest) {
-		add(name, siteBlock{scheme: scheme})
+		add(name, siteBlock{scheme: scheme, open: true})
 	}
+	w.sslOn = w.sslOn || nginxSSLOn.MatchString(rest)
 }
 
 // parseListen reads the arguments of one nginx listen directive, or one
@@ -408,9 +432,11 @@ func parseListen(args []string, apache bool) listenAddr {
 type vhostBlock struct {
 	siteBlock
 	text string
-	// What an nginx block says about TLS apart from its listen lines.
-	sslOn, cert bool
 }
+
+var nginxSSLOn = regexp.MustCompile(`(?im)^\s*ssl\s+on\s*;`)
+
+var activeVirtualHost = regexp.MustCompile(`(?im)^\s*<virtualhost\b`)
 
 var nginxServer = regexp.MustCompile(`(?i)(^|[\s;{}])server(\s|#[^\n]*\n)*\{`)
 
@@ -419,7 +445,7 @@ var nginxServer = regexp.MustCompile(`(?i)(^|[\s;{}])server(\s|#[^\n]*\n)*\{`)
 // semicolons and # inside a quoted string or a ${variable} are not syntax, so
 // they are masked. Any other text is returned as it is.
 func nginxLines(text string) string {
-	if !nginxServer.MatchString(text) || strings.Contains(strings.ToLower(text), "<virtualhost") {
+	if !nginxServer.MatchString(text) || activeVirtualHost.MatchString(text) {
 		return text
 	}
 	mask := func(s string) string {
@@ -492,21 +518,48 @@ func nginxLines(text string) string {
 	return out.String()
 }
 
-// finish works out which of the block's addresses speak TLS. nginx serves TLS
-// where a listen line says ssl, or everywhere with the old "ssl on"; a
-// certificate alone changes nothing, and counts only when the block names no
-// address at all (an included file then does). Apache uses SSLEngine. Port 443
-// is taken as TLS either way.
-func (b *vhostBlock) finish() {
-	b.scheme = "http"
-	if len(b.listens) == 0 && (b.sslOn || b.cert) {
-		b.scheme = "https"
+// finish works out, once every file is read, which addresses speak TLS.
+//
+// nginx serves TLS on a port when a listen line for that port says ssl, in
+// this block or in another one that shares the port, or everywhere with the
+// old "ssl on". A certificate or port 443 alone changes nothing. A block
+// without a listen line answers plain HTTP on port 80. Where the block includes
+// a file that may say more, a certificate or port 443 is taken as TLS.
+//
+// Apache uses SSLEngine, which often stands in an included file, so port 443
+// is taken as TLS.
+func (w *webConfig) finish() {
+	tlsPorts := map[string]bool{} // nginx ports where some listen line says ssl
+	for _, blocks := range w.sites {
+		for _, b := range blocks {
+			for _, l := range b.listens {
+				if b.nginx && l.tls {
+					tlsPorts[l.port] = true
+				}
+			}
+		}
 	}
-	for i := range b.listens {
-		l := &b.listens[i]
-		l.tls = l.tls || b.sslOn || l.port == "443"
-		if l.tls {
-			b.scheme = "https"
+	for _, blocks := range w.sites {
+		for i := range blocks {
+			b := &blocks[i]
+			if b.scheme != "" {
+				continue // a name outside every block, judged by its file
+			}
+			on := b.sslOn || b.nginx && w.sslOn
+			if b.nginx && !b.open && len(b.listens) == 0 {
+				b.listens = []listenAddr{{port: "80", reach: shared}}
+			}
+			b.scheme = "http"
+			if len(b.listens) == 0 && (on || b.cert) {
+				b.scheme = "https"
+			}
+			for j := range b.listens {
+				l := &b.listens[j]
+				l.tls = l.tls || on || b.nginx && tlsPorts[l.port] || l.port == "443" && (!b.nginx || b.open)
+				if l.tls {
+					b.scheme = "https"
+				}
+			}
 		}
 	}
 }
@@ -522,7 +575,6 @@ func vhostBlocks(text string) ([]vhostBlock, string) {
 	inApache, inNginx := false, false
 	flush := func() {
 		cur.text = body.String()
-		cur.finish()
 		blocks = append(blocks, cur)
 		body.Reset()
 	}
@@ -552,7 +604,7 @@ func vhostBlocks(text string) ([]vhostBlock, string) {
 			continue
 		case !inApache && !inNginx && (lower == "server {" || lower == "server{" || strings.HasPrefix(lower, "server ") && strings.HasSuffix(lower, "{")):
 			inNginx = true
-			cur = vhostBlock{}
+			cur = vhostBlock{siteBlock: siteBlock{nginx: true}}
 			depth = 1
 			body.WriteString(raw + "\n")
 			continue
@@ -564,6 +616,8 @@ func vhostBlocks(text string) ([]vhostBlock, string) {
 					l := parseListen(f[1:], false)
 					l.tls = slices.Contains(f[2:], "ssl") || slices.Contains(f[2:], "quic")
 					cur.listens = append(cur.listens, l)
+				case f[0] == "include" && depth == 1:
+					cur.open = true
 				case f[0] == "ssl" && f[1] == "on":
 					cur.sslOn = true
 				case f[0] == "ssl_certificate":

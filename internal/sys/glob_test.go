@@ -115,11 +115,22 @@ func TestGlobStopsAtItsLimit(t *testing.T) {
 		}
 	}
 	l := NewLive()
-	for _, pat := range []string{"/*", "/*/x", "/p[0-3]*/*"} {
+	// Several folders together count as one search.
+	for i := range 4 {
+		for j := range 4 {
+			if err := os.MkdirAll(filepath.Join(root, "p"+strconv.Itoa(i), "x", strconv.Itoa(j)), 0o750); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, pat := range []string{"/*", "/*/x", "/p[0-1]/x/*", "/p[0-1]/x/*/none"} {
 		m, err := l.Glob(root + pat)
 		if cut := errors.Is(err, ErrTooMany); len(m) > 5 || !cut {
 			t.Errorf("%s: %d matches, err %v", pat, len(m), err)
 		}
+	}
+	if l.CutSearches() != 4 {
+		t.Errorf("%d searches counted as cut", l.CutSearches())
 	}
 	if m, err := l.Glob(root + "/p1/*"); err != nil || len(m) != 1 {
 		t.Errorf("a small search failed: %v %v", m, err)
@@ -131,5 +142,31 @@ func TestGlobStopsAtItsLimit(t *testing.T) {
 	l.folders.Range(func(_, v any) bool { kept += len(v.(folderList).names) + 1; return true })
 	if kept > 5 {
 		t.Errorf("%d names are remembered", kept)
+	}
+}
+
+// A link that is switched to another folder with the same modification time
+// must not bring back the names of the first one.
+func TestGlobSeesASwitchedLink(t *testing.T) {
+	root := t.TempDir()
+	same := time.Now().Add(-time.Hour)
+	for _, d := range []string{"v1/a", "v2/b"} {
+		if err := os.MkdirAll(filepath.Join(root, d), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(filepath.Dir(filepath.Join(root, d)), same, same); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cur := filepath.Join(root, "cur")
+	l := NewLive()
+	for _, x := range [][2]string{{"v1", "a"}, {"v2", "b"}} {
+		_ = os.Remove(cur)
+		if err := os.Symlink(filepath.Join(root, x[0]), cur); err != nil {
+			t.Fatal(err)
+		}
+		if m, _ := l.Glob(cur + "/*/."); len(m) != 1 || filepath.Base(filepath.Dir(m[0])) != x[1] {
+			t.Errorf("%s: %v", x[0], m)
+		}
 	}
 }

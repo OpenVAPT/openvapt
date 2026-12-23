@@ -634,9 +634,6 @@ func VHosts(s sys.System) []string {
 		out = append(out, n)
 	}
 	sort.Strings(out)
-	if len(out) > 50 {
-		out = out[:50] // keep scans bounded on large shared hosts
-	}
 	vhostOnce.Store(s, out)
 	return out
 }

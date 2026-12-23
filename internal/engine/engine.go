@@ -225,6 +225,7 @@ func runOne(parent context.Context, s sys.System, c *check.Check, timeout time.D
 		res      []check.Result
 		panicked any
 	}
+	before := cutSearches(s)
 	done := make(chan outcome, 1) // buffered: an abandoned check never blocks on send
 	go func() {
 		defer func() {
@@ -246,6 +247,11 @@ func runOne(parent context.Context, s sys.System, c *check.Check, timeout time.D
 			res = []check.Result{{Status: check.Error, Target: c.ID, Message: stopReason(parent, timeout)}}
 		} else {
 			res = o.res
+			if cutSearches(s) > before {
+				// Checks run side by side, so this can also name a check whose
+				// own search was complete. It never leaves one out.
+				res = append(res[:len(res):len(res)], check.IncompleteR(c.ID, "A file search stopped at its limit while this check ran, so files may be missing from the result. A folder with a very large number of entries causes this"))
+			}
 		}
 	case <-ctx.Done():
 		res = []check.Result{{Status: check.Error, Target: c.ID, Message: stopReason(parent, timeout)}}
@@ -270,6 +276,15 @@ func runOne(parent context.Context, s sys.System, c *check.Check, timeout time.D
 	f.Results = res
 	f.Status = string(overall(res))
 	return f
+}
+
+// cutSearches counts the file searches that stopped at their limit so far, on
+// a system that counts them.
+func cutSearches(s sys.System) int64 {
+	if c, ok := s.(interface{ CutSearches() int64 }); ok {
+		return c.CutSearches()
+	}
+	return 0
 }
 
 // containerSkip records a host-only check as Skipped inside a container.

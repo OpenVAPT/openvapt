@@ -2,6 +2,7 @@ package collect
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path/filepath"
@@ -123,8 +124,10 @@ func loadUnits(ctx context.Context, s sys.System) unitSet {
 		return v.(unitSet)
 	}
 	winner := map[string]string{}
+	cut := false // a search stopped early: not remembered, so the engine can tell every check
 	for _, dir := range unitDirs {
-		files, _ := s.Glob(dir + "/*.service")
+		files, err := s.Glob(dir + "/*.service")
+		cut = cut || errors.Is(err, sys.ErrTooMany)
 		for _, f := range files {
 			name := filepath.Base(f)
 			st, err := s.Stat(f)
@@ -174,7 +177,8 @@ func loadUnits(ctx context.Context, s sys.System) unitSet {
 		// precedence directory replaces the lower one.
 		drop := map[string]string{}
 		for _, dir := range unitDirs {
-			files, _ := s.Glob(dir + "/" + n + ".d/*.conf")
+			files, err := s.Glob(dir + "/" + n + ".d/*.conf")
+			cut = cut || errors.Is(err, sys.ErrTooMany)
 			for _, d := range files {
 				drop[filepath.Base(d)] = d
 			}
@@ -195,7 +199,7 @@ func loadUnits(ctx context.Context, s sys.System) unitSet {
 	// A result built while the caller's context was ending (one check timed
 	// out) has units marked incomplete only because their reads were
 	// cancelled. Caching it would hand that damage to every later check.
-	if ctx.Err() == nil {
+	if ctx.Err() == nil && !cut {
 		unitCache.Store(s, set)
 	}
 	return set

@@ -417,7 +417,7 @@ func init() {
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			paths, more := projectFiles(ctx, s, "composer.lock", "package-lock.json", "yarn.lock", "Gemfile.lock", "poetry.lock")
 			if len(paths) == 0 {
-				return []check.Result{check.SkipR("projects", "No dependency lock files found in the project folders")}
+				return withUnread([]check.Result{check.SkipR("projects", "No dependency lock files found in the project folders")}, more)
 			}
 			cutoff := time.Now().Add(-365 * 24 * time.Hour)
 			var out []check.Result

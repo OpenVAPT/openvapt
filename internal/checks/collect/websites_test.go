@@ -68,6 +68,14 @@ func TestBlocksOnTwoAddressesAreBothListed(t *testing.T) {
 		{block("9443;\n ssl_certificate /a.pem"), "a.test http:9443"},
 		{block("9443;\n ssl on"), "a.test https:9443"},
 		{block("8443 default_server\n ssl"), "a.test https:8443"},
+		{block("443"), "a.test http:443"},
+		{block("443") + "server { listen 443 ssl; server_name b.test; }", "a.test https:443, b.test https:443"},
+		{block("443;\n include tls.conf"), "a.test https:443"},
+		{block("443;\n location / { include p.conf; }"), "a.test http:443"},
+		{"ssl on;\n" + block("8443"), "a.test https:8443"},
+		{"server { server_name a.test; }", "a.test http:80"},
+		{"server { server_name a.test; ssl_certificate /a.pem; }", "a.test http:80"},
+		{"# from <VirtualHost *:80>\nserver { listen 80; server_name a.test; }", "a.test http:80"},
 		{"server {\n include l.conf;\n ssl_certificate /a.pem;\n server_name a.test;\n}\n", "a.test https:443"},
 	} {
 		if got := targetsOf(x.conf); got != x.want {
@@ -109,6 +117,14 @@ func TestSeparateSocketsMakeAWildcardUncertain(t *testing.T) {
 	}
 }
 
+// cutSystem stops every file search early.
+type cutSystem struct{ *sys.Fake }
+
+func (c *cutSystem) Glob(p string) ([]string, error) {
+	m, _ := c.Fake.Glob(p)
+	return m, sys.ErrTooMany
+}
+
 // What was left out is said, never dropped.
 func TestWebAndProjectGaps(t *testing.T) {
 	const conf = "/etc/nginx/conf.d/a.conf"
@@ -123,6 +139,23 @@ func TestWebAndProjectGaps(t *testing.T) {
 	f = &sys.Fake{Files: map[string]string{conf: b.String()}}
 	if g := WebGaps(f); len(g) != 1 || !strings.HasPrefix(g[0], "7 of the 107 ") || len(WebTargets(f)) != maxTargets {
 		t.Errorf("too many sites: %v", g)
+	}
+	b.Reset()
+	for i := range maxTargets + 5 {
+		fmt.Fprintf(&b, "server { listen 443 ssl; server_name s%d.test; }\n", i)
+	}
+	if n := len(TLSNames(&sys.Fake{Files: map[string]string{conf: b.String()}})); n != maxTargets {
+		t.Errorf("%d names would be tried over TLS", n)
+	}
+	f = &sys.Fake{Files: map[string]string{conf: "include /etc/nginx/i/0;"}}
+	for i := range 20 {
+		f.Files[fmt.Sprintf("/etc/nginx/i/%d", i)] = fmt.Sprintf("include /etc/nginx/i/%d;", i+1)
+	}
+	if g := WebGaps(f); len(g) != 1 || !strings.Contains(g[0], "more than 16") {
+		t.Errorf("deep includes: %v", g)
+	}
+	if g := WebGaps(&cutSystem{Fake: &sys.Fake{Files: map[string]string{conf: ""}}}); len(g) != len(vhostPatterns) {
+		t.Errorf("cut search: %v", g)
 	}
 	ctx := context.Background()
 	f = &sys.Fake{Files: map[string]string{}}

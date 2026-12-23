@@ -28,6 +28,11 @@ func openDir(path string) (*os.File, error) {
 	return os.OpenFile(path, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0) // #nosec G304 -- a folder named by a check's fixed pattern
 }
 
+// openDirIn is openDir for a folder beneath r.
+func openDirIn(r *os.Root, rel string) (*os.File, error) {
+	return r.OpenFile(rel, syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NONBLOCK, 0)
+}
+
 // trustedDir reports whether only root can create, rename or replace entries
 // in a folder: it is owned by root and not writable by group or others.
 func trustedDir(st fs.FileInfo) bool {

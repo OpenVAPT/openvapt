@@ -43,7 +43,7 @@ func allDocRoots(ctx context.Context, s sys.System) []string {
 			if err != nil {
 				continue
 			}
-			for _, line := range strings.Split(string(r.Data), "\n") {
+			for _, line := range strings.Split(nginxLines(string(r.Data)), "\n") {
 				t := strings.TrimSpace(line)
 				if t == "" || t[0] == '#' {
 					continue
