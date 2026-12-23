@@ -2,9 +2,12 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -74,12 +77,22 @@ func parseDotenv(text string) map[string]string {
 
 // envFiles returns every .env file in the project folders that contains at
 // least one of the marker keys (so a Laravel check never reads a Symfony
-// file as Laravel and vice versa).
-func envFiles(ctx context.Context, s sys.System, markers ...string) []envFile {
-	var out []envFile
-	for _, p := range collect.ProjectFiles(ctx, s, ".env") {
+// file as Laravel and vice versa). A file that is there but could not be read
+// comes back as an Incomplete result, never silently left out.
+func envFiles(ctx context.Context, s sys.System, markers ...string) (out []envFile, unread []check.Result) {
+	paths := collect.ProjectFiles(ctx, s, ".env")
+	for _, p := range paths {
 		r, err := sys.ReadFileNoFollow(ctx, s, p)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
 		if err != nil {
+			// Release folders often link to one shared .env. When that file is
+			// itself on the list, the link leaves nothing unjudged.
+			if fi, serr := s.Stat(p); serr == nil && fi.Target != nil && slices.Contains(paths, fi.Target.Path) {
+				continue
+			}
+			unread = append(unread, check.IncompleteR(p, "File could not be read, so it is not known whether this check applies to it"))
 			continue
 		}
 		vars := parseDotenv(string(r.Data))
@@ -95,7 +108,16 @@ func envFiles(ctx context.Context, s sys.System, markers ...string) []envFile {
 		st, _ := s.Stat(p)
 		out = append(out, envFile{path: p, vars: vars, mode: st})
 	}
-	return out
+	return out, unread
+}
+
+// withUnread adds the files that could not be read to a verdict. A Skip for
+// "nothing found" is dropped then, because something was found.
+func withUnread(rs, unread []check.Result) []check.Result {
+	if len(unread) > 0 && len(rs) == 1 && rs[0].Status == check.Skip {
+		return unread
+	}
+	return append(rs, unread...)
 }
 
 func truthy(v string) bool { return collect.Truthy(v) }
@@ -135,14 +157,14 @@ func init() {
 		Refs:      []check.Ref{refLaravelDeploy, refLaravelConfig, refASVSV13},
 		Standards: check.Standards{CWE: []string{"CWE-489", "CWE-209", "CWE-321"}, OWASP: []string{"A02:2025"}, ASVS: []string{"13.4.2"}, WSTG: []string{"WSTG-CONF-02", "WSTG-ERRH-01"}, NIST: []string{"CM-6", "SI-11", "IA-5"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
-			files := envFiles(ctx, s, "APP_KEY")
+			files, unread := envFiles(ctx, s, "APP_KEY")
 			var paths []string
 			byPath := map[string]envFile{}
 			for _, f := range files {
 				paths = append(paths, f.path)
 				byPath[f.path] = f
 			}
-			return perFile(paths, func(p string) []string {
+			return withUnread(perFile(paths, func(p string) []string {
 				f := byPath[p]
 				var bad []string
 				if truthy(f.vars["APP_DEBUG"]) {
@@ -152,7 +174,7 @@ func init() {
 					bad = append(bad, "APP_KEY is empty")
 				}
 				return bad
-			}, "Laravel runs in debug mode or without an application key", "No Laravel .env files found")
+			}, "Laravel runs in debug mode or without an application key", "No Laravel .env files found"), unread)
 		},
 	})
 
@@ -168,16 +190,16 @@ func init() {
 		Refs:      []check.Ref{refSecretsCS, refASVSV13},
 		Standards: check.Standards{CWE: []string{"CWE-732", "CWE-312"}, OWASP: []string{"A02:2025", "A04:2025"}, ASVS: []string{"13.3.2"}, WSTG: []string{"WSTG-CONF-09"}, NIST: []string{"AC-3", "SC-28"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
-			files := envFiles(ctx, s)
-			var paths []string
-			byPath := map[string]envFile{}
-			for _, f := range files {
-				paths = append(paths, f.path)
-				byPath[f.path] = f
-			}
+			// Permissions need no read, so a file this user cannot open is judged too.
+			paths := collect.ProjectFiles(ctx, s, ".env")
 			return perFile(paths, func(p string) []string {
-				if byPath[p].mode.Mode.Perm()&0o004 != 0 {
-					return []string{fmt.Sprintf("mode %04o is readable by all users", byPath[p].mode.Mode.Perm())}
+				fi, err := s.Stat(p)
+				st, ok := fi.Effective() // a link itself is always 0777; judge the file it leads to
+				if err != nil || !ok {
+					return []string{unreadable}
+				}
+				if st.Mode.Perm()&0o004 != 0 {
+					return []string{fmt.Sprintf("mode %04o is readable by all users", st.Mode.Perm())}
 				}
 				return nil
 			}, ".env file is readable by all users", "No .env files found in the project folders")
@@ -196,14 +218,14 @@ func init() {
 		Refs:      []check.Ref{refSymfonyEnv, {Title: "Symfony documentation, How to Deploy a Symfony Application", URL: "https://symfony.com/doc/current/deployment.html"}, refASVSV13},
 		Standards: check.Standards{CWE: []string{"CWE-489", "CWE-215"}, OWASP: []string{"A02:2025"}, ASVS: []string{"13.4.2"}, WSTG: []string{"WSTG-CONF-02", "WSTG-ERRH-01"}, NIST: []string{"CM-6", "SI-11"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
-			files := envFiles(ctx, s, "APP_SECRET")
+			files, unread := envFiles(ctx, s, "APP_SECRET")
 			var paths []string
 			byPath := map[string]envFile{}
 			for _, f := range files {
 				paths = append(paths, f.path)
 				byPath[f.path] = f
 			}
-			return perFile(paths, func(p string) []string {
+			return withUnread(perFile(paths, func(p string) []string {
 				f := byPath[p]
 				var bad []string
 				if e := strings.ToLower(f.vars["APP_ENV"]); e == "dev" || e == "test" {
@@ -213,7 +235,7 @@ func init() {
 					bad = append(bad, "APP_DEBUG is on")
 				}
 				return bad
-			}, "Symfony runs in the development environment", "No Symfony .env files found")
+			}, "Symfony runs in the development environment", "No Symfony .env files found"), unread)
 		},
 	})
 
@@ -302,10 +324,20 @@ func init() {
 				}
 				return nil
 			}, "Spring Boot actuator endpoints are fully exposed", "No Spring Boot application properties found")
+			spring := len(paths) > 0
 			var sites []check.Result
+			if spring {
+				// Sites whose home page did not answer cannot be asked at all.
+				sites = append(sites, discover(ctx, s).failed...)
+			}
 			for _, st := range Sites(ctx, s) {
 				r, err := st.Get(ctx, s, "/actuator/env")
-				if err == nil && r.Status == 200 && !HTML(r) && strings.Contains(r.Body, "propertySources") {
+				if err != nil {
+					if !spring || errors.Is(err, fs.ErrNotExist) {
+						continue // no Spring Boot application here, or no such page
+					}
+					sites = append(sites, check.IncompleteR(st.Name, "/actuator/env could not be requested"))
+				} else if r.Status == 200 && !HTML(r) && strings.Contains(r.Body, "propertySources") {
 					sites = append(sites, check.FailR(st.Name, "/actuator/env answers without authentication"))
 				}
 			}
@@ -435,12 +467,12 @@ func init() {
 		Refs:      []check.Ref{refLaravelDeploy, {Title: "Symfony documentation, Setting up or Fixing File Permissions", URL: "https://symfony.com/doc/current/setup/file_permissions.html"}, {Title: "OWASP WSTG-CONF-09, Test File Permission", URL: "https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/09-Test_File_Permission/"}},
 		Standards: check.Standards{CWE: []string{"CWE-732", "CWE-94"}, OWASP: []string{"A02:2025"}, WSTG: []string{"WSTG-CONF-09"}, NIST: []string{"AC-3", "AC-6", "CM-5"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
-			files := envFiles(ctx, s, "APP_KEY", "APP_SECRET")
+			files, unread := envFiles(ctx, s, "APP_KEY", "APP_SECRET")
 			var paths []string
 			for _, f := range files {
 				paths = append(paths, f.path)
 			}
-			return perFile(paths, func(p string) []string {
+			return withUnread(perFile(paths, func(p string) []string {
 				dir := filepath.Dir(p)
 				var bad []string
 				for _, sub := range []string{"storage", "storage/logs", "storage/framework", "bootstrap/cache", "var/cache", "var/log"} {
@@ -449,7 +481,7 @@ func init() {
 					}
 				}
 				return bad
-			}, "Framework cache or storage folders are world-writable", "No Laravel or Symfony projects found")
+			}, "Framework cache or storage folders are world-writable", "No Laravel or Symfony projects found"), unread)
 		},
 	})
 }

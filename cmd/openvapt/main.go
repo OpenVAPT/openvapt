@@ -148,7 +148,7 @@ Usage:
 Run "openvapt help <command>" for the flags and examples of one command, for example
 "openvapt help scan" (--timeout bounds the whole scan, --fail-on sets the
 severity that returns exit code 3, --suppress names a suppression file with a reason and an
-expiry for each accepted finding). Nothing is ever sent off this machine.
+expiry for each accepted finding). OpenVAPT is designed to send nothing off this machine.
 "openvapt man" prints the manual page; "openvapt completion bash|zsh|fish" prints shell completion.
 
 Exit Codes (checked in this order, so 0 means every selected check reached a verdict):
@@ -620,7 +620,7 @@ func finish(r *report.Report, f scanFlags) error {
 		fmt.Printf("report.json is signed with your local key (the HTML, Markdown and SARIF copies are not signed; check them against the verified JSON).\nKey fingerprint: %s\nAnyone can check it with: openvapt verify report.json --key-id %s\n", r.Integrity.KeyID, r.Integrity.KeyID)
 	}
 	if !f.quiet {
-		printNextSteps(os.Stdout, files, r, f.demo)
+		printNextSteps(os.Stdout, files, r, f.demo, selfCommand())
 	}
 	if f.open {
 		openReport(os.Stdout, files, os.Getenv, os.Geteuid())

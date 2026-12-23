@@ -68,6 +68,8 @@ func TestComparePlaces(t *testing.T) {
 	}
 	const P, F, S = check.Pass, check.Fail, check.Skip
 	old := rep(web("medium", res(F, "a.com"), res(P, "b.com")), "a.com", "b.com")
+	root := rep(web("medium", res(F, "a.com"), res(P, "b.com")), "a.com", "b.com")
+	root.Scan.AsRoot = true
 	empty := web("medium", res(P, "x"))
 	empty.Results = nil
 	accepted := web("critical", res(F, "a.com"))
@@ -84,6 +86,9 @@ func TestComparePlaces(t *testing.T) {
 		{"failed and skipped before", rep(web("medium", res(F, "a.com"), res(S, "a.com"))), rep(web("medium", res(P, "b.com"), res(S, "a.com"))), "Not Confirmed", "skipped this time: a.com"},
 		{"fail inside a pass", old, rep(web("medium", res(P, "b.com"), res(F, "a.com"))), "Not Confirmed", "passes, but one of its results does not"},
 		{"unnamed skip", old, rep(web("medium", res(P, "a.com"), res(S, ""))), "Not Confirmed", "passes, but one of its results does not"},
+		{"site on a TLS port gone", rep(web("medium", res(F, "a.com on port 443"), res(P, "b.com on port 443")), "a.com", "b.com"), rep(web("medium", res(P, "b.com on port 443")), "b.com"), "Not Confirmed", "site not scanned this time: a.com on port 443"},
+		{"fixed beside a new skipped site", old, rep(web("medium", res(P, "a.com"), res(P, "b.com"), res(S, "www.a.com")), "a.com", "b.com", "www.a.com"), "Fixed", ""},
+		{"root, then not root", root, rep(web("medium", res(P, "b.com")), "a.com", "b.com"), "Not Confirmed", "not listed by this scan, which did not run as root: a.com"},
 		{"place gone", old, rep(web("medium", res(P, "b.com")), "a.com", "b.com"), "Fixed", "no longer listed: a.com"},
 		{"no results", old, rep(empty), "Not Confirmed", "passes, but the report does not say what was looked at"},
 		{"skipped both times", rep(web("medium", res(F, "a.com"), res(S, "c.com"))), rep(web("medium", res(P, "a.com"), res(S, "c.com"))), "Fixed", ""},

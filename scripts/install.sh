@@ -647,19 +647,25 @@ main() {
 
 # next_steps is the Download Only ending: what was done and what to run next.
 next_steps() {
+	# sudo has its own PATH, which on Ubuntu and others leaves out a folder
+	# in your home, so the root command names the file unless it is a system folder.
+	case "$DIR" in
+	/usr/bin) ROOTCMD=$CMD ;;
+	*) ROOTCMD="$DIR/openvapt" ;;
+	esac
 	say ""
 	say "Installed (Download Only). Nothing has been scanned. OpenVAPT checks only this machine,"
 	say "read-only, and before every scan it shows the acknowledgements and waits for you to type I ACCEPT."
 	say "Next steps, when you are ready:"
 	say "  $CMD terms              read the acknowledgements"
 	say "  $CMD scan --dry-run     preview what a scan would read and run (fixed items, and patterns for the rest)"
-	say "  sudo $CMD scan          scan this machine (only one you own or control) with full coverage"
+	say "  sudo $ROOTCMD scan     scan this machine (only one you own or control) with full coverage"
 	say "  $CMD scan               or scan without root (some checks are Incomplete)"
 	case "$VERSION" in
 	v0.1.0-alpha.[123])
 		# Releases before v0.1.0-alpha.4 have no default reports folder.
 		say "Reports: $VERSION writes a new folder openvapt-report-<time> in the folder you run the scan"
-		say "from; choose one with --out DIR, for example: sudo $CMD scan --out ~/openvapt-report"
+		say "from; choose one with --out DIR, for example: sudo $ROOTCMD scan --out ~/openvapt-report"
 		say "(openvapt-reports/<UTC time>/ in your home folder is the default from the next release)." ;;
 	*)
 		say "Reports: a new folder ~/openvapt-reports/<UTC time>/ in the home folder of the user who runs"

@@ -434,7 +434,14 @@ func funcs() template.FuncMap {
 		"repo":  func() string { return repoURL },
 		// asset adds a content hash to a file under site/static/assets so a
 		// deploy invalidates browser caches (the server caches assets for days).
-		"asset":   assetVersioned,
+		"asset":  assetVersioned,
+		"static": staticVersioned,
+		"nextRelease": func() string {
+			if siteFeatures.Plan {
+				return ""
+			}
+			return planSince
+		},
 		"vendorv": vendorVersion,
 		"blob": func(file string) string {
 			// GitHub serves folders under /tree/ and files under /blob/;
@@ -588,7 +595,7 @@ func walkthrough() []Module {
 		{Name: "Scan Engine", Path: "internal/engine", Purpose: "Runs the selected checks in parallel with a timeout each, turns a crash in one check into an Error result instead of stopping the scan, redacts secrets, and builds the report.",
 			Points: []string{"Phases follow NIST SP 800-115 minus the attack phase.", "Results are sorted by status, then severity, so the most serious findings come first."},
 			Cites:  []Cite{citeFunc("internal/engine/engine.go", "runOne"), citeFunc("internal/engine/engine.go", "overall")}},
-		{Name: "Secret Redaction", Path: "internal/redact", Purpose: "Every message and evidence line passes through redaction before it is written, so reports can be shared without leaking passwords, keys, tokens or password hashes.",
+		{Name: "Secret Redaction", Path: "internal/redact", Purpose: "Every message and evidence line passes through redaction before it is written, which is designed to mask passwords, keys, tokens and password hashes. Check a report yourself before you share it.",
 			Cites: []Cite{citeFunc("internal/redact/redact.go", "String")}},
 		{Name: "Reports", Path: "internal/report", Purpose: "Writes the report locally as self-contained HTML (prints to PDF), JSON, SARIF 2.1.0 and Markdown, with methodology and limitations in every report, and compares two reports to show what was fixed.",
 			Cites: []Cite{citeFunc("internal/report/report.go", "Summarise"), citeFunc("internal/report/diff.go", "Compare")}},

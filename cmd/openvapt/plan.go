@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -65,8 +66,26 @@ func cmdPlan(args []string) error {
 	return nil
 }
 
+// selfCommand is how to start this program again from the same account. It is
+// the plain name when PATH leads to this very file, and the full path when it
+// does not: sudo on Ubuntu and others leaves ~/.local/bin out of PATH.
+func selfCommand() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return "openvapt"
+	}
+	if found, err := exec.LookPath("openvapt"); err == nil {
+		a, err1 := os.Stat(found)
+		b, err2 := os.Stat(exe)
+		if err1 == nil && err2 == nil && os.SameFile(a, b) {
+			return "openvapt"
+		}
+	}
+	return shellQuote(exe)
+}
+
 // printNextSteps says what to do with the report that was just written.
-func printNextSteps(w io.Writer, files []string, r *report.Report, demo bool) {
+func printNextSteps(w io.Writer, files []string, r *report.Report, demo bool, self string) {
 	if r.Summary.Failed == 0 {
 		return
 	}
@@ -75,9 +94,9 @@ func printNextSteps(w io.Writer, files []string, r *report.Report, demo bool) {
 			continue
 		}
 		dir := shellQuote(filepath.Dir(p))
-		plan, again := "openvapt plan", "openvapt scan"
+		plan, again := self+" plan", self+" scan"
 		if demo {
-			again = "openvapt demo hardened"
+			again = self + " demo hardened"
 		}
 		if os.Geteuid() == 0 && os.Getenv("SUDO_USER") != "" {
 			// Under sudo the report is usually in root's home, and the next
@@ -88,7 +107,7 @@ func printNextSteps(w io.Writer, files []string, r *report.Report, demo bool) {
 		if len(fixes) == 0 {
 			return // every failure is accepted in the suppression file
 		}
-		fmt.Fprintf(w, "\nNext Steps:\n  1. See what to fix first:      %s %s\n  2. Read about one finding:     openvapt explain %s\n  3. After fixing, scan again:   %s --baseline %s\n", plan, dir, fixes[0].ID, again, dir)
+		fmt.Fprintf(w, "\nNext Steps:\n  1. See what to fix first:      %s %s\n  2. Read about one finding:     %s explain %s\n  3. After fixing, scan again:   %s --baseline %s\n", plan, dir, self, fixes[0].ID, again, dir)
 	}
 }
 
