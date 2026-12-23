@@ -1,6 +1,7 @@
 {{define "content"}}{{$d := .Data}}
 <h1>What's New</h1>
 <p class="lead">Every release in plain words, newest first. The full list is one click away.</p>
+{{template "datawarning" .}}
 <p class="mt-6"><a class="btn btn-default" href="feed.xml" type="application/atom+xml">{{icon "rss"}}Follow Releases (Atom)</a></p>
 
 <div class="rel-list">

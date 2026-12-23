@@ -42,8 +42,8 @@ server {
 }
 `
 	setHomeBody(f, `<script src="http://`+site+`/js/menu.js"></script>`+
-		`<script src="https://cdn.example.org/ajax/libs/slider/3.7.1/slider.min.js"></script>`+
-		`<script src="https://cdn.polyfill.io/v3/polyfill.min.js"></script>`+
+		`<script src="https://static.example.org/ajax/libs/slider/3.7.1/slider.min.js"></script>`+
+		`<script src="https://polyfill.io/v3/polyfill.min.js"></script>`+
 		`<form action="http://`+site+`/newsletter" method="post"></form>`+
 		"<br />\n<b>Warning</b>:  Undefined variable $menu in <b>/var/www/shop/index.php</b> on line <b>12</b><br />\n")
 	setHome(f, "Referrer-Policy", "no-referrer-when-downgrade", "X-Debug-Token", "4f1c2a", "X-Backend-Server", "10.0.0.12")
@@ -74,7 +74,7 @@ server {
 `
 	f.Files["/etc/apache2/conf-enabled/other-vhosts-access-log.conf"] = "CustomLog ${APACHE_LOG_DIR}/other_vhosts_access.log vhost_combined\n"
 	setHomeBody(f, `<script src="/js/menu.js"></script>`+
-		`<script src="https://cdn.example.org/ajax/libs/slider/3.7.1/slider.min.js" integrity="sha384-ZXhhbXBsZQ==" crossorigin="anonymous"></script>`+
+		`<script src="https://static.example.org/ajax/libs/slider/3.7.1/slider.min.js" integrity="sha384-ZXhhbXBsZQ==" crossorigin="anonymous"></script>`+
 		`<form action="/newsletter" method="post"></form>`)
 	// WEB-PHP-001 looks at the answer for a path that cannot exist.
 	f.HTTPResp["https://"+site+"/openvapt-probe-404-x7q"] = sys.HTTPResponse{Status: 404, Header: http.Header{"Content-Type": {"text/html"}}, Body: "<html><h1>Page Not Found</h1></html>"}
