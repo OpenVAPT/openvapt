@@ -6,6 +6,7 @@
 //	openvapt checks     list every check
 //	openvapt explain    show the full documentation of one check
 //	openvapt learn      the OpenVAPT Academy course, offline
+//	openvapt plan       list what to fix first, from a report
 //	openvapt diff       compare two reports (what was fixed, what is new)
 //	openvapt verify     confirm a signed report was not edited
 //	openvapt terms      print the terms of use
@@ -65,11 +66,16 @@ func main() {
 	defer stop()
 
 	c := lookup(os.Args[1])
-	if c == nil {
-		usage(os.Stderr)
-		os.Exit(2)
+	var err error
+	switch {
+	case c == nil:
+		err = unknownCommand(os.Args[1])
+	case c.Name != "help" && wantsHelp(os.Args[2:]):
+		commandHelp(os.Stdout, c)
+	default:
+		err = c.Run(ctx, os.Args[2:])
 	}
-	if err := c.Run(ctx, os.Args[2:]); err != nil {
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "openvapt:", err)
 		code := 5
 		var ee *exitError
@@ -119,6 +125,12 @@ func usage(w io.Writer) {
 	fmt.Fprint(w, `OpenVAPT - academic, non-commercial, read-only vulnerability self-assessment for this machine only.
 Free for your own personal or business use, 100% at your own risk. Not for sale. Not for providing services.
 
+New here? Start with these:
+  openvapt demo                      Start here: scans a simulated server in memory, not this one
+  openvapt scan --dry-run            Shows what a real scan would read, without reading it
+  openvapt scan                      Assesses this machine (Linux; as root it can read protected files)
+  openvapt plan <report folder>      Lists what to fix first
+
 Usage:
 `)
 	for _, c := range commands {
@@ -133,7 +145,8 @@ Usage:
 		fmt.Fprintf(w, "  %-34s %s\n", syn, c.Summary)
 	}
 	fmt.Fprint(w, `
-Run "openvapt scan -h" for scan flags (--timeout bounds the whole scan, --fail-on sets the
+Run "openvapt help <command>" for the flags and examples of one command, for example
+"openvapt help scan" (--timeout bounds the whole scan, --fail-on sets the
 severity that returns exit code 3, --suppress names a suppression file with a reason and an
 expiry for each accepted finding). Nothing is ever sent off this machine.
 "openvapt man" prints the manual page; "openvapt completion bash|zsh|fish" prints shell completion.
@@ -313,7 +326,7 @@ func addScanFlags(fs *flag.FlagSet, f *scanFlags, defOut string) {
 	fs.StringVar(&f.formats, "format", "html,json,sarif,md", "comma-separated report formats: html,json,sarif,md")
 	fs.StringVar(&f.only, "only", "", "run only these check ids or prefixes (e.g. WEB-,HOST-SSH-001)")
 	fs.StringVar(&f.skip, "skip", "", "skip these check ids or prefixes")
-	fs.StringVar(&f.baseline, "baseline", "", "previous report.json to compare against")
+	fs.StringVar(&f.baseline, "baseline", "", "previous report.json, or its folder, to compare against; what changed is printed and written into the new report")
 	fs.BoolVar(&f.noSign, "no-sign", false, "do not sign the report")
 	fs.BoolVar(&f.quiet, "quiet", false, "print less")
 	fs.IntVar(&f.parallel, "parallel", 4, fmt.Sprintf("number of checks to run at once (1 to %d)", engine.MaxParallel))
@@ -550,6 +563,9 @@ func finish(r *report.Report, f scanFlags) error {
 	}
 	r.ApplySuppressions(f.sup)
 	r.Scan.Command = safeCommandLine(os.Args)
+	if f.old != nil {
+		r.Comparison = report.Compare(f.old, r) // before signing: it is part of the report
+	}
 	if !f.noSign {
 		if path, err := sign.KeyPath(); err != nil {
 			fmt.Fprintln(os.Stderr, "warning: report not signed:", err)
@@ -595,12 +611,16 @@ func finish(r *report.Report, f scanFlags) error {
 		return &exitError{code: 6, err: err}
 	}
 	r.PrintSummary(os.Stdout)
-	if f.old != nil {
-		report.PrintDiff(os.Stdout, f.old, r)
+	if r.Comparison != nil {
+		fmt.Println()
+		r.Comparison.Print(os.Stdout, true)
 	}
 	printReports(os.Stdout, files)
 	if r.Integrity != nil && !f.quiet {
 		fmt.Printf("report.json is signed with your local key (the HTML, Markdown and SARIF copies are not signed; check them against the verified JSON).\nKey fingerprint: %s\nAnyone can check it with: openvapt verify report.json --key-id %s\n", r.Integrity.KeyID, r.Integrity.KeyID)
+	}
+	if !f.quiet {
+		printNextSteps(os.Stdout, files, r, f.demo)
 	}
 	if f.open {
 		openReport(os.Stdout, files, os.Getenv, os.Geteuid())
@@ -620,40 +640,63 @@ func confirmTerms(in io.Reader, out io.Writer) bool {
 	return strings.EqualFold(strings.TrimSpace(line), terms.AcceptPhrase)
 }
 
+type checksFlags struct {
+	json             bool
+	domain, severity string
+}
+
 func cmdChecks(args []string) error {
-	var asJSONV bool
-	asJSON := &asJSONV
-	fs := checksFlagSet(asJSON)
-	_ = fs.Parse(args)
-	all := check.All()
-	if *asJSON {
-		b, err := json.MarshalIndent(all, "", "  ")
+	var f checksFlags
+	words := parseMixed(checksFlagSet(&f), args)
+	switch strings.ToLower(f.domain) {
+	case "", "host", "network", "web":
+	default:
+		return usageErr("--domain must be host, network or web (got %q)", f.domain)
+	}
+	switch strings.ToLower(f.severity) {
+	case "", "critical", "high", "medium", "low", "info":
+	default:
+		return usageErr("--severity must be critical, high, medium, low or info (got %q)", f.severity)
+	}
+	list := []*check.Check{}
+	for _, c := range findChecks(words) {
+		if (f.domain == "" || strings.EqualFold(string(c.Domain), f.domain)) && (f.severity == "" || strings.EqualFold(string(c.Severity), f.severity)) {
+			list = append(list, c)
+		}
+	}
+	if f.json {
+		b, err := json.MarshalIndent(list, "", "  ")
 		if err != nil {
 			return err
 		}
 		fmt.Println(string(b))
 		return nil
 	}
-	for _, c := range all {
+	if len(list) == 0 {
+		return usageErr("no check matches. Try fewer words, or list them all: openvapt checks")
+	}
+	for _, c := range list {
 		fmt.Printf("%-13s %-8s %-8s %s\n", c.ID, c.Domain, c.Severity, c.Title)
 	}
-	fmt.Printf("\n%d checks. Run 'openvapt explain <ID>' for details.\n", len(all))
+	fmt.Printf("\n%d checks. Run 'openvapt explain <ID>' for details, or 'openvapt checks <words>' to search.\n", len(list))
 	return nil
 }
 
-func checksFlagSet(asJSON *bool) *flag.FlagSet {
+func checksFlagSet(f *checksFlags) *flag.FlagSet {
 	fs := flag.NewFlagSet("checks", flag.ExitOnError)
-	fs.BoolVar(asJSON, "json", false, "print the full catalogue as JSON")
+	fs.BoolVar(&f.json, "json", false, "print the matching checks as JSON")
+	fs.StringVar(&f.domain, "domain", "", "only this domain: host, network or web")
+	fs.StringVar(&f.severity, "severity", "", "only this severity: critical, high, medium, low or info")
 	return fs
 }
 
 func cmdExplain(args []string) error {
-	if len(args) != 1 {
-		return errors.New("usage: openvapt explain <CHECK-ID>")
+	if len(args) == 0 {
+		return usageErr("usage: openvapt explain <CHECK-ID>, for example openvapt explain HOST-SSH-001")
 	}
 	c := check.Get(args[0])
-	if c == nil {
-		return fmt.Errorf("no check with id %q (see 'openvapt checks')", args[0])
+	if c == nil || len(args) > 1 {
+		return unknownCheck(args)
 	}
 	fmt.Printf("%s  %s\nDomain: %s   Severity: %s   CVSS: %s\n\n", c.ID, c.Title, c.Domain, c.Severity, c.CVSS)
 	fmt.Printf("What it checks:\n  %s\n\nWhy it matters:\n  %s\n\nHow it detects:\n  %s\n\nHow to fix:\n  %s\n\nHow to verify:\n  %s\n\n",
@@ -674,15 +717,15 @@ func cmdExplain(args []string) error {
 
 func cmdDiff(args []string) error {
 	if len(args) != 2 {
-		return errors.New("usage: openvapt diff <old.json> <new.json>")
+		return usageErr("usage: openvapt diff <old.json> <new.json> (a report folder also works)")
 	}
 	old, err := report.Load(args[0])
 	if err != nil {
-		return err
+		return usageErr("cannot read the older report: %v", err)
 	}
 	cur, err := report.Load(args[1])
 	if err != nil {
-		return err
+		return usageErr("cannot read the newer report: %v", err)
 	}
 	report.PrintDiff(os.Stdout, old, cur)
 	return nil

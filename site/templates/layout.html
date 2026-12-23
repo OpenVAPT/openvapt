@@ -246,13 +246,14 @@
 <div class="ln">Demo: scanning the simulated "vulnerable" lab server (in memory, your machine is not touched).</div>
 <div class="ln">&nbsp;</div>
 <div class="ln strong">  Checks run:  357   Passed: 2   Failed: 354   Incomplete: 0 (plus 0 targets)   Skipped: 1   Errors: 0</div>
-<div class="ln strong">  Failed by severity:  <span class="c-crit">Critical 14</span>   <span class="c-high">High 86</span>   <span class="c-med">Medium 105</span>   <span class="c-low">Low 136</span></div>
+<div class="ln strong">  Failed by severity:  <span class="c-crit">Critical 14</span>   <span class="c-high">High 86</span>   <span class="c-med">Medium 105</span>   <span class="c-low">Low 136</span>   Info 13</div>
 <div class="ln">&nbsp;</div>
 <div class="ln"><span class="c-crit">  CRITICAL</span>  HOST-CTR-001  Docker API Exposed Over TCP Without TLS</div>
 <div class="ln"><span class="c-crit">  CRITICAL</span>  HOST-SSH-003  SSH Permits Empty Passwords</div>
 <div class="ln"><span class="c-crit">  CRITICAL</span>  NET-DB-002    Redis Authentication and Network Binding</div>
 <div class="ln"><span class="c-high">  HIGH    </span>  HOST-SSH-001  SSH Allows Direct Root Login</div>
-<div class="ln dim">  [the other 350 failed checks are listed here, trimmed]</div>
+<div class="ln dim">  [the other 96 Critical and High findings are listed here, trimmed]</div>
+<div class="ln">  ... and 254 Medium, Low or Info findings, listed in the report</div>
 <div class="ln">Reports (written only on this machine, readable only by this user):</div>
 <div class="ln">  /home/you/openvapt-demo-report-20261014-074600-3873905855/report.html</div>
 <div class="ln">  /home/you/openvapt-demo-report-20261014-074600-3873905855/report.md</div>
@@ -266,8 +267,8 @@
   <div class="win win-browser"><div class="win-bar"><span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="win-url">file:///home/you/openvapt-demo-report-20261014-074600-3873905855/report.html</span></div>
   <div class="rp" tabindex="0">
     <div class="ln"><p class="rp-h1">OpenVAPT Self-Assessment Report</p><p class="rp-sub">lab-vulnerable (simulated) - Ubuntu 18.04.6 LTS - 2026-10-14 02:57 UTC</p></div>
-    <div class="ln"><p class="rp-h2">Executive Summary</p><p class="rp-p">Result: 314 checks failed (14 Critical, 73 High, 92 Medium, 126 Low, 9 Info) and 2 passed. Critical weaknesses require immediate attention.</p></div>
-    <div class="ln rp-tiles"><span class="t-crit"><b>14</b>Critical</span><span class="t-high"><b>71</b>High</span><span class="t-med"><b>88</b>Medium</span><span class="t-low"><b>123</b>Low</span><span><b>2</b>Passed</span></div>
+    <div class="ln"><p class="rp-h2">Executive Summary</p><p class="rp-p">Result: 354 checks failed (14 Critical, 86 High, 105 Medium, 136 Low, 13 Info) and 2 passed. Critical weaknesses require immediate attention.</p></div>
+    <div class="ln rp-tiles"><span class="t-crit"><b>14</b>Critical</span><span class="t-high"><b>86</b>High</span><span class="t-med"><b>105</b>Medium</span><span class="t-low"><b>136</b>Low</span><span><b>2</b>Passed</span></div>
     <div class="ln rp-card" data-point>
       <span class="wt-pointer" aria-hidden="true">{{icon "mouse-pointer-2"}}</span>
       <p class="rp-card-h"><span class="tag tag-high">High</span><b>SSH Allows Direct Root Login</b><code>HOST-SSH-001</code></p>

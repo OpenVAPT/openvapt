@@ -8,36 +8,50 @@
 <meta name="referrer" content="no-referrer">
 <title>OpenVAPT Report - {{.Scan.Host}}</title>
 <style>
-:root{color-scheme:light;--bg:#f5f5f5;--surface:#fff;--text:rgba(0,0,0,.88);--muted:rgba(0,0,0,.55);--line:#f0f0f0;--accent:#1677ff;
---crit:#cf1322;--high:#d4380d;--med:#d48806;--low:#2f54eb;--pass:#389e0d;--radius:8px;
+:root{color-scheme:light;--bg:#f5f5f5;--surface:#fff;--text:rgba(0,0,0,.88);--muted:rgba(0,0,0,.62);--line:#f0f0f0;--accent:#1677ff;
+--crit:#cf1322;--high:#ad2102;--med:#874d00;--low:#1d39c4;--pass:#237804;--radius:8px;
 --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.6 var(--sans)}
 main{max-width:1000px;margin:0 auto;padding:32px 16px 64px}
 h1{font-size:28px;line-height:1.2;margin:0 0 8px}h2{font-size:20px;margin:40px 0 12px}h3{font-size:17px;margin:0}
-.muted{color:var(--muted)}.note{border-left:3px solid var(--accent);padding:12px 16px;background:var(--surface);border-radius:var(--radius);margin:16px 0}
+.muted{color:var(--muted)}.note{border:1px solid #d9d9d9;padding:12px 16px;background:var(--surface);border-radius:var(--radius);margin:16px 0}
 table{width:100%;border-collapse:collapse;background:var(--surface);border-radius:var(--radius);overflow:hidden}
 th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:13px;color:var(--muted);font-weight:600}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px;margin:16px 0}
 .stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px 16px}
 .stat b{display:block;font:600 26px/1.1 var(--mono)}.stat span{font-size:13px;color:var(--muted)}
 .sev{display:inline-block;font:600 12px/1 var(--mono);padding:4px 8px;border-radius:4px;border:1px solid currentColor}
-.critical{color:var(--crit)}.high{color:var(--high)}.medium{color:var(--med)}.low{color:var(--low)}.info{color:var(--muted)}.pass{color:var(--pass)}
+.finding,.steps li,.finding div{scroll-margin-top:72px}.critical{color:var(--crit)}.high{color:var(--high)}.medium{color:var(--med)}.low{color:var(--low)}.info{color:var(--muted)}.pass{color:var(--pass)}
 .finding{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px 20px;margin:0 0 16px}
-.finding header{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
 code,pre{font-family:var(--mono);font-size:13px}pre{white-space:pre-wrap;word-break:break-word;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 12px;margin:4px 0}
 dl{display:grid;grid-template-columns:120px 1fr;gap:4px 12px;margin:8px 0}dt{color:var(--muted);font-size:13px}dd{margin:0}
-a{color:var(--accent)}ul{padding-left:20px}
-@media (max-width:640px){dl{grid-template-columns:1fr}h1{font-size:23px}table{display:block;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}pre,code,td{overflow-wrap:anywhere}.finding header{min-width:0}}
-@media print{body{background:#fff;color:#000}.finding,.stat,table{border-color:#ccc;break-inside:avoid}}
+a{color:#0958d9}ul{padding-left:20px}
+.jump{display:flex;flex-wrap:wrap;gap:8px;padding:0;margin:16px 0;list-style:none}.jump a{display:block;padding:6px 12px;background:var(--surface);border:1px solid #d9d9d9;border-radius:6px;text-decoration:none}
+.steps{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px 20px 16px 40px}.steps li{margin:0 0 16px}.steps li:last-child{margin:0}.steps p{margin:4px 0}
+summary{cursor:pointer}summary:focus-visible,a:focus-visible{outline:2px solid #0958d9;outline-offset:2px;border-radius:4px}
+.more{margin:16px 0}.more>summary{padding:10px 16px;background:var(--surface);border:1px solid #d9d9d9;border-radius:var(--radius);font-weight:600}.more[open]>summary{margin-bottom:12px}
+.finding>summary{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.finding>summary::before{content:"+";font:600 16px/1 var(--mono);color:var(--muted);width:12px}.finding[open]>summary::before{content:"-"}.finding>summary::-webkit-details-marker{display:none}.finding[open]>summary{margin-bottom:8px}
+.filters{display:flex;flex-wrap:wrap;gap:16px 32px;margin:16px 0}.filters fieldset{border:0;padding:0;margin:0;min-width:0}.filters legend{font-size:13px;color:var(--muted);padding:0;margin-bottom:6px}
+.filters label{display:inline-block;margin:0 4px 6px 0;padding:6px 12px;background:var(--surface);border:1px solid #d9d9d9;border-radius:6px;cursor:pointer}.filters input{margin:0 6px 0 0;vertical-align:-1px}.filters label:has(:checked){border-color:#0958d9;color:#0958d9}
+body:has(#sev-critical:checked) .finding:not(.is-critical),body:has(#sev-high:checked) .finding:not(.is-high),body:has(#sev-medium:checked) .finding:not(.is-medium),body:has(#sev-low:checked) .finding:not(.is-low),body:has(#sev-info:checked) .finding:not(.is-info),
+body:has(#dom-host:checked) .finding:not(.in-host),body:has(#dom-network:checked) .finding:not(.in-network),body:has(#dom-web:checked) .finding:not(.in-web){display:none}
+.finding:has(:target){display:block!important}
+td:first-child code,td:first-child a{white-space:nowrap}
+@supports not selector(:has(*)){.filters{display:none}}
+@media (max-width:640px){dl{grid-template-columns:1fr}h1{font-size:23px}table{display:block;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch}pre,code,td{overflow-wrap:anywhere}.finding>summary{min-width:0}}
+@media print{body{background:#fff;color:#000}.finding,.stat,table{border-color:#ccc}.finding{display:block!important}.stat,.steps li,tr{break-inside:avoid}.filters,.jump{display:none}details::details-content{content-visibility:visible!important;block-size:auto!important;height:auto!important}}
 </style>
 </head>
 <body><main>
 <h1>OpenVAPT Self-Assessment Report</h1>
 <p class="muted">{{.Scan.Host}} - {{.Scan.OS}} - {{.Scan.Started.Format "2006-01-02 15:04 UTC"}}</p>
 <div class="note">{{.Disclaimer}}</div>
+<nav aria-label="Report sections"><ul class="jump">
+<li><a href="#summary">Summary</a></li>{{if .Comparison}}<li><a href="#changes">Changes</a></li>{{end}}<li><a href="#fix-first">Fix First</a></li><li><a href="#findings">Findings</a></li><li><a href="#gaps">Coverage Gaps</a></li><li><a href="#details">Coverage and Method</a></li><li><a href="#cite">How to Cite</a></li>
+</ul></nav>
 {{with .SuppressionNotice}}<div class="note"><strong>Suppressions Used.</strong> {{.}}</div>{{end}}
 
-<h2>Executive Summary</h2>
+<h2 id="summary">Executive Summary</h2>
 {{$ex := .Executive}}{{range $ex.Paragraphs}}<p>{{.}}</p>
 {{end}}
 <div class="stats">
@@ -45,6 +59,7 @@ a{color:var(--accent)}ul{padding-left:20px}
 <div class="stat"><b class="high">{{.Summary.High}}</b><span>High</span></div>
 <div class="stat"><b class="medium">{{.Summary.Medium}}</b><span>Medium</span></div>
 <div class="stat"><b class="low">{{.Summary.Low}}</b><span>Low</span></div>
+<div class="stat"><b class="info">{{.Summary.Info}}</b><span>Info</span></div>
 <div class="stat"><b class="pass">{{.Summary.Passed}}</b><span>Passed</span></div>
 <div class="stat"><b>{{.Summary.Incomplete}}</b><span>Incomplete</span></div>
 <div class="stat"><b>{{.Summary.IncompleteTargets}}</b><span>Incomplete Targets</span></div>
@@ -61,31 +76,38 @@ a{color:var(--accent)}ul{padding-left:20px}
 
 <h3>Top 5 Risks</h3>
 <table><tr><th>ID</th><th>Risk</th><th>Severity</th><th>CVSS</th><th>Why It Matters</th></tr>
-{{range $ex.Top}}<tr><td><code>{{.ID}}</code></td><td>{{.Title}}</td><td><span class="{{.Severity}}">{{title .Severity}}</span></td><td>{{.Score}}</td><td>{{.Why}}</td></tr>{{end}}
+{{range $ex.Top}}<tr><td><a href="#{{.ID}}">{{.ID}}</a></td><td>{{.Title}}</td><td><span class="{{.Severity}}">{{title .Severity}}</span></td><td>{{.Score}}</td><td>{{.Why}}</td></tr>{{end}}
 </table>
 {{with $ex.Gaps}}<h3>Notable Coverage Gaps</h3>
 <ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
 
-<h2>Risk Heat Map</h2>
-<p class="muted">Failed checks by security control area and severity.</p>
-<table><tr><th>Category</th><th>Critical</th><th>High</th><th>Medium</th><th>Low</th><th>Info</th></tr>
-{{range .HeatMap}}<tr><td>{{.Category}}</td><td class="critical">{{.Critical}}</td><td class="high">{{.High}}</td><td class="medium">{{.Medium}}</td><td class="low">{{.Low}}</td><td>{{.Info}}</td></tr>{{end}}
-</table>
-
-<h2>Compliance Coverage</h2>
-<p>Coverage shows mapped automated checks and does not certify compliance.</p>
-<table><tr><th>Framework</th><th>Safeguard or Subcategory</th><th>Checks Run</th><th>Failed</th><th>Passed</th></tr>
-{{range .ComplianceCoverage}}<tr><td>{{.Framework}}</td><td>{{.Control}}</td><td>{{.Checks}}</td><td>{{.Failed}}</td><td>{{.Passed}}</td></tr>{{end}}
-</table>
-
-<h2>Prioritised Remediation Plan</h2>
-<p>High-severity, low-effort quick wins appear first.</p>
-<ol>{{range .RemediationPlan}}<li><strong>{{.ID}} - {{.Title}}</strong> <span class="sev {{.Severity}}">{{upper .Severity}}</span> <span class="muted">{{title .Effort}} Effort</span><p>{{.Fix}}</p></li>{{end}}</ol>
-
-<h2>Findings</h2>
+{{with .Comparison}}<h2 id="changes">Changes Since the Baseline</h2>
+<p>Compared with the report of {{.Baseline}} UTC. Only a check that failed before and passes now counts as fixed.</p>
+{{with .Notes}}<ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{range .Groups}}{{if .Changes}}<details class="more"{{if or (eq .Title "New") (and (ne .Title "Still Open") (lt (len .Changes) 26))}} open{{end}}><summary>{{.Title}} ({{len .Changes}})</summary><p>{{.Meaning}}</p>
+<table><tr><th>ID</th><th>Check</th><th>Severity</th></tr>
+{{range .Changes}}<tr><td>{{if eq .After "fail"}}<a href="#{{.ID}}">{{.ID}}</a>{{else}}<code>{{.ID}}</code>{{end}}</td><td>{{.Title}}{{with .Note}} <span class="muted">({{.}})</span>{{end}}</td><td><span class="{{.Severity}}">{{title .Severity}}</span></td></tr>{{end}}
+</table></details>{{else}}<p>{{.Title}}: none.</p>{{end}}{{end}}
+{{end}}
+{{$plan := .Fixes}}<h2 id="fix-first">Fix First: Prioritised Remediation Plan</h2>
+{{if and (not $plan) .Summary.Failed}}<p>Every failed check is accepted in the suppression file, so there is nothing to put in order.</p>{{else if not $plan}}<p>No check failed, so there is nothing to put in order. Look at Coverage Gaps next.</p>{{else}}
+<p>High-severity fixes that take little effort come first. Keep a copy of each file, change one thing at a time, and keep a second session open when you touch SSH or the firewall.</p>
+<ol class="steps">{{range $i, $f := $plan}}{{if lt $i 10}}<li><strong><a href="#{{$f.ID}}">{{$f.Title}}</a></strong> <span class="sev {{$f.Severity}}">{{upper $f.Severity}}</span> <span class="muted">{{title $f.Effort}} Effort</span><p>{{$f.Fix}}</p></li>{{end}}{{end}}</ol>
+{{if gt (len $plan) 10}}<details class="more"><summary>Show the Full Order ({{len $plan}} Fixes)</summary>
+<table><tr><th>Order</th><th>Fix</th><th>Severity</th><th>Effort</th></tr>
+{{range $i, $f := $plan}}<tr><td>{{inc $i}}</td><td><a href="#{{$f.ID}}">{{$f.ID}}</a> {{$f.Title}}</td><td><span class="{{$f.Severity}}">{{title $f.Severity}}</span></td><td>{{title $f.Effort}}</td></tr>{{end}}
+</table></details>{{end}}
+{{end}}
+<h2 id="findings">Findings</h2>
+{{if .Summary.Failed}}<div class="filters">
+<fieldset><legend>Severity</legend><label><input type="radio" name="sev" id="sev-all" checked>All</label><label><input type="radio" name="sev" id="sev-critical">Critical ({{.Summary.Critical}})</label><label><input type="radio" name="sev" id="sev-high">High ({{.Summary.High}})</label><label><input type="radio" name="sev" id="sev-medium">Medium ({{.Summary.Medium}})</label><label><input type="radio" name="sev" id="sev-low">Low ({{.Summary.Low}})</label><label><input type="radio" name="sev" id="sev-info">Info ({{.Summary.Info}})</label></fieldset>
+<fieldset><legend>Area</legend><label><input type="radio" name="dom" id="dom-all" checked>All</label><label><input type="radio" name="dom" id="dom-host">Server</label><label><input type="radio" name="dom" id="dom-network">Network</label><label><input type="radio" name="dom" id="dom-web">Web</label></fieldset>
+</div>
+<p class="muted">Press a finding to open or close it. Critical findings start open. A finding you reached through a link stays visible under any filter. This page is designed to open every finding when printed. Some browsers print only the open ones, so check the copy before you rely on it.</p>{{end}}
 {{$any := false}}{{range .Findings}}{{if failed .}}{{$any = true}}
-<article class="finding" id="{{.ID}}">
-<header><span class="sev {{.Severity}}">{{upper .Severity}}</span><h3>{{.Title}}</h3><code class="muted">{{.ID}}</code></header>
+<details class="finding is-{{.Severity}} in-{{.Domain}}"{{if eq .Severity "critical"}} open{{end}}>
+<summary><span class="sev {{.Severity}}">{{upper .Severity}}</span><h3>{{.Title}}</h3><code class="muted">{{.ID}}</code></summary>
+<div id="{{.ID}}">
 <p>{{.Summary}}</p>
 <p><strong>Why it matters.</strong> {{.Rationale}}</p>
 {{$f := .}}{{range fails .Results}}<p><strong>{{.Target}}:</strong> {{.Message}}{{with $f.SuppressionFor .}} <em>(suppressed until {{.Expires}})</em>{{end}}</p>{{range .Evidence}}<pre>{{.}}</pre>{{end}}{{end}}
@@ -102,7 +124,7 @@ a{color:var(--accent)}ul{padding-left:20px}
 <dt>Source</dt><dd><code>{{.Source}}</code></dd>
 </dl>
 <p class="muted">If you believe this is a false positive, report it with the <a href="{{fpURL}}" rel="noreferrer">False Positive form</a>, or accept it with an expiry date in a <a href="{{supURL}}" rel="noreferrer">suppression file</a>.</p>
-</article>
+</div></details>
 {{end}}{{end}}
 {{if not $any}}<p>No check failed. This does not prove the machine is secure; see Limitations.</p>{{end}}
 
@@ -112,23 +134,37 @@ a{color:var(--accent)}ul{padding-left:20px}
 {{range .SuppressedRows}}<tr><td><code>{{.ID}}</code></td><td><span class="{{.Severity}}">{{title .Severity}}</span></td><td>{{.Target}}</td><td>{{.Reason}}</td><td>{{.Expires}}</td><td>{{.AddedBy}}</td></tr>{{end}}
 </table>
 {{end}}
-<h2>Coverage Gaps</h2>
+<h2 id="gaps">Coverage Gaps</h2>
 <p>Incomplete, Error and Skipped checks did not establish that the affected area is secure. Review the reason and rerun with the required access or corrected configuration.</p>
 <table><tr><th>ID</th><th>Status</th><th>Affected Area and Reason</th></tr>
 {{range .Findings}}{{$f := .}}{{range gapResults .}}<tr><td><code>{{$f.ID}}</code></td><td>{{title .Status}}</td><td><strong>{{.Target}}</strong>: {{.Message}}</td></tr>{{end}}{{end}}
 </table>
 
-<h2>All Checks</h2>
+<h2 id="details">Coverage and Method</h2>
+<h3>Risk Heat Map</h3>
+<p class="muted">Failed checks by security control area and severity.</p>
+<table><tr><th>Category</th><th>Critical</th><th>High</th><th>Medium</th><th>Low</th><th>Info</th></tr>
+{{range .HeatMap}}<tr><td>{{.Category}}</td><td class="critical">{{.Critical}}</td><td class="high">{{.High}}</td><td class="medium">{{.Medium}}</td><td class="low">{{.Low}}</td><td>{{.Info}}</td></tr>{{end}}
+</table>
+
+<details class="more"><summary>Compliance Coverage</summary>
+<p>Coverage shows mapped automated checks and does not certify compliance.</p>
+<table><tr><th>Framework</th><th>Safeguard or Subcategory</th><th>Checks Run</th><th>Failed</th><th>Passed</th></tr>
+{{range .ComplianceCoverage}}<tr><td>{{.Framework}}</td><td>{{.Control}}</td><td>{{.Checks}}</td><td>{{.Failed}}</td><td>{{.Passed}}</td></tr>{{end}}
+</table>
+</details>
+
+<details class="more"><summary>All Checks</summary>
 <table>
 <tr><th>ID</th><th>Title</th><th>Category</th><th>Effort</th><th>Severity</th><th>Status</th></tr>
 {{range .Findings}}<tr><td><code>{{.ID}}</code></td><td>{{.Title}}</td><td>{{catName .Category}}</td><td>{{title .Effort}}</td><td><span class="{{.Severity}}">{{title .Severity}}</span></td><td>{{title .Status}}</td></tr>
-{{end}}</table>
+{{end}}</table></details>
 
 <h2>Methodology</h2>
 <ul>{{range .Methodology}}<li>{{.}}</li>{{end}}</ul>
 <h2>Limitations</h2>
 <ul>{{range .Limitations}}<li>{{.}}</li>{{end}}</ul>
-{{with .HowToCite}}<h2>How to Cite</h2>
+{{with .HowToCite}}<h2 id="cite">How to Cite</h2>
 <p>{{.Reference}} Using these results in research, teaching or a report? Please cite OpenVAPT.</p>
 <p><strong>APA 7:</strong> {{.APA}}</p>
 <p><strong>BibTeX:</strong></p>

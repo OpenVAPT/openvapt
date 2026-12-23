@@ -76,6 +76,12 @@ func manPage() string {
 		if c.Flags != nil {
 			manFlags(&b, c.Flags())
 		}
+		if len(c.Examples) > 0 {
+			b.WriteString(".PP\nExamples:\n")
+			for _, e := range c.Examples {
+				fmt.Fprintf(&b, ".br\n%s\n", roff(e))
+			}
+		}
 		for _, s := range c.Subs {
 			fmt.Fprintf(&b, ".TP\n.B %s %s\n%s.\n", roff(s.Name), roff(s.Args), roff(s.Summary))
 			if s.Flags != nil {

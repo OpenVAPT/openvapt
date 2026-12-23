@@ -19,6 +19,7 @@ var htmlTmpl string
 func (r *Report) HTML() ([]byte, error) {
 	t, err := template.New("r").Funcs(template.FuncMap{
 		"upper":  strings.ToUpper,
+		"inc":    func(i int) int { return i + 1 },
 		"failed": func(f Finding) bool { return f.Status == string(check.Fail) },
 		"coverage": func(f Finding) bool {
 			return f.Status == string(check.Incomplete) || f.Status == string(check.Error) || f.Status == string(check.Skip)

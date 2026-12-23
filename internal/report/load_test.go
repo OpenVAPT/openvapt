@@ -19,8 +19,16 @@ func standardsFixture() check.Standards {
 // reading them whole.
 func TestLoadIsBoundedAndRegularOnly(t *testing.T) {
 	dir := t.TempDir()
-	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "regular") {
-		t.Errorf("directory: %v", err)
+	// A folder stands for the report.json inside it, with the same guard.
+	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "report.json") {
+		t.Errorf("folder without a report: %v", err)
+	}
+	odd := t.TempDir()
+	if err := os.Mkdir(filepath.Join(odd, "report.json"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(odd); err == nil || !strings.Contains(err.Error(), "regular") {
+		t.Errorf("report.json that is a folder: %v", err)
 	}
 	big := filepath.Join(dir, "big.json")
 	f, err := os.Create(big)
@@ -42,6 +50,12 @@ func TestLoadIsBoundedAndRegularOnly(t *testing.T) {
 	}
 	if _, err := Load(good); err != nil {
 		t.Errorf("good report: %v", err)
+	}
+	if err := os.Rename(good, filepath.Join(dir, "report.json")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(dir); err != nil {
+		t.Errorf("report folder: %v", err)
 	}
 }
 

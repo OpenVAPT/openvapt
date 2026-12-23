@@ -60,6 +60,9 @@
   a{@apply text-blue-7 no-underline underline-offset-2 hover:text-blue-8 hover:underline}
   code{@apply font-mono text-[0.86em] bg-layer rounded px-1.5 py-px}
   p code,li code,dd code,td code{overflow-wrap:anywhere}
+  /* Long setting names and code blocks must not make a phone page scroll sideways */
+  p,li,label{overflow-wrap:anywhere}
+  .grid>*{min-width:0}
   :focus-visible{outline:2px solid var(--color-blue-6);outline-offset:2px;border-radius:4px}
   ::selection{background:var(--color-blue-2)}
 }

@@ -4,21 +4,21 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"os"
 )
 
 // command is one entry of the command table. The table drives dispatch,
 // "openvapt help", the man page and shell completion, so they never drift.
 type command struct {
-	Name    string
-	Aliases []string
-	Args    string // argument synopsis after the name
-	Summary string
-	Hidden  bool                 // not listed in help (man, completion, internal aliases)
-	Flags   func() *flag.FlagSet // the real flag set the command parses; nil if none
-	Subs    []command            // subcommands (teach), names and flags only
-	Values  []string             // fixed positional values offered by completion
-	Run     func(context.Context, []string) error
+	Name     string
+	Aliases  []string
+	Args     string // argument synopsis after the name
+	Summary  string
+	Hidden   bool                 // not listed in help (man, completion, internal aliases)
+	Flags    func() *flag.FlagSet // the real flag set the command parses; nil if none
+	Subs     []command            // subcommands (teach), names and flags only
+	Values   []string             // fixed positional values offered by completion
+	Examples []string             // shown by "openvapt help <command>"
+	Run      func(context.Context, []string) error
 }
 
 // exitStatus is one documented process exit status.
@@ -51,15 +51,18 @@ var commands []command
 func init() {
 	commands = []command{
 		{Name: "scan", Args: "[flags]", Summary: "Assess this machine and write a local report",
-			Flags: func() *flag.FlagSet { return scanFlagSet(&scanFlags{}) }, Run: cmdScan},
+			Flags:    func() *flag.FlagSet { return scanFlagSet(&scanFlags{}) },
+			Examples: []string{"openvapt scan --dry-run", "sudo openvapt scan", "openvapt scan --only HOST-SSH-,WEB-", "openvapt scan --baseline ~/openvapt-reports/<older folder>"}, Run: cmdScan},
 		{Name: "demo", Args: "[vulnerable|hardened|practice] [flags]", Summary: "Scan the built-in simulated lab (practice needs --seed S)",
 			Flags:  func() *flag.FlagSet { var a, b string; return demoFlagSet(&scanFlags{}, &a, &b) },
-			Values: []string{"vulnerable", "hardened", "practice"}, Run: cmdDemo},
-		{Name: "checks", Aliases: []string{"list"}, Args: "[--json]", Summary: "List every check",
-			Flags: func() *flag.FlagSet { var b bool; return checksFlagSet(&b) },
-			Run:   func(_ context.Context, a []string) error { return cmdChecks(a) }},
+			Values: []string{"vulnerable", "hardened", "practice"}, Examples: []string{"openvapt demo", "openvapt demo hardened", "openvapt demo practice --seed 42"}, Run: cmdDemo},
+		{Name: "checks", Aliases: []string{"list"}, Args: "[WORDS] [--domain D] [--severity S] [--json]", Summary: "List every check, or search them",
+			Flags:    func() *flag.FlagSet { return checksFlagSet(&checksFlags{}) },
+			Examples: []string{"openvapt checks ssh root", "openvapt checks --domain web --severity high"},
+			Run:      func(_ context.Context, a []string) error { return cmdChecks(a) }},
 		{Name: "explain", Args: "<CHECK-ID>", Summary: "Show what a check does, why, how to fix it",
-			Run: func(_ context.Context, a []string) error { return cmdExplain(a) }},
+			Examples: []string{"openvapt explain HOST-SSH-001"},
+			Run:      func(_ context.Context, a []string) error { return cmdExplain(a) }},
 		{Name: "learn", Aliases: []string{"academy"}, Args: "[MODULE] [--quiz]", Summary: "OpenVAPT Academy: learn VAPT from theory to application",
 			Flags: func() *flag.FlagSet { var b bool; var s string; return learnFlagSet(&b, &s) },
 			Run:   func(_ context.Context, a []string) error { return cmdLearn(a) }},
@@ -74,8 +77,13 @@ func init() {
 					Flags: func() *flag.FlagSet { var a, b, c string; return answersFlagSet(&a, &b, &c) }},
 			},
 			Run: cmdTeach},
+		{Name: "plan", Aliases: []string{"todo"}, Args: "<report.json> [flags]", Summary: "List what to fix first, from a report",
+			Flags:    func() *flag.FlagSet { return planFlagSet(&planFlags{}) },
+			Examples: []string{"openvapt plan ~/openvapt-reports/<folder>", "openvapt plan report.json --severity high --effort low", "openvapt plan report.json --top 0 --format md > fixes.md"},
+			Run:      func(_ context.Context, a []string) error { return cmdPlan(a) }},
 		{Name: "diff", Args: "<old.json> <new.json>", Summary: "Compare two reports (what was fixed, what is new)",
-			Run: func(_ context.Context, a []string) error { return cmdDiff(a) }},
+			Examples: []string{"openvapt diff old/report.json new/report.json", "openvapt diff old-folder new-folder"},
+			Run:      func(_ context.Context, a []string) error { return cmdDiff(a) }},
 		{Name: "verify", Args: "<report.json> [--key-id ID]", Summary: "Confirm a signed report was not edited",
 			Flags: func() *flag.FlagSet { var s string; return verifyFlagSet(&s) },
 			Run:   func(_ context.Context, a []string) error { return cmdVerify(a) }},
@@ -90,7 +98,7 @@ func init() {
 		{Name: "version", Aliases: []string{"--version", "-v"}, Summary: "Print version information", Run: noArgs("version", cmdVersion)},
 		{Name: "man", Summary: "Print the manual page (roff), for example openvapt man > openvapt.1", Run: noArgs("man", func() { fmt.Print(manPage()) })},
 		{Name: "completion", Args: "bash|zsh|fish", Summary: "Print a shell completion script", Values: []string{"bash", "zsh", "fish"}, Run: cmdCompletion},
-		{Name: "help", Aliases: []string{"-h", "--help"}, Summary: "Show this help", Run: func(context.Context, []string) error { usage(os.Stdout); return nil }},
+		{Name: "help", Aliases: []string{"-h", "--help"}, Args: "[COMMAND]", Summary: "Show this help, or the help of one command", Run: func(_ context.Context, a []string) error { return cmdHelp(a) }},
 	}
 }
 
