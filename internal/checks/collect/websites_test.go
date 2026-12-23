@@ -210,6 +210,47 @@ func TestDocRootsFollowIncludes(t *testing.T) {
 	}
 }
 
+// A relative include starts at the server's own folder, and an include that
+// may hold a website and is not read is said.
+func TestIncludesThatAreFollowedAndNot(t *testing.T) {
+	f := &sys.Fake{Files: map[string]string{
+		"/etc/nginx/nginx.conf": "include /usr/share/nginx/modules/*.conf;\nhttp { include mime.types; include vhosts.d/*.conf; include /home/u/sites/*.conf; include ../secret; }\n" +
+			"server { server_name in.test; include /etc/letsencrypt/options-ssl-nginx.conf; include /home/u/extra; }",
+		"/etc/nginx/mime.types":           "types { text/html html; }",
+		"/etc/nginx/vhosts.d/shop.conf":   "server { listen 80; server_name shop.test; root /data/shop; }",
+		"/etc/httpd/conf/httpd.conf":      "IncludeOptional vh/*.conf\n",
+		"/etc/httpd/vh/a.conf":            "<VirtualHost *:80>\nServerName a.test\nDocumentRoot \"/data/a\"\n</VirtualHost>\n",
+		"/etc/secret":                     "server { server_name secret.test; }",
+		"/home/u/sites/hidden.conf":       "server { server_name hidden.test; }",
+		"/usr/share/nginx/modules/a.conf": "load_module a.so;",
+	}}
+	var got []string
+	for _, w := range WebTargets(f) {
+		got = append(got, w.Name)
+	}
+	if !slices.Equal(got, []string{"a.test", "in.test", "shop.test"}) {
+		t.Errorf("sites %v", got)
+	}
+	if r := DocRoots(context.Background(), f); !slices.Equal(r, []string{"/data/a", "/data/shop"}) {
+		t.Errorf("roots %v", r)
+	}
+	g := WebGaps(f)
+	if len(g) != 2 || !strings.Contains(g[0], "/home/u/sites/*.conf") || !strings.Contains(g[1], " /etc/secret,") {
+		t.Errorf("gaps %q", g)
+	}
+	if _, ok := WebInventory(context.Background(), f); ok {
+		t.Error("the inventory is called complete although a site file was not read")
+	}
+}
+
+// Apache answers from the block that names the port when another has a bare *.
+func TestApacheNamedPortWins(t *testing.T) {
+	f := &sys.Fake{Files: map[string]string{"/etc/apache2/sites-enabled/a": "<VirtualHost *>\nServerName bare.test\n</VirtualHost>\n<VirtualHost *:80>\nServerName port.test\n</VirtualHost>\n"}}
+	if !OffLoopback(f, "bare.test", "80") || OffLoopback(f, "bare.test", "443") || OffLoopback(f, "port.test", "80") {
+		t.Errorf("targets %+v", WebTargets(f))
+	}
+}
+
 func TestTLSNamesLeavesOutPlainSites(t *testing.T) {
 	f := &sys.Fake{Files: map[string]string{
 		"/etc/nginx/conf.d/a.conf":                  "server { listen 80; server_name plain.test; }\nserver { listen 443 ssl; server_name tls.test; }\nserver { listen 8443 ssl; server_name other.test; }\n",

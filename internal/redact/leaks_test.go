@@ -290,9 +290,16 @@ func TestRedactionIsLinear(t *testing.T) {
 		return best
 	}
 	for name, mk := range shapes {
-		small, large := timeOf(mk(4000)), timeOf(mk(16000))
-		// Four times the input: linear is about 4x, quadratic about 16x.
-		if large > 9*small && large > 200*time.Millisecond {
+		// Four times the input: linear is about 4x, quadratic about 16x. A
+		// busy machine can slow one measurement, never make a quadratic
+		// one linear, so it is repeated before it counts as a failure.
+		var small, large time.Duration
+		linear := false
+		for try := 0; try < 5 && !linear; try++ {
+			small, large = timeOf(mk(4000)), timeOf(mk(16000))
+			linear = large <= 9*small || large <= 200*time.Millisecond
+		}
+		if !linear {
 			t.Errorf("%s: 4x input took %s against %s; not linear", name, large, small)
 		}
 	}

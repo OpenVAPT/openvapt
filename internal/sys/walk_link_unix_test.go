@@ -31,6 +31,14 @@ func TestWalkSaysWhenItsRootIsALink(t *testing.T) {
 	if w, err := l.Walk(context.Background(), dir, 10); err != nil || w.Linked || len(w.Files) != 1 {
 		t.Errorf("real root: %+v %v", w, err)
 	}
+	// A folder that may be listed but not entered is unread, not a link.
+	if err := os.Chmod(dir, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.Chmod(dir, 0o700) }() // #nosec G302 -- a folder, for the clean-up
+	if w, err := l.Walk(context.Background(), dir, 10); os.Geteuid() != 0 && (err != nil || w.Linked || w.Complete) {
+		t.Errorf("locked root: %+v %v", w, err)
+	}
 }
 
 // A folder swapped for a pipe must not hold up the scan.
@@ -135,7 +143,7 @@ func TestWalkListsPrunesAndStops(t *testing.T) {
 // the same files.
 func TestWalkMatchesStandardLibrary(t *testing.T) {
 	root := t.TempDir()
-	for _, p := range []string{"z", "a/.env", "a-b/f", "a/b/c/1", "a.txt", "b/x", "b/y/z", strings.Repeat("d/", 30) + "deep"} {
+	for _, p := range []string{"z", "a/.env", "a-b/f", "a/b/c/1", "a.txt", "b/x", "b/y/z", strings.Repeat("d/", 30) + "deep", strings.Repeat("d/", 77) + "deeper"} {
 		p = filepath.Join(root, p)
 		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
 			t.Fatal(err)

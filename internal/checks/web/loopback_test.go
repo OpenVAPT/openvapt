@@ -337,3 +337,28 @@ func TestHomePagesAreRequestedOnceBySideBySideChecks(t *testing.T) {
 		t.Errorf("%d requests for two sites", n)
 	}
 }
+
+// stopped answers like a live system whose check ran out of time.
+type stopped struct{ *sys.Fake }
+
+func (s *stopped) HTTPDo(ctx context.Context, r sys.HTTPRequest) (sys.HTTPResponse, error) {
+	if err := ctx.Err(); err != nil {
+		return sys.HTTPResponse{}, err
+	}
+	return s.Fake.HTTPDo(ctx, r)
+}
+
+// A check stopped while it asks for the page that cannot exist must not
+// leave "no answer" behind for the checks after it.
+func TestStoppedBaselineIsNotRemembered(t *testing.T) {
+	s := &stopped{webFake("", map[string]sys.HTTPResponse{"http://a.example.test" + baselinePath: html("same")})}
+	st := Site{Name: "a.example.test", Port: "80"}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, ok := softBaseline(ctx, s, st); ok {
+		t.Fatal("a stopped request gave an answer")
+	}
+	if r, ok := softBaseline(context.Background(), s, st); !ok || r.Status != 200 {
+		t.Errorf("the stopped check's failure was kept: %+v", r)
+	}
+}

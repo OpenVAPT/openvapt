@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"net"
 	"net/netip"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -80,6 +81,7 @@ type webConfig struct {
 	sites   map[string][]siteBlock
 	claims  []listenAddr    // every address that is exactly 127.0.0.1
 	split   map[string]bool // ports where another program may hold 127.0.0.1
+	named   map[string]bool // ports of an Apache *:port, which wins over a bare *
 	targets []WebTarget
 	roots   map[string]bool // document roots, see DocRoots
 	gaps    []string
@@ -93,7 +95,7 @@ var webConfigs sync.Map // sys.System -> *webConfig, for the duration of one sca
 // address. One for every address loses to any block for exactly 127.0.0.1 on
 // the same port, and is uncertain when separate sockets hold the port.
 func (w *webConfig) reachable(l listenAddr, port string) bool {
-	return l.reach == exact || l.reach == shared && !w.claimed(port) && !w.split[port]
+	return l.reach == exact || l.reach == shared && !w.claimed(port) && !w.split[port] && (l.port != "" || !w.named[port])
 }
 
 // blockAnswers reports whether the block names port, and whether it takes
@@ -276,7 +278,7 @@ func webConfigOf(s sys.System) *webConfig {
 	if v, ok := webConfigs.Load(s); ok {
 		return v.(*webConfig)
 	}
-	w := &webConfig{sites: map[string][]siteBlock{}, roots: map[string]bool{}, tls: map[string]bool{}, split: splitPorts(s)}
+	w := &webConfig{sites: map[string][]siteBlock{}, roots: map[string]bool{}, named: map[string]bool{}, tls: map[string]bool{}, split: splitPorts(s)}
 	read := map[string]bool{}
 	for _, pat := range vhostPatterns {
 		for _, f := range w.glob(s, pat) {
@@ -355,6 +357,7 @@ func (w *webConfig) read(s sys.System, path string, read map[string]bool, depth 
 		w.gaps = append(w.gaps, path+" could not be read completely, so the websites in it were not assessed")
 		return
 	}
+	outside := map[string]bool{} // included files that are never read
 	for _, raw := range strings.Split(text, "\n") {
 		line := strings.TrimSpace(strings.SplitN(raw, "#", 2)[0])
 		fields := strings.Fields(strings.TrimSuffix(line, ";"))
@@ -364,10 +367,12 @@ func (w *webConfig) read(s sys.System, path string, read map[string]bool, depth 
 		key := strings.ToLower(fields[0])
 		if key == "include" || key == "includeoptional" {
 			for _, p := range fields[1:] {
+				p = includePath(path, p)
 				if !safeConfigPattern(p) {
+					outside[p] = true
 					continue
 				}
-				files := w.glob(s, strings.Trim(p, `"'`))
+				files := w.glob(s, p)
 				sort.Strings(files)
 				for _, f := range files {
 					w.read(s, f, read, depth+1)
@@ -391,6 +396,9 @@ func (w *webConfig) read(s sys.System, path string, read map[string]bool, depth 
 			if l.reach == exact {
 				w.claims = append(w.claims, l)
 			}
+			if !b.nginx && l.host == "0.0.0.0" && l.port != "" {
+				w.named[l.port] = true
+			}
 			if b.nginx && l.tls {
 				w.tls[l.host+":"+l.port] = true
 			}
@@ -408,6 +416,37 @@ func (w *webConfig) read(s sys.System, path string, read map[string]bool, depth 
 		add(name, siteBlock{scheme: scheme, open: true})
 	}
 	w.sslOn = w.sslOn || nginxSSLOn.MatchString(rest)
+	// An include inside a block cannot add a website; one outside can.
+	for _, line := range strings.Split(rest, "\n") {
+		fields := strings.Fields(strings.TrimSuffix(strings.TrimSpace(line), ";"))
+		if len(fields) < 2 || !strings.HasPrefix(strings.ToLower(fields[0]), "include") {
+			continue
+		}
+		for _, p := range fields[1:] {
+			if p = includePath(path, p); outside[p] && !noWebsites.MatchString(p) {
+				delete(outside, p)
+				w.gaps = append(w.gaps, path+" includes "+p+", which is outside the folders this scan reads, so the websites in it were not assessed")
+			}
+		}
+	}
+}
+
+// noWebsites matches packaged files that hold no website: the nginx modules
+// of RHEL and the TLS options of certbot.
+var noWebsites = regexp.MustCompile(`^(/usr/share/nginx/modules/|/etc/letsencrypt/options-ssl-)[^/]*$`)
+
+// includePath returns the path an include line in file names. A relative one
+// starts at the server's own configuration folder.
+func includePath(file, p string) string {
+	p = strings.Trim(p, `"'`)
+	if !strings.HasPrefix(p, "/") {
+		for _, base := range []string{"/etc/nginx/", "/etc/apache2/", "/etc/httpd/"} {
+			if strings.HasPrefix(file, base) {
+				p = base + p
+			}
+		}
+	}
+	return filepath.Clean(p)
 }
 
 // parseListen reads the arguments of one nginx listen directive, or one

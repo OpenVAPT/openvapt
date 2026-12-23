@@ -295,7 +295,7 @@ func WebInventory(ctx context.Context, s sys.System) ([]Installed, bool) {
 		return nil, false
 	}
 	var out []Installed
-	complete := DocRootGap(ctx, s) == ""
+	complete := DocRootGap(ctx, s) == "" && len(WebGaps(s)) == 0
 	seen := map[string]bool{}
 	for n, root := range roots {
 		limit := 5000

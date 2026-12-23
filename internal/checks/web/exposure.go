@@ -112,7 +112,9 @@ func softBaseline(ctx context.Context, s sys.System, st Site) (sys.HTTPResponse,
 	if err != nil {
 		r = sys.HTTPResponse{}
 	}
-	baselineCache.Store(k, r)
+	if ctx.Err() == nil { // a stopped check says nothing about the site
+		baselineCache.Store(k, r)
+	}
 	return r, r.Status != 0
 }
 

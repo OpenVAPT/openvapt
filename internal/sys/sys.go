@@ -517,7 +517,9 @@ func (l *Live) WalkPrune(ctx context.Context, root string, maxFiles int, prune [
 		return WalkResult{}, ctx.Err()
 	}
 	defer func() { _ = r.Close() }()
-	if st, err := r.Stat("."); err != nil || !os.SameFile(st, top) {
+	if st, err := r.Stat("."); err != nil {
+		return WalkResult{}, ctx.Err()
+	} else if !os.SameFile(st, top) {
 		return WalkResult{Linked: true}, ctx.Err() // swapped since it was looked at
 	}
 	held := 0 // entries of the folders on the way down that wait for their turn
@@ -549,9 +551,10 @@ func (l *Live) WalkPrune(ctx context.Context, root string, maxFiles int, prune [
 				continue
 			}
 			// Starting from the folder above is cheaper than from the root.
-			// Only so many are held open at a time.
+			// Only so many are held open at a time: all of the first ones,
+			// then one in every so many, which keeps a deep tree fast.
 			next, nextDir, nextRel := at, dir, filepath.Join(rel, d.Name())
-			if depth < 24 {
+			if depth < 24 || depth%24 == 0 {
 				if c, err := at.OpenRoot(nextRel); err == nil {
 					next, nextDir, nextRel = c, p, "."
 				}
