@@ -13,6 +13,7 @@ var practitioner = []Module{
 		Sections: []Section{
 			{"Patching and Support Lifecycles", []string{
 				"Most real-world compromises use vulnerabilities that already had a fix. A release past end of life receives no more fixes, so every new flaw stays open forever. Keeping a supported release and installing security updates promptly removes the largest class of risk on most servers.",
+				"An update changes files on disk, not programs that are already running. A web server started last month keeps the old OpenSSL in memory until it is restarted, and the old weakness stays open with it. HOST-PKG-008 lists running programs whose program file or shared library was replaced or deleted. Restart those services, or the machine, to finish the update.",
 			}},
 			{"Accounts and Privileges", []string{
 				"Any account with user id 0 is root, whatever its name. Accounts with empty passwords can log in with nothing. Sudo rules marked NOPASSWD turn any takeover of that user into instant root. Each of these violates least privilege.",
@@ -70,6 +71,10 @@ var practitioner = []Module{
 				"A private key is only as private as its file. HOST-SSH-016 looks at the permissions of each account's .ssh folder and of the id_ files in it, and fails when group or others have any access. It never reads a key. Treat a key that others could read as copied, and replace it.",
 				"OpenSSH 9.0 and later offer a hybrid post-quantum key exchange by default, and an old KexAlgorithms line can remove it without anyone noticing. HOST-SSH-015 is informational. It reports a server that offers neither mlkem768x25519-sha256 nor sntrup761x25519-sha512. Module P29 explains why this matters.",
 			}},
+			{"Primes and Host Keys", []string{
+				"The group exchange methods pick a prime number from /etc/ssh/moduli. A short prime makes the exchange weaker, and many servers share the same published primes. HOST-SSH-019 fails when sshd offers such a method and the file holds primes below 3072 bits. The OpenSSH 10.0 server no longer offers these methods by default.",
+				"The host key proves to a user that this is the right server. HOST-SSH-020 reads only the public half, and fails for a DSA key or an RSA key below 3072 bits. RSA with 2048 bits is not broken: NIST accepts its strength through 2030, while the German BSI already asks for 3000 bits or more. That is why the finding is Low. Ed25519 avoids the question. Tell your users before you change a host key, because their programs will warn them.",
+			}},
 			{"In Summary", []string{
 				"Use keys, not passwords. Do not let root log in directly. Keep attempt limits low. Remove old cipher, MAC and key exchange lines so OpenSSH uses its modern defaults.",
 			}},
@@ -115,6 +120,10 @@ var practitioner = []Module{
 				"An rsync daemon serves named modules. NET-SVC-006 fails a module that has neither auth users nor a hosts allow list, and a writable module that lacks either one.",
 				"Remote desktops carry a full session. NET-SVC-007 fails a VNC server started with no authentication, and xrdp set to its low encryption level. A VNC server limited to loopback and reached through an SSH tunnel is not flagged.",
 				"All three checks read configuration files only. They make no connection to the service.",
+			}},
+			{"Which Program Answers", []string{
+				"A port number is only a hint. The kernel also knows which program holds the socket, so the evidence for a listening port names that program when the scan may see it. Run the scan as root to see the programs of every account.",
+				"NET-LSN-002 fails when a port that the network can reach is answered by a program whose file is gone, exists only in memory or lies in /tmp, /var/tmp or /dev/shm. A forgotten restart can cause this, and so can an intruder who deleted the file after starting it. Find out who started the program before you stop it.",
 			}},
 			{"In Summary", []string{
 				"Every listening port is attack surface. Bind services to loopback where you can. A default deny firewall closes the rest. Cleartext services belong behind TLS or off the network.",
@@ -291,6 +300,8 @@ var practitioner = []Module{
 			{"Who Is Really Root", []string{
 				"Root is not a name but user id 0. Extra UID 0 accounts, duplicate UIDs and NOPASSWD sudo rules all give root, often without a password. So does membership of the docker group, which can mount the host filesystem.",
 				"Sudo should run commands in a pseudo-terminal and log them to a dedicated file, so privileged actions are recorded and cannot linger.",
+				"Sudo is not the only way to root. A program can carry file capabilities, which are single parts of root's power. cap_net_raw lets ping work and little more, but cap_setuid on an interpreter such as python3 makes every user root. HOST-FS-026 lists programs with a dangerous capability that distributions do not ship that way.",
+				"polkit decides which users may ask system services to act as root, for example to start a unit or install a package. HOST-SUDO-005 fails when a rule grants such an action to everyone with no password.",
 			}},
 			{"Legacy Trust", []string{
 				".rhosts and .shosts files trust whole machines instead of people, and .netrc files hold plain-text passwords. Legacy '+' NIS entries can import unexpected accounts. Service accounts should never have a login shell.",
@@ -300,7 +311,7 @@ var practitioner = []Module{
 			}},
 		},
 		KeyTerms:      []string{"Least Privilege", "Brute Force", "Privilege Escalation", "Password Hashing", "Account Lockout"},
-		RelatedChecks: []string{"HOST-USR-", "HOST-PWD-", "HOST-SUDO-", "HOST-DKR-"},
+		RelatedChecks: []string{"HOST-USR-", "HOST-PWD-", "HOST-SUDO-", "HOST-DKR-", "HOST-FS-026"},
 		Lab: []string{
 			"Run: openvapt demo --only HOST-USR-,HOST-PWD-,HOST-SUDO-,HOST-DKR- --out p7",
 			"For each finding, explain how an attacker would turn it into root access.",

@@ -283,32 +283,20 @@ func init() {
 		Standards: check.Standards{CWE: []string{"CWE-250"}, NIST: []string{"AC-6", "CM-7"}, CISTopic: "Audit SUID and SGID executables (CIS Controls v8.1 4.1)"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			var unknown, known []string
-			complete := true
-			for _, root := range []string{"/bin", "/sbin", "/usr/bin", "/usr/sbin", "/usr/libexec", "/usr/lib"} {
-				w, err := s.WalkPrune(ctx, root, suidWalkCap(root), suidPrune(root))
-				if err != nil {
-					if !errors.Is(err, fs.ErrNotExist) {
-						complete = false
-					}
+			programs, complete := walkPrograms(ctx, s)
+			for _, f := range programs {
+				if f.Mode&(fs.ModeSetuid|fs.ModeSetgid) == 0 {
 					continue
 				}
-				if !w.Complete {
-					complete = false
-				}
-				for _, f := range w.Files {
-					if !f.Mode.IsRegular() || f.Mode&(fs.ModeSetuid|fs.ModeSetgid) == 0 {
-						continue
-					}
-					switch {
-					case !suidBaseline[path.Base(f.Path)]:
-						unknown = append(unknown, perm(f.Mode)+" "+f.Path)
-					case !suidKnownDir(path.Dir(f.Path)):
-						// A baseline name alone proves nothing: a SUID file
-						// called mount in an odd folder is not mount.
-						unknown = append(unknown, perm(f.Mode)+" "+f.Path+" (a baseline name in a folder distributions do not use for it)")
-					default:
-						known = append(known, f.Path)
-					}
+				switch {
+				case !suidBaseline[path.Base(f.Path)]:
+					unknown = append(unknown, perm(f.Mode)+" "+f.Path)
+				case !suidKnownDir(path.Dir(f.Path)):
+					// A baseline name alone proves nothing: a SUID file
+					// called mount in an odd folder is not mount.
+					unknown = append(unknown, perm(f.Mode)+" "+f.Path+" (a baseline name in a folder distributions do not use for it)")
+				default:
+					known = append(known, f.Path)
 				}
 			}
 			sort.Strings(unknown)
@@ -643,6 +631,30 @@ func mountOptsText(opts []string) string {
 		return ""
 	}
 	return " carrying the options " + strings.Join(opts, ", ")
+}
+
+// programRoots are the system program folders.
+var programRoots = []string{"/bin", "/sbin", "/usr/bin", "/usr/sbin", "/usr/libexec", "/usr/lib"}
+
+// walkPrograms lists the regular files in the system program folders.
+// complete is false when a walk stopped early or a folder was unreadable.
+func walkPrograms(ctx context.Context, s sys.System) (files []sys.FileInfo, complete bool) {
+	complete = true
+	for _, root := range programRoots {
+		w, err := s.WalkPrune(ctx, root, suidWalkCap(root), suidPrune(root))
+		if err != nil {
+			complete = complete && errors.Is(err, fs.ErrNotExist)
+			continue
+		}
+		// A folder that this distribution does not have is not a gap.
+		complete = complete && (w.Complete || len(w.Files) == 0 && !exists(s, root))
+		for _, f := range w.Files {
+			if f.Mode.IsRegular() {
+				files = append(files, f)
+			}
+		}
+	}
+	return files, complete
 }
 
 // suidWalkCap is the file limit for one tree of the SUID inventory. /usr/lib

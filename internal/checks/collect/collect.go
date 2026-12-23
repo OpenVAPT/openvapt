@@ -500,6 +500,9 @@ type Listener struct {
 	Proto string // tcp, tcp6, udp, udp6
 	IP    net.IP
 	Port  int
+	// Inodes are the inode numbers of the sockets behind this address, more
+	// than one when several workers share the port.
+	Inodes []string
 }
 
 // Public reports whether the socket accepts connections from other machines.
@@ -545,7 +548,11 @@ func Listeners(s sys.System) ([]Listener, error) {
 			if err != nil {
 				continue
 			}
-			out = append(out, Listener{Proto: p.proto, IP: ip, Port: port})
+			l := Listener{Proto: p.proto, IP: ip, Port: port}
+			if len(f) > 9 && f[9] != "0" { // 0 means that no program holds it
+				l.Inodes = []string{f[9]}
+			}
+			out = append(out, l)
 		}
 	}
 	if !ok || !complete {
@@ -583,13 +590,16 @@ func parseProcAddr(s string) (net.IP, int, error) {
 }
 
 func dedupe(in []Listener) []Listener {
-	seen := map[string]bool{}
+	seen := map[string]int{}
 	var out []Listener
 	for _, l := range in {
-		if k := l.String(); !seen[k] {
-			seen[k] = true
-			out = append(out, l)
+		k := l.String()
+		if i, ok := seen[k]; ok {
+			out[i].Inodes = append(out[i].Inodes, l.Inodes...)
+			continue
 		}
+		seen[k] = len(out)
+		out = append(out, l)
 	}
 	return out
 }

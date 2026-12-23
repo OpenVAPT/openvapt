@@ -431,15 +431,16 @@ func registerExposureChecks() {
 // portListRun builds the Run function of a check that reports every
 // network-reachable listener whose port is in ports.
 func portListRun(ports map[int]string, failMsg, passMsg string) func(context.Context, sys.System) []check.Result {
-	return func(_ context.Context, s sys.System) []check.Result {
+	return func(ctx context.Context, s sys.System) []check.Result {
 		ls, err := collect.Listeners(s)
 		if err != nil {
 			return []check.Result{check.IncompleteR("/proc/net", "Socket tables were unreadable or partial")}
 		}
 		var ev []string
+		owners, _ := collect.SocketOwners(ctx, s)
 		for _, l := range ls {
 			if n, ok := ports[l.Port]; ok && l.Public() {
-				ev = append(ev, l.String()+" "+n+", bound to "+exposure(l))
+				ev = append(ev, l.String()+" "+n+", bound to "+exposure(l)+program(l, owners))
 			}
 		}
 		if len(ev) > 0 {

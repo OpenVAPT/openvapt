@@ -35,6 +35,13 @@ var conditionalOps = []sys.Planned{
 	{Kind: "glob", When: "a package database or /etc/systemd/system is readable", What: []string{"/etc/systemd/system/*.wants/*"}},
 	{Kind: "read", When: "a container or Compose file on this machine names an image", What: []string{"/etc/containers/policy.json"}},
 	{Kind: "read", When: "the hostconfig.json file beside it was read", What: []string{"/var/lib/docker/containers/*/config.v2.json"}},
+	{Kind: "stat", When: "the walk of the folder finds nothing", What: programRoots},
+	{Kind: "glob", When: "polkit is installed", What: []string{
+		polkitEtc + "/rules.d/*.rules", polkitShare + "/rules.d/*.rules", polkitPkla + "/*", polkitPkla + "/*/*.pkla",
+	}},
+	{Kind: "walk", When: "polkit is installed; names and metadata only", What: []string{polkitEtc + "/rules.d", polkitShare + "/rules.d", polkitPkla, polkitPkla + "/*"}},
+	{Kind: "stat", When: "polkit is installed", What: []string{polkitEtc + "/rules.d", polkitShare + "/rules.d", polkitPkla}},
+	{Kind: "read", When: "sshd offers a Diffie-Hellman group exchange method, or its methods are unknown", What: []string{moduliFile}},
 	{Kind: "run", When: "a check needs the installed package list", What: []string{"rpm -qa --qf %{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\n"}},
 }
 
