@@ -62,6 +62,7 @@
   p code,li code,dd code,td code{overflow-wrap:anywhere}
   /* Long setting names and code blocks must not make a phone page scroll sideways */
   p,li,label{overflow-wrap:anywhere}
+  h1,h2,h3{overflow-wrap:break-word}
   .grid>*{min-width:0}
   :focus-visible{outline:2px solid var(--color-blue-6);outline-offset:2px;border-radius:4px}
   ::selection{background:var(--color-blue-2)}
@@ -72,11 +73,58 @@
 
   /* Carbon UI shell header, in normal flow (scrolls away with the page) */
   .shell{@apply bg-white}
-  .shell-row{@apply mx-auto w-full max-w-[1312px] px-4 md:px-8 flex min-h-16 flex-wrap items-center justify-between gap-x-8 gap-y-1 py-2}
+  .shell-row{@apply relative mx-auto w-full max-w-[1312px] px-4 md:px-8 flex min-h-16 items-center gap-x-4 py-2 lg:gap-x-8}
   .brand{@apply flex items-center gap-2.5 font-semibold text-ink text-[17px] tracking-[-.01em] hover:no-underline hover:text-ink}
-  .nav{@apply flex flex-wrap gap-x-0.5 max-md:-mx-2}
-  .nav a{@apply rounded-full text-ink-2 text-[13px] px-2.5 py-1.5 md:text-[14px] md:px-3 hover:bg-layer hover:text-ink hover:no-underline transition-colors duration-150}
-  .nav a[aria-current=page]{@apply text-ink font-medium bg-layer}
+  /* Main menu, wide screens: three drop-downs and one link. A drop-down is a
+     disclosure element anchored under its button; it closes on a click away. */
+  .nav{@apply hidden lg:flex items-center gap-1}
+  .nav-link,.nav-group>summary{@apply inline-flex h-9 cursor-pointer list-none items-center gap-1 rounded-full px-3.5 text-[15px] font-medium text-ink-2 select-none transition-colors duration-100 hover:bg-layer hover:text-ink hover:no-underline}
+  .nav-group>summary::-webkit-details-marker{display:none}
+  .nav-link[aria-current],.nav-group>summary.on{@apply text-ink bg-layer}
+  .nav-group[open]>summary{@apply bg-line-2 text-ink}
+  .nav-group{@apply relative}
+  .nav .chev,.nav-sheet .chev{@apply inline-flex text-ink-3 transition-transform duration-150}
+  .nav .chev svg{@apply size-4}
+  .nav-group[open] .chev,.nav-sheet details[open]>summary .chev{@apply rotate-180}
+  .nav-pop{@apply absolute top-full left-0 z-20 mt-2 grid w-[340px] gap-0.5 rounded-card border border-line bg-white p-2 shadow-[0_1px_2px_rgba(15,15,16,.05),0_16px_40px_-12px_rgba(15,15,16,.22)];transform-origin:24px 0;animation:nav-in 160ms var(--ease-spring)}
+  .nav-pop a{@apply block rounded-[10px] px-3 py-2 text-ink hover:bg-layer hover:text-ink hover:no-underline}
+  .nav-pop b{@apply block text-[15px] leading-[1.4] font-medium}
+  .nav-pop span{@apply block text-[13px] leading-[1.45] text-ink-3}
+  .nav-pop a[aria-current]{@apply bg-layer}
+  .nav-pop a[aria-current] b{@apply font-semibold}
+  @keyframes nav-in{from{opacity:0;transform:translateY(-4px) scale(.98)}}
+  .shell-cta{@apply inline-flex h-9 items-center gap-1.5 rounded-full border border-ink bg-ink px-4 text-[14px] font-medium text-white transition-[background,transform] duration-100 ease-out select-none hover:bg-[#2b2b2b] hover:text-white hover:no-underline active:scale-[.97]}
+  .shell-cta svg{@apply size-4}
+  /* Main menu, small screens: one Menu button and one sheet of 48px rows */
+  .nav-small{@apply lg:hidden}
+  .nav-small[open]>summary{@apply bg-ink border-ink text-white}
+  .nav-sheet{@apply absolute inset-x-0 top-full z-20 border-y border-line bg-white px-4 pt-1 pb-6 md:px-8 shadow-[0_24px_40px_-16px_rgba(15,15,16,.22)];animation:nav-in 160ms var(--ease-spring);transform-origin:100% 0}
+  .nav-sheet details,.nav-row{@apply border-b border-line-2}
+  .nav-sheet details>summary,.nav-row{@apply flex min-h-12 cursor-pointer list-none items-center justify-between py-2 text-[17px] font-medium text-ink hover:text-ink hover:no-underline}
+  .nav-sheet summary::-webkit-details-marker{display:none}
+  .nav-sheet .chev svg{@apply size-5}
+  .nav-sheet details>div{@apply grid pb-3 sm:grid-cols-2}
+  .nav-sheet details>div a{@apply flex min-h-11 items-center rounded-[10px] px-3 text-[16px] text-ink-2 hover:bg-layer hover:text-ink hover:no-underline}
+  .nav-sheet details>div a[aria-current]{@apply bg-layer font-medium text-ink}
+  .nav-row[aria-current]{@apply font-semibold}
+
+  /* What's New: one row per release, facts on the left and changes on the right */
+  .rel-list{@apply mt-12}
+  .rel{@apply grid gap-x-10 gap-y-4 border-t border-line py-10 md:grid-cols-[200px_minmax(0,1fr)] md:py-14}
+  .rel-meta{@apply flex flex-wrap items-center gap-x-3 gap-y-2 md:flex-col md:items-start}
+  .rel h2{@apply mt-0 mb-6}
+  .rel-points{@apply m-0 grid list-none gap-x-10 gap-y-5 p-0 lg:grid-cols-2}
+  .rel-points strong{@apply block font-semibold}
+  .rel-points span{@apply block text-[15px] text-ink-2}
+  .rel .alert{@apply mt-6}
+  .rel-all{@apply mt-6}
+  .rel-all summary{@apply -ml-2 inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-full px-3 font-medium text-ink hover:bg-layer}
+  .rel-all summary::-webkit-details-marker{display:none}
+  .rel-all .chev{@apply inline-flex text-ink-3 transition-transform duration-150}
+  .rel-all .chev svg{@apply size-4}
+  .rel-all[open] .chev{@apply rotate-90}
+  .rel-all .legal{@apply mt-2 text-[15px]}
+  .rel-all .legal h3{@apply mt-6 text-[17px]}
 
   /* Ant Alert */
   .alert{@apply flex items-start gap-2 rounded-[12px] border px-4 py-2.5 text-[14px] leading-[1.57]}
@@ -170,7 +218,7 @@
   .cite-page[open] summary .chev{@apply rotate-90}
   .cite-page-body{@apply grid gap-4 border-t border-line-2 px-5 pt-4 pb-5}
   /* Quick Cite: pill in the header and footer, opening an in-flow panel (never an overlay) */
-  .shell-end{@apply flex flex-wrap items-center gap-x-2 gap-y-1}
+  .shell-end{@apply ml-auto flex items-center gap-2}
   .cite-pill{@apply inline-flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-full border border-line bg-white px-4 text-[14px] font-medium text-ink transition-[background,transform] duration-100 ease-out select-none hover:bg-layer hover:text-ink hover:no-underline active:scale-[.97]}
   .cite-pill[hidden]{display:none}
   .cite-pill::-webkit-details-marker{display:none}

@@ -1,0 +1,32 @@
+{{define "content"}}{{$d := .Data}}
+<h1>What's New</h1>
+<p class="lead">What changed in each OpenVAPT release, in plain words, newest first. The full list of changes is one click away under every release.</p>
+<p class="mt-6"><a class="btn btn-default" href="feed.xml" type="application/atom+xml">{{icon "rss"}}Follow Releases (Atom)</a></p>
+
+<div class="rel-list">
+{{range $d.Releases}}
+<article class="rel" {{if .Version}}id="{{.Version}}"{{end}}>
+  <div class="rel-meta">
+    <p class="m-0 font-mono text-[15px] font-medium text-ink">{{or .Version "Next Release"}}</p>
+    {{if .Released}}<p class="muted m-0"><time datetime="{{.Date}}">{{.Date}}</time></p>
+    <p class="m-0"><span class="tag tag-info">{{.Channel}}</span></p>
+    {{else}}<p class="m-0"><span class="tag tag-medium">Coming Next</span></p>
+    <p class="muted m-0">Not released yet. The download does not have these changes.</p>{{end}}
+  </div>
+  <div class="min-w-0">
+    <h2>{{.Headline}}</h2>
+    {{with .Highlights}}<ul class="rel-points">{{range .}}<li><strong>{{.Title}}</strong><span>{{code .Text}}</span></li>{{end}}</ul>{{end}}
+    {{with .Before}}<div class="alert alert-info" role="note">{{icon "info"}}<span><strong>Before You Update.</strong> {{code .}}</span></div>{{end}}
+    {{with .Details}}<details class="rel-all">
+      <summary><span class="chev">{{icon "chevron-right"}}</span>Every Change in Detail</summary>
+      <div class="legal">{{.}}</div>
+    </details>{{end}}
+    {{with .URL}}<p class="mt-3 mb-0 text-[14px]"><a href="{{.}}" rel="noreferrer">Release Files and Signatures on GitHub</a></p>{{end}}
+  </div>
+</article>
+{{end}}
+</div>
+
+<h2>How Releases Work</h2>
+<p>Every build starts as an Alpha and moves up only when every gate of the next channel passes. See <a href="channels.html">Release Channels</a> for the gates and the evidence. The complete record, with older versions, is in the <a href="{{$d.Repo}}/blob/main/CHANGELOG.md" rel="noreferrer">changelog on GitHub</a>.</p>
+{{end}}

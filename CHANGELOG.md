@@ -14,10 +14,12 @@ Usability round of 2026-12-23, by AI Cybersecurity Engineers (Claude Opus 5.6) u
 - Commands that read a report (`plan`, `diff`, `verify`, `--baseline`) accept the report folder as well as the file.
 - HTML report: section links, a Fix First list of ten steps with the full order behind it, findings that open and close, and severity and area filters. It still has no script and loads nothing.
 - Reports made with `--baseline` contain a Changes Since the Baseline section in HTML, Markdown and JSON (new optional field `comparison`; OpenVAPT v0.2.0-alpha.2 and older cannot verify a report that has it).
+- Website: a What's New page with every release in plain words, built from this file and the release record.
 
 ### Changed
 
 - The terminal summary lists every Critical and High finding and counts the rest when more than 40 checks failed. It also counts Info findings. Next Steps after a scan name the commands to run.
+- Website: the main menu has three groups (Checks, Learn, Project), What's New and Download instead of nine tabs. Small screens get one Menu button. It works without scripts and with a keyboard.
 - CI runs a command line test on Linux (`scripts/test-cli.sh`), as a normal user and under sudo, on the simulated lab only.
 - WebMCP: `/webmcp.js` is rewritten, with `find_checks` and `read_check`. The tools `search_page`, `get_contact_options`, `list_page_dialogs` and `open_page_dialog` are gone; this site has no contact details or dialogs for them to act on.
 - Accepted findings (every result in the suppression file) are left out of the Fix First list in the HTML and Markdown reports, as in `openvapt plan`. They stay in Findings and in the counts.
@@ -30,6 +32,7 @@ Usability round of 2026-12-23, by AI Cybersecurity Engineers (Claude Opus 5.6) u
 - `verify -h`, `diff -h`, `explain -h` and `teach -h` printed an error instead of help. Wrong usage of `diff` and `explain` now returns exit code 2, as documented, not 5.
 - Text from a report file is cleaned of control characters before `diff` and `plan` print it.
 - Website: the Teachers page, two Academy modules and one check page no longer scroll sideways on a phone.
+- When a build moves up to Beta, Release Candidate or Stable, changelog entries written after that build stay under Unreleased instead of being listed under it.
 - Website: `/webmcp.js` is requested with a content hash, so a browser no longer keeps an old copy for up to a week after a change.
 - Home page walkthrough: the report scene showed counts from an older version.
 
