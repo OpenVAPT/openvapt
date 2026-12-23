@@ -72,7 +72,7 @@ var modernPractice = []Module{
 			"Run: openvapt demo --only HOST-PKG-002,HOST-PKG-003,WEB-CVE-001,WEB-APP-008 --out p28 and, for each finding, name the supplier that is being trusted and the check that is missing.",
 			"Read the section Verifying a Downloaded Release in docs/REPORT_SIGNING.md and the two Tampering rows about binaries in docs/THREAT_MODEL.md. List each control and the question it answers.",
 			"On your own machine, download one release binary, its .sigstore.json bundle and SHA256SUMS from the project's releases page into an empty folder. Run: sha256sum --check --ignore-missing SHA256SUMS",
-			`With cosign installed, run: cosign verify-blob --bundle openvapt_linux_amd64.sigstore.json --certificate-identity-regexp '^https://github\.com/OpenVAPT/openvapt/\.github/workflows/release\.yml@refs/heads/main$' --certificate-oidc-issuer https://token.actions.githubusercontent.com openvapt_linux_amd64`,
+			`With cosign installed (3.1.3 or newer, or 2.6.5 or newer in the 2.x series), run: cosign verify-blob --bundle openvapt_linux_amd64.sigstore.json --certificate-identity-regexp '^https://github\.com/OpenVAPT/openvapt/\.github/workflows/release\.yml@refs/heads/main$' --certificate-oidc-issuer https://token.actions.githubusercontent.com openvapt_linux_amd64`,
 			"With the GitHub CLI installed, run: gh attestation verify openvapt_linux_amd64 --repo OpenVAPT/openvapt --signer-workflow OpenVAPT/openvapt/.github/workflows/release.yml",
 			"Copy the three files to a second empty folder. Change one byte of the binary there and keep its name, because a renamed file is skipped by --ignore-missing. Repeat steps 3 to 5 in that folder. Record which checks fail and what each failure message says.",
 		},
