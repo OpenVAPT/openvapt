@@ -1,15 +1,17 @@
 {{define "content"}}{{$d := .Data}}
 <h1>Download and Run OpenVAPT</h1>
-<p class="lead">Free to download and use, for your own personal or business use, on your own Linux machines. Before you download, please read, study, understand and accept the statements below.</p>
+<p class="lead">Free for personal and business use, on your own Linux servers, production included. First, please read, study, understand and accept the statements below.</p>
 
 {{template "walkthrough" .}}
+
+{{template "asis" .}}
 
 <section id="acknowledge" class="mt-20">
   <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
     <div class="min-w-0">
       <form id="ack-form" class="card" hidden>
         <h2 class="mt-0">Before You Download</h2>
-        <p class="text-ink-2">Tick each statement to confirm you have read, studied, understood, acknowledged, agreed to and accepted it. Nothing you tick is stored or sent anywhere; this page asks again every time.</p>
+        <p class="text-ink-2">Tick each statement to confirm you have read, studied, understood, acknowledged, agreed to and accepted it. Nothing is stored or sent; this page asks every time.</p>
         <fieldset class="m-0 border-0 p-0">
           <legend class="sr-only">Acknowledgements, version {{$d.TermsVer}}</legend>
           {{range $i, $a := $d.Acks}}
@@ -32,7 +34,7 @@
       <a class="flex items-center gap-2 py-1" href="legal/acceptable-use.html">{{icon "ban"}}Acceptable Use Policy</a>
       <a class="flex items-center gap-2 py-1" href="legal/licence.html">{{icon "scale"}}Licence</a>
       <a class="flex items-center gap-2 py-1" href="legal/privacy.html">{{icon "eye-off"}}Privacy Policy</a>
-      <p class="muted mb-0 mt-3">Acknowledgements version {{$d.TermsVer}}. The tool asks you to accept the same statements, word for word, before every scan.</p>
+      <p class="muted mb-0 mt-3">Acknowledgements version {{$d.TermsVer}}. The tool asks you to accept its own copy before every scan; an earlier release shows an earlier version.</p>
     </aside>
   </div>
 </section>
@@ -40,14 +42,7 @@
 <section id="gated">
   <noscript><div class="alert alert-warn mt-6">{{icon "triangle-alert"}}<span>By using any download or command below, you confirm that you have read, studied, understood, acknowledged, agreed to and accepted every statement in the <a href="legal/eula.html">EULA</a>, including that you use OpenVAPT 100% at your own risk. Both ways to start are shown one after the other below.</span></div></noscript>
   <h2 tabindex="-1">Get OpenVAPT</h2>
-  <p>Choose how to start. <strong>Download Only</strong> installs and verifies OpenVAPT and scans nothing, so you can read the code and scan later. <strong>Download and Scan</strong> does the same, then assesses this machine in the same terminal and writes every report. Both use the same installer, <a href="{{$d.Repo}}/blob/main/scripts/install.sh">scripts/install.sh</a>; read it first. If you prefer to run only code you have built yourself, <a href="#build">build from source</a>, which is the most transparent way.</p>
-
-  <div class="phases mt-6" role="list" aria-label="NIST SP 800-115 Phases">
-    <div class="phase" role="listitem"><p class="phase-k">Planning</p><p class="phase-t">Read the acknowledgements and terms, then preview the scan with <code>--dry-run</code>.</p></div>
-    <div class="phase" role="listitem"><p class="phase-k">Discovery</p><p class="phase-t">The read-only scan of this machine, checked against known weak settings and advisories.</p></div>
-    <div class="phase" role="listitem"><p class="phase-k">Reporting</p><p class="phase-t">HTML, JSON, SARIF and Markdown reports in a private, dated folder.</p></div>
-  </div>
-  <p class="muted mt-3">The phases follow NIST SP 800-115. This is a self-assessment, not a penetration test: there is no Attack phase and no exploit code, and it is designed to look only at the machine it runs on.</p>
+  <p class="lead">Two ways to start, one installer: <a href="{{$d.Repo}}/blob/main/scripts/install.sh">scripts/install.sh</a>. Read it first, or <a href="#build">build from source</a>, the most transparent way.</p>
 
   {{$i := $d.Install}}
   <div class="mt-8">
@@ -58,12 +53,15 @@
 
   <div class="cite-panel path-panel" role="tabpanel" id="panel-only" aria-labelledby="tab-only" tabindex="0">
     <h3 class="mt-0">Download Only</h3>
-    <p class="text-ink-2 m-0">Install and verify now, scan later when you are ready. Nothing is scanned and nothing needs root.</p>
+    <p class="text-ink-2 m-0">Install and verify now, scan later. Nothing is scanned and nothing needs root.</p>
     {{template "copybox" $i.DownloadOnly}}
-    <div class="path-grid">
-      <div>
-        <p class="path-h">What It Does</p>
-        <ol class="path-steps">
+    <div class="facts">
+      <div><b>Time</b><p>Under a minute.</p></div>
+      <div><b>Permissions</b><p>No root, no account. Nothing is sent anywhere except the downloads from GitHub.</p></div>
+    </div>
+    <div class="folds">
+<details class="fold"><summary><h3>What It Does</h3>{{icon "chevron-down"}}</summary><div class="fold-body">
+<ol class="path-steps">
           <li>Checks the machine is Linux on amd64 or arm64.</li>
           <li>Reads the public release list and picks the newest Stable release.{{if ne $i.ReleaseName "Stable"}} There is none yet, so it picks the last pre-release and warns you.{{end}}</li>
           <li>Downloads the binary and <code>SHA256SUMS</code> from GitHub Releases over HTTPS only.</li>
@@ -72,9 +70,8 @@
           <li>Installs <code>openvapt</code> to <code>~/.local/bin</code> without root (to <code>/usr/local/bin</code> when you are root), and prints the next steps, including the line to add when that folder is not on your PATH.</li>
           <li>Does not execute the downloaded binary on the checksum alone. It prints the installed version only when the signature was verified; otherwise it tells you where the file is and how to verify it first.</li>
         </ol>
-      </div>
-      <div>
-        <p class="path-h">What You See</p>
+</div></details>
+<details class="fold"><summary><h3>What You See</h3>{{icon "chevron-down"}}</summary><div class="fold-body">
 <pre class="term">OpenVAPT installer
   release <span class="ph">vX.Y.Z</span>, linux/amd64
   checksum verified (sha256 <span class="ph">64 hex digits</span>)
@@ -82,23 +79,19 @@
   The installer has not run it, because its signature was not checked.
 
 Installed (Download Only). Nothing has been scanned.</pre>
-        <p class="path-h">Where Reports Go</p>
-        {{if $d.Features.Released}}<p class="m-0 text-[15px]">Nowhere yet: no scan runs. When you scan later, each scan writes a new folder <code>~/openvapt-reports/&lt;UTC time&gt;/</code> in the home folder of the user who runs it, unless you choose one with <code>--out</code>. With <code>sudo</code> that is the home folder sudo sets, usually root's; when sudo keeps your own home folder, the reports are given back to you.</p>
+</div></details>
+<details class="fold"><summary><h3>Where Reports Go</h3>{{icon "chevron-down"}}</summary><div class="fold-body">
+{{if $d.Features.Released}}<p class="m-0 text-[15px]">Nowhere yet: no scan runs. When you scan later, each scan writes a new folder <code>~/openvapt-reports/&lt;UTC time&gt;/</code> in the home folder of the user who runs it, unless you choose one with <code>--out</code>. With <code>sudo</code> that is the home folder sudo sets, usually root's; when sudo keeps your own home folder, the reports are given back to you.</p>
         {{else}}<p class="m-0 text-[15px]">Nowhere yet: no scan runs. When you scan later, {{$d.Features.Current}} writes a new folder <code>openvapt-report-&lt;time&gt;</code> in the folder you run the scan from. To choose where, add <code>--out</code>, for example <code>sudo openvapt scan --out ~/openvapt-report</code>.</p>
         <div class="alert alert-info mt-3">{{icon "info"}}<span><strong>Arrives in the next release.</strong> A new private folder <code>~/openvapt-reports/&lt;UTC time&gt;/</code> becomes the default.</span></div>{{end}}
-        <p class="path-h">Time and Permissions</p>
-        <p class="m-0 text-[15px]">Under a minute. No root, no account, nothing sent anywhere except the downloads from GitHub.</p>
-      </div>
-    </div>
-    <p class="path-h">Scan Later, Yourself</p>
-    {{template "copybox" $i.ScanLater}}
+</div></details>
+<details class="fold"><summary><h3>Scan Later, Yourself</h3>{{icon "chevron-down"}}</summary><div class="fold-body">
+{{template "copybox" $i.ScanLater}}
     <p class="m-0 text-[15px] text-ink-2">The scan shows the acknowledgements again and continues only when you type <code>I ACCEPT</code>. With <code>sudo</code> checks can read protected files such as <code>/etc/shadow</code>; without it those checks are reported as Incomplete. {{if $d.Features.Released}}Add <code>--open</code> to open the HTML report in a desktop session.{{else}}To read the HTML report, open <code>report.html</code> from the report folder in any web browser.{{end}}</p>
     {{if not $d.Features.Released}}<div class="alert alert-info mt-3">{{icon "info"}}<span><strong>Arrives in the next release.</strong> <code>openvapt scan --open</code> opens the HTML report for you in a desktop session, and scans write to <code>~/openvapt-reports/&lt;UTC time&gt;/</code> by default. Today, add <code>--out ~/openvapt-report</code> to choose the folder.</span></div>{{end}}
-
-    <details class="path-more" id="manual">
-      <summary>{{icon "shield-check"}}<span>Download the Binary Manually and Verify It</span><span class="chev">{{icon "chevron-right"}}</span></summary>
-      <div class="path-more-body">
-      {{if $i.Release}}
+</div></details>
+<details class="fold" id="manual"><summary><h3>Download the Binary Manually and Verify It</h3>{{icon "chevron-down"}}</summary><div class="fold-body">
+{{if $i.Release}}
         <p class="m-0">For machines without Go, or when you prefer to check every step yourself. These links are the {{$i.ReleaseName}} release <a class="font-mono" href="{{$i.ReleasePage}}">{{$i.Release.Version}}</a>, the one the installer picks today, built only by GitHub Actions from a public tagged commit.{{if ne $i.ReleaseName "Stable"}} It is a pre-release: it may be incomplete or wrong, so use it only on a test machine.{{end}}</p>
         <div class="table-wrap"><table class="table">
           <thead><tr><th>File</th><th>What It Is</th></tr></thead>
@@ -109,19 +102,22 @@ Installed (Download Only). Nothing has been scanned.</pre>
       {{else}}
         <p class="m-0">No release has been published in any channel yet. Build from source instead.</p>
       {{end}}
-      </div>
-    </details>
+</div></details>
+    </div>
   </div>
 
   <div class="cite-panel path-panel" role="tabpanel" id="panel-scan" aria-labelledby="tab-scan" tabindex="0">
     <h3 class="mt-0">Download and Scan</h3>
-    <p class="text-ink-2 m-0">Install, verify and assess this machine in one go, with every report written for you. Run it in a terminal on the machine itself: the scan needs you to type <code>I ACCEPT</code>.</p>
+    <p class="text-ink-2 m-0">Install, verify and assess this machine in one go. Run it in a terminal on the machine itself: the scan needs you to type <code>I ACCEPT</code>.</p>
     <p class="text-ink-2 mb-0">It needs <code>cosign</code>, or the GitHub CLI signed in, to verify the signature. Without one it stops and installs nothing: use Download Only, then scan yourself.</p>
     {{template "copybox" $i.DownloadScan}}
-    <div class="path-grid">
-      <div>
-        <p class="path-h">What It Does</p>
-        <ol class="path-steps">
+    <div class="facts">
+      <div><b>Time</b><p>Usually one to five minutes.</p></div>
+      <div><b>Reports</b><p>A new folder <code>~/openvapt-reports/&lt;UTC time&gt;/</code>, readable only by you (mode 0700), never reused or written over. Choose another new folder with <code>--out DIR</code>.</p></div>
+    </div>
+    <div class="folds">
+<details class="fold"><summary><h3>What It Does</h3>{{icon "chevron-down"}}</summary><div class="fold-body">
+<ol class="path-steps">
           <li>Everything Download Only does: picks the release, verifies the checksum (and the signature with <code>cosign</code>) and installs without root.</li>
           <li>Because <code>--run</code> executes the downloaded binary (as root with <code>--sudo</code>), it needs a verified signature: <code>cosign</code>, or <code>gh attestation verify</code> when the GitHub CLI is signed in. Without one the installer stops and installs nothing. Setting <code>OPENVAPT_ALLOW_UNSIGNED_RUN=1</code> lets it continue on the checksum alone, with a warning, at your own risk.</li>
           <li>Starts a read-only scan of this machine only. It is designed to connect only to this machine (127.0.0.1 and ::1).</li>
@@ -129,9 +125,8 @@ Installed (Download Only). Nothing has been scanned.</pre>
           <li>Writes all four reports: <code>report.html</code>, <code>report.json</code>, <code>report.sarif</code> and <code>report.md</code>. Only <code>report.json</code> is signed, with your local key.</li>
           <li>Prints the severity summary, the exit code and what it means, every report path, and how to open the HTML report.</li>
         </ol>
-      </div>
-      <div>
-        <p class="path-h">What You See</p>
+</div></details>
+<details class="fold"><summary><h3>What You See</h3>{{icon "chevron-down"}}</summary><div class="fold-body">
 <pre class="term">type I ACCEPT to continue (anything else cancels; nothing is stored): I ACCEPT
 Scanning this machine with <span class="ph">N</span> checks (read-only, local only)...
 Scan finished.
@@ -139,21 +134,33 @@ Summary: Critical <span class="ph">n</span>, High <span class="ph">n</span>, Med
 Exit code 3: findings at or above High severity were found
 Reports (only on this machine, readable only by you):
   /home/you/openvapt-reports/<span class="ph">20261014T074600Z</span>/report.html</pre>
-        <p class="path-h">Where Reports Go</p>
-        <p class="m-0 text-[15px]">A new folder <code>~/openvapt-reports/&lt;UTC time&gt;/</code>, readable only by you (mode 0700). It is never reused or written over. Choose another new folder with <code>--out DIR</code>.</p>
-        <p class="path-h">Time and Permissions</p>
-        <p class="m-0 text-[15px]">Usually one to five minutes. By default the scan runs as you, so checks that need protected files are reported as Incomplete. For full coverage add <code>--sudo</code>: only the scan runs with sudo (it may ask for your password), the install does not, and the reports are given back to you.</p>
-      </div>
-    </div>
-    <p class="path-h">Full Coverage</p>
+</div></details>
+<details class="fold"><summary><h3>Full Coverage With sudo</h3>{{icon "chevron-down"}}</summary><div class="fold-body">
+<p>By default the scan runs as you, so checks that need protected files are reported as Incomplete. With <code>--sudo</code> only the scan runs with sudo (it may ask for your password), the install does not, and the reports are given back to you.</p>
     {{template "copybox" $i.ScanSudo}}
-    <p class="m-0 text-[15px] text-ink-2">More options: <code>--open</code> opens the HTML report with <code>xdg-open</code>, only in a desktop session; <code>--dry-run</code> installs and then previews a scan without scanning: every fixed file, command and request is listed, and the ones that depend on the machine are described by pattern. Exit codes: 0 completed with nothing at or above High, 3 findings at or above High, 4 incomplete coverage, 5 error or cancelled, 6 the report could not be written.</p>
+</div></details>
+<details class="fold"><summary><h3>More Options and Exit Codes</h3>{{icon "chevron-down"}}</summary><div class="fold-body">
+<ul>
+<li><code>--open</code>: opens the HTML report with <code>xdg-open</code>, only in a desktop session.</li>
+<li><code>--dry-run</code>: installs, then previews a scan without scanning. Every fixed file, command and request is listed; the ones that depend on the machine are described by pattern.</li>
+</ul>
+<p>Exit codes: 0 completed with nothing at or above High, 3 findings at or above High, 4 incomplete coverage, 5 error or cancelled, 6 the report could not be written.</p>
+</div></details>
+    </div>
   </div>
   <p class="sr-only" role="status" aria-live="polite" data-copy-status></p>
   </div>
 
-  <h3>Choosing a Version</h3>
-  <p>The installer takes the newest release. To install one exact published version, name it. See <a href="whats-new.html">What's New</a> for the releases and <a href="channels.html">Release Gates</a> for the gates and the evidence recorded for each release.</p>
+  <h2>More About Installing and Scanning</h2>
+  <div class="phases mt-6" role="list" aria-label="NIST SP 800-115 Phases">
+    <div class="phase" role="listitem"><p class="phase-k">Planning</p><p class="phase-t">Read the acknowledgements and terms, then preview the scan with <code>--dry-run</code>.</p></div>
+    <div class="phase" role="listitem"><p class="phase-k">Discovery</p><p class="phase-t">A read-only scan of this machine, checked against known weak settings and advisories.</p></div>
+    <div class="phase" role="listitem"><p class="phase-k">Reporting</p><p class="phase-t">HTML, JSON, SARIF and Markdown reports in a private, dated folder.</p></div>
+  </div>
+  <p class="muted mt-3">Phases follow NIST SP 800-115. This is a self-assessment, not a penetration test: no Attack phase, no exploit code, and it is designed to look only at the machine it runs on.</p>
+  <div class="folds mt-8">
+<details class="fold"><summary><h3>Choosing a Version</h3>{{icon "chevron-down"}}</summary><div class="fold-body">
+<p>The installer takes the newest release. To install an exact one, name it. See <a href="whats-new.html">What's New</a> for the releases and <a href="channels.html">Release Gates</a> for the evidence behind each.</p>
 <pre class="term">curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/install.sh | sh -s -- --version v{{$d.CiteVersion}}</pre>
   <p>The installer downloads only over HTTPS with TLS 1.2 or newer, including redirects. When <code>cosign</code> is missing, Download Only continues with the checksum alone and says so; to refuse installation unless the Sigstore signature is verified, set <code>OPENVAPT_REQUIRE_SIGNATURE=1</code>. On the checksum alone the installer does not execute the downloaded binary, not even to print its version. Download and Scan (<code>--run</code>) and the installer's <code>--dry-run</code> execute it, so they always need a verified signature unless you set <code>OPENVAPT_ALLOW_UNSIGNED_RUN=1</code>. Piping a script into a shell trusts whoever serves it; if you prefer, download it, read it, then run it:</p>
 <pre class="term">curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/install.sh | OPENVAPT_REQUIRE_SIGNATURE=1 sh
@@ -162,9 +169,9 @@ curl -fsSLo install.sh https://raw.githubusercontent.com/OpenVAPT/openvapt/main/
 less install.sh
 sh install.sh          # Download Only
 sh install.sh --run    # Download and Scan</pre>
-
-  <h3 id="build">Build From Source (Most Transparent)</h3>
-  <p>You run exactly the code you can read, it needs nothing but Go, and building it is part of learning how it works. You need Go 1.26 or newer; <code>go.mod</code> pins the Go 1.26.12 toolchain and Go downloads it automatically if needed.</p>
+</div></details>
+<details class="fold" id="build"><summary><h3>Build From Source (Most Transparent)</h3>{{icon "chevron-down"}}</summary><div class="fold-body">
+<p>You run exactly the code you can read, and building it is part of learning how it works. You need only Go 1.26 or newer; <code>go.mod</code> pins the Go 1.26.12 toolchain and Go downloads it if needed.</p>
 <pre class="term"># 1. Get the source
 git clone https://github.com/OpenVAPT/openvapt.git
 cd openvapt
@@ -185,29 +192,31 @@ CGO_ENABLED=0 go build -trimpath -o openvapt ./cmd/openvapt
 cp ~/Downloads/openvapt-v{{$d.CiteVersion}}-vulndb-snapshot.json.gz internal/vulndb/data/snapshot.json.gz
 make release VERSION=v{{$d.CiteVersion}}
 sha256sum dist/release/openvapt_linux_amd64   # compare with the published SHA256SUMS</pre>
-
-  <h3>Try It Safely First</h3>
+</div></details>
+<details class="fold" open><summary><h3>Try It Safely First</h3>{{icon "chevron-down"}}</summary><div class="fold-body">
 <pre class="term">openvapt demo                    # scans a simulated vulnerable server, in memory
 openvapt scan --dry-run          # preview: fixed operations one by one, the rest by pattern
 openvapt learn                   # the OpenVAPT Academy, offline
 openvapt explain HOST-SSH-001    # documentation for one check{{if $d.Features.Plan}}
 openvapt checks ssh root         # search the checks{{end}}</pre>
-
-  <h3>Scan Your Own Linux Machine</h3>
+</div></details>
+<details class="fold"><summary><h3>Scan Your Own Linux Machine</h3>{{icon "chevron-down"}}</summary><div class="fold-body">
 <pre class="term">sudo ~/.local/bin/openvapt scan</pre>
   <p><code>~/.local/bin</code> is where the installer puts OpenVAPT by default, and sudo on Ubuntu and others does not look there by itself. If it is in a system folder such as <code>/usr/local/bin</code>, <code>sudo openvapt scan</code> is enough.</p>
   <p>Before every scan the tool shows the acknowledgements again and continues only when you type <code>I ACCEPT</code> (or you pass <code>--accept-terms</code> for automation, which counts as the same acceptance). Running as root lets checks read protected files such as <code>/etc/shadow</code>; without root those checks are skipped or marked Incomplete. {{if $d.Features.Released}}Reports go to a new private folder <code>~/openvapt-reports/&lt;UTC time&gt;/</code> in the home folder of the user running the scan, or to the folder you name with <code>--out</code>. With <code>sudo</code> that is the home folder sudo sets, usually root's; when sudo keeps your own home folder, the reports are given back to you. After the scan OpenVAPT lists every report file and how to open the HTML report.{{else}}With {{$d.Features.Current}}, reports go to a new private folder <code>openvapt-report-&lt;time&gt;</code> in the folder you run the scan from, or to the folder you name with <code>--out</code> (for example <code>sudo openvapt scan --out ~/openvapt-report</code>). After the scan OpenVAPT lists every report file; open <code>report.html</code> in any web browser.{{end}} Exit codes: 0 success, 2 invalid arguments, 3 Critical or High findings, 4 incomplete coverage, 5 scan errors, 6 report write failure.</p>
   {{if not $d.Features.Released}}<div class="alert alert-info mt-3">{{icon "info"}}<span><strong>Arrives in the next release.</strong> The default report folder <code>~/openvapt-reports/&lt;UTC time&gt;/</code>, <code>--open</code> to open the HTML report, and <code>openvapt cite</code> to print the citation for your exact version.</span></div>{{end}}
-
-  {{if $d.Features.Plan}}<h3>Fix, Then Scan Again</h3>
+</div></details>
+{{if $d.Features.Plan}}<details class="fold"><summary><h3>Fix, Then Scan Again</h3>{{icon "chevron-down"}}</summary><div class="fold-body">
 <pre class="term">openvapt plan &lt;report folder&gt;               # what to fix first, how, and how to verify it
 openvapt scan --baseline &lt;report folder&gt;    # after fixing: what is fixed, new or still open</pre>
-  <p>Read the report as the user who ran the scan. OpenVAPT changes nothing on your machine, so you make each fix yourself. A check that could not decide the second time is listed as Not Confirmed, never as Fixed. Run the second scan the same way as the first, with <code>sudo</code> or without.</p>{{end}}
-
-  <h3>Cite OpenVAPT</h3>
-  <p>If OpenVAPT helps your coursework, thesis, paper or project, please cite the version you used (<code>openvapt version</code>). Copy a ready-made reference from <a href="cite.html">How to Cite OpenVAPT</a>{{if not $d.Features.Released}} or the <a href="CITATION.cff">CITATION.cff</a> file{{end}}, or read <a href="legal/citing.html">Citing OpenVAPT</a>.{{if $d.Features.Released}} <code>openvapt cite</code> prints the citation for your exact build.{{end}}</p>
-
-  <h3>Uninstall</h3>
-  <p>OpenVAPT installs only its own binary and, when the installer verified its signature, a small marker file beside it. Delete both (<code>rm -f ~/.local/bin/openvapt ~/.local/bin/.openvapt.verified</code>, or the same names in <code>/usr/local/bin</code> if you installed as root) and your report folders ({{if $d.Features.Released}}<code>~/openvapt-reports</code>{{else}}each <code>openvapt-report-&lt;time&gt;</code> folder, or the folders you chose with <code>--out</code>{{end}}). Reports are signed by default, so also delete <code>~/.config/openvapt/report-key</code>; after scans with sudo, the key and the reports are usually in root's home folder.</p>
+  <p>Read the report as the user who ran the scan. OpenVAPT changes nothing on your machine, so you make each fix yourself. A check that could not decide the second time is listed as Not Confirmed, never as Fixed. Run the second scan the same way as the first, with <code>sudo</code> or without.</p>
+</div></details>{{end}}
+<details class="fold"><summary><h3>Cite OpenVAPT</h3>{{icon "chevron-down"}}</summary><div class="fold-body">
+<p>If it helps your coursework, thesis, paper or project, please cite the version you used (<code>openvapt version</code>). Copy a reference from <a href="cite.html">How to Cite OpenVAPT</a>{{if not $d.Features.Released}} or the <a href="CITATION.cff">CITATION.cff</a> file{{end}}, or read <a href="legal/citing.html">Citing OpenVAPT</a>.{{if $d.Features.Released}} <code>openvapt cite</code> prints the citation for your exact build.{{end}}</p>
+</div></details>
+<details class="fold"><summary><h3>Uninstall</h3>{{icon "chevron-down"}}</summary><div class="fold-body">
+<p>OpenVAPT installs only its own binary and, when the installer verified its signature, a small marker file beside it. Delete both (<code>rm -f ~/.local/bin/openvapt ~/.local/bin/.openvapt.verified</code>, or the same names in <code>/usr/local/bin</code> if you installed as root) and your report folders ({{if $d.Features.Released}}<code>~/openvapt-reports</code>{{else}}each <code>openvapt-report-&lt;time&gt;</code> folder, or the folders you chose with <code>--out</code>{{end}}). Reports are signed by default, so also delete <code>~/.config/openvapt/report-key</code>; after scans with sudo, the key and the reports are usually in root's home folder.</p>
+</div></details>
+  </div>
 </section>
 {{end}}

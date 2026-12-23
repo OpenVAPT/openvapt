@@ -1,83 +1,117 @@
 {{define "content"}}{{$d := .Data}}
 <section class="hero">
-  <span class="tag tag-plain mb-6 whitespace-normal">Academic &middot; Non-Commercial &middot; Built by AI Cybersecurity Engineers &middot; Source-Available &middot; Free</span>
-  <h1>See Exactly How a Vulnerability Assessment Tool Works</h1>
-  <p class="lead mb-8">Read every line, then run it on your own Linux server to find and rate weaknesses and see how to fix them. Free for your own use, 100% at your own risk.</p>
-  <div class="flex flex-wrap gap-3">
-    <a class="btn btn-primary" href="how-it-works.html">{{icon "code-xml"}}Read the Code</a>
-    <a class="btn btn-default" href="download.html">{{icon "download"}}Download</a>
+  <h1>A Free Vulnerability Assessment Tool for Your Own Servers</h1>
+  <p class="lead mb-8">Free to use on your own personal, private and production Linux servers. Provided as is, 100% at your own risk.</p>
+  <div class="flex flex-wrap justify-center gap-3">
+    <a class="btn btn-primary" href="download.html">{{icon "download"}}Download</a>
+    <a class="btn btn-default" href="how-it-works.html">{{icon "code-xml"}}See How It Works</a>
   </div>
 </section>
+
+<div class="field-box">
+  <div id="field" class="field-root">
+    <div class="field-still">
+      <div><span class="field-n">{{$d.Counts.host}}</span><span class="field-l">Server</span></div>
+      <div><span class="field-n">{{$d.Counts.network}}</span><span class="field-l">Network</span></div>
+      <div><span class="field-n">{{$d.Counts.web}}</span><span class="field-l">Web Apps</span></div>
+    </div>
+  </div>
+  <script type="application/json" id="field-data">{{json $d.Field}}</script>
+</div>
 
 {{template "walkthrough" .}}
 
-<section class="mt-20 grid grid-cols-2 gap-8 border-y border-line-2 py-10 md:grid-cols-4">
-  <div><div class="stat-title">Checks, Each Cited</div><div class="stat-value">{{$d.Counts.total}}</div></div>
-  <div><div class="stat-title">Bytes Sent Off the Machine, by Design</div><div class="stat-value">0</div></div>
-  <div><div class="stat-title">Third-Party Go Modules</div><div class="stat-value">0</div></div>
-  <div><div class="stat-title">Machines in Scope</div><div class="stat-value">1</div></div>
+<section class="sec">
+  <h2>Free to Use, From Home Lab to Production</h2>
+  <p class="lead">Personal or business, for servers you own or control. Nothing to pay, no account, no licence key.</p>
+  <div class="uses">
+    <div>{{icon "house"}}<h3>Personal Servers</h3><p>Your website, home lab, hobby project or rented virtual server.</p></div>
+    <div>{{icon "lock-keyhole"}}<h3>Private Servers</h3><p>Internal systems on your own network, not open to the public.</p></div>
+    <div>{{icon "building-2"}}<h3>Production Servers</h3><p>Your organisation's live commercial servers, with its authorisation.</p></div>
+    <div>{{icon "graduation-cap"}}<h3>Learning and Teaching</h3><p>Lessons, a safe simulated server, and every check explained.</p></div>
+  </div>
+  <p class="muted mt-8">For your own use only: you may not sell it, or use it to provide services to anyone else. Try it on a non-production system first, and keep backups.</p>
 </section>
 
-<h2>Every Line Is Public</h2>
-<p class="lead">This excerpt is read from the repository when the site is built, so it always matches the commit in the footer.</p>
-<div class="min-w-0">{{template "cite" (index (index $d.Walkthrough 0).Cites 1)}}</div>
+{{template "asis" .}}
 
-<h2>What OpenVAPT Is, and Is Not</h2>
-<div class="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-{{range $i, $p := $d.Pillars}}<div class="{{if ge $i 5}}rounded-card border border-red-3 bg-red-1 p-5{{else if eq $i 4}}rounded-card border border-blue-2 bg-blue-1 p-5{{else}}card p-5{{end}}">
-  <h3 class="mt-0 text-[17px]">{{$p.Title}}</h3><p class="m-0 text-[15px] text-ink-2">{{$p.Text}}</p></div>
-{{end}}
-<a href="download.html#acknowledge" class="card flex flex-col justify-between p-5 hover:no-underline hover:border-blue-5"><h3 class="mt-0 text-[17px] text-blue-7">Read and Accept Before Use</h3><p class="m-0 text-[15px] text-ink-2">Ten short statements every user accepts before downloading, and again before every scan.</p></a>
-</div>
+<section class="sec stats">
+  <div><div class="stat-value">{{$d.Counts.total}}</div><div class="stat-title">Checks, Each Cited</div></div>
+  <div><div class="stat-value">0</div><div class="stat-title">Bytes Sent Off the Machine, by Design</div></div>
+  <div><div class="stat-value">0</div><div class="stat-title">Third-Party Go Modules</div></div>
+  <div><div class="stat-value">1</div><div class="stat-title">Machines in Scope</div></div>
+</section>
 
-<h2>Learn VAPT From Theory to Application</h2>
-<div class="card-layer flex flex-wrap items-center justify-between gap-4">
-  <p class="m-0 max-w-[62ch] text-ink-2">The free OpenVAPT Academy has {{len $d.Modules}} modules across Foundations, Practitioner and Applied levels. Each one links theory to real checks, with a hands-on lab and a self-check quiz, online or offline with <code>openvapt learn</code>.</p>
-  <a class="btn btn-primary" href="academy/">{{icon "graduation-cap"}}Start the Academy</a>
-</div>
+<section class="sec">
+  <h2>Every Line Is Public</h2>
+  <p class="lead mb-10">Read from the repository at build time, so it always matches the commit in the footer.</p>
+  <div class="min-w-0">{{template "cite" (index (index $d.Walkthrough 0).Cites 1)}}</div>
+</section>
 
-<h2>What It Covers</h2>
-<div class="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
-  <div class="card">
-    <div class="card-icon">{{icon "server"}}</div>
-    <h3>Server <span class="muted">({{$d.Counts.host}} Checks)</span></h3>
-    <p class="text-ink-2">Operating system support and pending security updates, SSH daemon settings, accounts and sudo rules, permissions on sensitive files and cron, SUID programs, kernel hardening, systemd service hardening, containers, logging, auditing and time sync.</p>
+<section class="sec">
+  <h2>The Project in Plain Words</h2>
+  <div class="pillars">
+  {{range $i, $p := $d.Pillars}}<div class="pillar">{{pillarIcon $i}}<h3>{{$p.Title}}</h3><p>{{lede $p.Text}}</p>{{with rest $p.Text}}<details class="more"><summary>More<span class="sr-only"> About {{$p.Title}}</span>{{icon "chevron-down"}}</summary><p>{{.}}</p></details>{{end}}</div>
+  {{end}}<a href="download.html#acknowledge" class="pillar pillar-go">{{icon "circle-check"}}<h3>Read and Accept Before Use</h3><p>Ten short statements, accepted before downloading and again before every scan.</p></a>
   </div>
-  <div class="grid gap-6">
-    <div class="card">
-      <div class="card-icon">{{icon "network"}}</div>
-      <h3>Network <span class="muted">({{$d.Counts.network}})</span></h3>
-      <p class="m-0 text-ink-2">Listening ports read from the kernel, exposed databases and application servers, cleartext services, firewall rules compared with what is listening, TLS versions and certificates.</p>
-    </div>
-    <div class="card">
-      <div class="card-icon">{{icon "globe"}}</div>
-      <h3>Web Apps <span class="muted">({{$d.Counts.web}})</span></h3>
-      <p class="m-0 text-ink-2">Security headers, cookies, HTTPS redirects, exposed .git, .env and backups, directory listing, PHP, Tomcat, Node.js and Python settings, and WordPress, Joomla and Drupal hardening.</p>
+</section>
+
+<section class="sec">
+  <div class="panel sec-mid">
+    <h2>Learn VAPT From Theory to Application</h2>
+    <p class="lead mb-8">{{len $d.Modules}} free modules: Foundations, Practitioner, Applied. Each links theory to real checks, with a lab and a quiz. Online, or offline with <code>openvapt learn</code>.</p>
+    <a class="btn btn-primary" href="academy/">{{icon "graduation-cap"}}Start the Academy</a>
+    <div class="rows" aria-hidden="true">
+      <div>{{range $i, $m := $d.Modules}}{{if lt $i 16}}<span>{{$m.Title}}</span>{{end}}{{end}}</div>
+      <div>{{range $i, $m := $d.Modules}}{{if and (ge $i 16) (lt $i 32)}}<span>{{$m.Title}}</span>{{end}}{{end}}</div>
     </div>
   </div>
-</div>
+</section>
 
-<div class="card mt-6"><div class="flex flex-wrap items-baseline justify-between gap-2"><h3 class="mt-0">Checks by Control Category and Severity</h3><a href="coverage.html">Open the Coverage Dashboard</a></div><div id="chart-catsev" class="h-[400px] w-full" role="img" aria-label="Stacked bar chart of checks per control category by severity"></div>{{chartTable $d.ChartData "matrix" "Checks by Control Category and Severity"}}</div>
-<script type="application/json" id="chart-data">{{json $d.ChartData}}</script>
-
-<h2>Identify, Evaluate, Fix, Verify</h2>
-<div class="steps">
-  <div class="step"><span class="step-dot">1</span><div><b>Identify</b><p>Read-only collectors examine configuration, the kernel and local websites.</p></div></div>
-  <div class="step"><span class="step-dot">2</span><div><b>Evaluate</b><p>Each finding gets a CVSS v3.1 rating, redacted evidence and the reason it matters.</p></div></div>
-  <div class="step"><span class="step-dot">3</span><div><b>Fix</b><p>Exact remediation steps citing OWASP, NIST, CWE and vendor manuals.</p></div></div>
-  <div class="step"><span class="step-dot">4</span><div><b>Verify</b><p>A command to confirm the fix, and a diff showing what changed between scans.</p></div></div>
-</div>
-
-<h2>See a Real Report</h2>
-<div class="card-layer flex flex-wrap items-center justify-between gap-4">
-  <p class="m-0 text-ink-2">Produced by the actual engine scanning a simulated, deliberately misconfigured server, and the same server after the fixes. The website build makes these reports, so they name an unreleased build and use a small set of test vulnerability data.</p>
-  <div class="flex flex-wrap gap-3">
-    <a class="btn btn-default" href="sample/vulnerable/report.html">{{icon "file-text"}}Vulnerable Server Report</a>
-    <a class="btn btn-default" href="sample/hardened/report.html">{{icon "circle-check"}}Hardened Server Report</a>
+<section class="sec">
+  <h2>What It Covers</h2>
+  <div class="covers">
+    <div class="cover cover-main">
+      <div>{{icon "server"}}<h3>Server <span class="muted">({{$d.Counts.host}} Checks)</span></h3></div>
+      <ul class="chips"><li>OS Support</li><li>Security Updates</li><li>SSH</li><li>Accounts</li><li>Sudo Rules</li><li>Sensitive File Permissions</li><li>Cron Permissions</li><li>SUID Programs</li><li>Kernel Hardening</li><li>systemd Hardening</li><li>Containers</li><li>Logging</li><li>Auditing</li><li>Time Sync</li></ul>
+    </div>
+    <div class="cover">
+      {{icon "network"}}<h3>Network <span class="muted">({{$d.Counts.network}})</span></h3>
+      <ul class="chips"><li>Listening Ports, Read From the Kernel</li><li>Exposed Databases</li><li>Exposed Application Servers</li><li>Cleartext Services</li><li>Firewall Rules Against Open Ports</li><li>TLS Versions</li><li>Certificates</li></ul>
+    </div>
+    <div class="cover">
+      {{icon "globe"}}<h3>Web Apps <span class="muted">({{$d.Counts.web}})</span></h3>
+      <ul class="chips"><li>Security Headers</li><li>Cookies</li><li>HTTPS Redirects</li><li>Exposed .git, .env and Backups</li><li>Directory Listing</li><li>PHP</li><li>Tomcat</li><li>Node.js</li><li>Python</li><li>WordPress</li><li>Joomla</li><li>Drupal</li></ul>
+    </div>
   </div>
-</div>
+  <div class="cover mt-3"><div class="mb-6 flex flex-wrap items-baseline justify-between gap-2"><h3 class="mb-0">Checks by Control Category and Severity</h3><a href="coverage.html">Open the Coverage Dashboard</a></div><div id="chart-catsev" class="h-[400px] w-full" role="img" aria-label="Stacked bar chart of checks per control category by severity"></div>{{chartTable $d.ChartData "matrix" "Checks by Control Category and Severity"}}</div>
+  <script type="application/json" id="chart-data">{{json $d.ChartData}}</script>
+</section>
 
-<h2>Built to Be Read</h2>
-<p>The website is generated from the source code. Each <a href="checks/">check page</a> shows the real file it lives in, with line numbers and a link to that exact commit on GitHub. The <a href="how-it-works.html">walkthrough</a> explains every module, and the <a href="standards.html">standards page</a> maps the work to NIST SP 800-115, CVSS, OWASP and CWE.</p>
-<div class="alert alert-warn mt-6" role="note">{{icon "triangle-alert"}}<span><strong>Your machine, your use, your risk.</strong> Anyone, individuals and companies alike, may download and use OpenVAPT free of charge on their own computers and servers, for their own personal or business use. You may not sell it or use it to provide services. You use it 100% at your own risk and accept every consequence. <a href="download.html#acknowledge">Read and accept the acknowledgements</a>.</span></div>
+<section class="sec">
+  <h2>Identify, Evaluate, Fix, Verify</h2>
+  <div class="flow">
+    <div><span>1</span><b>Identify</b><p>Read-only checks of configuration, the kernel and local websites.</p></div>
+    <div><span>2</span><b>Evaluate</b><p>A CVSS v3.1 rating, redacted evidence and why it matters.</p></div>
+    <div><span>3</span><b>Fix</b><p>Exact steps, citing OWASP, NIST, CWE and vendor manuals.</p></div>
+    <div><span>4</span><b>Verify</b><p>A command to confirm the fix, and a diff between scans.</p></div>
+  </div>
+</section>
+
+<section class="sec">
+  <div class="panel">
+    <h2 class="mt-0">See a Real Report</h2>
+    <p class="lead mb-10 max-w-[62ch]">The real engine scans a simulated, deliberately misconfigured server, then the same server after the fixes.</p>
+    <div class="grid gap-3 md:grid-cols-2">
+      <a class="report" href="sample/vulnerable/report.html">Vulnerable Server Report{{icon "file-text"}}</a>
+      <a class="report" href="sample/hardened/report.html">Hardened Server Report{{icon "circle-check"}}</a>
+    </div>
+    <p class="muted mb-0 mt-6">Made by the website build, so they name an unreleased build and use a small set of test vulnerability data.</p>
+  </div>
+</section>
+
+<section class="sec sec-mid">
+  <h2>Built to Be Read</h2>
+  <p class="lead max-w-[62ch]">This site is generated from the source code. Every <a href="checks/">check page</a> shows its real file, line numbers and exact commit on GitHub. The <a href="how-it-works.html">walkthrough</a> explains every module. The <a href="standards.html">standards page</a> maps it all to NIST SP 800-115, CVSS, OWASP and CWE.</p>
+</section>
 {{end}}

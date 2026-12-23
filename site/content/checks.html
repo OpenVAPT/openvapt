@@ -1,6 +1,6 @@
 {{define "content"}}{{$d := .Data}}
 <h1>Check Catalogue</h1>
-<p class="lead">Every check OpenVAPT runs, generated from the code. Sort, filter or search, then open a check to see its rationale, detection logic, fix, references, standards mapping and full source.</p>
+<p class="lead">Every check OpenVAPT runs, generated from the code. Open one for its rationale, detection logic, fix, references, standards mapping and full source.</p>
 <div class="filters" role="search">
   <div class="field"><label for="q">Search Checks</label><input id="q" type="search" autocomplete="off"></div>
   <div class="field"><label for="domain">Domain</label><select id="domain"><option value="">All Domains</option><option value="host">Server</option><option value="network">Network</option><option value="web">Web Apps</option></select></div>
@@ -21,7 +21,8 @@
 {{end}}<tr id="no-match" hidden><td colspan="5" class="muted">No checks match. Clear a filter or change the search.</td></tr>
 </tbody></table></div>
 <h2 id="dataset">{{icon "file-down"}} Dataset</h2>
-<p>The whole catalogue is published as one JSON file, generated from the code at every build: id, title, domain, severity, CVSS v3.1 vector, control category with its CIS Controls v8.1 and NIST CSF 2.0 mapping, CWE, OWASP Top 10:2025, ASVS 5.0.0, WSTG v4.2 and NIST SP 800-53 identifiers, the Academy modules that teach each check, and a permalink to the source file at this commit.</p>
+<p>The whole catalogue as one JSON file, generated from the code at every build.</p>
+<ul class="chips mb-6"><li>ID</li><li>Title</li><li>Domain</li><li>Severity</li><li>CVSS v3.1 Vector</li><li>Control Category</li><li>CIS Controls v8.1</li><li>NIST CSF 2.0</li><li>CWE</li><li>OWASP Top 10:2025</li><li>ASVS 5.0.0</li><li>WSTG v4.2</li><li>NIST SP 800-53</li><li>Academy Modules</li><li>Source Permalink at This Commit</li></ul>
 <div class="flex flex-wrap gap-3">
   <a class="btn btn-default" href="catalogue.json">{{icon "download"}}catalogue.json</a>
   <a class="btn btn-default" href="../llms-full.txt">{{icon "file-text"}}llms-full.txt (Plain Text)</a>

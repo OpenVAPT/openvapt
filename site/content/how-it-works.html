@@ -1,6 +1,6 @@
 {{define "content"}}{{$d := .Data}}
 <h1>How OpenVAPT Is Built</h1>
-<p class="lead">A walk through the source, module by module. Every excerpt is read from the repository when this site is built, so line numbers and links always match the commit in the footer.</p>
+<p class="lead">The source, module by module. Every excerpt is read from the repository at build time, so lines and links always match the commit in the footer.</p>
 {{template "walkthrough" .}}
 <h2>The Source, Module by Module</h2>
 <div class="grid gap-10 lg:grid-cols-[240px_minmax(0,1fr)]">
@@ -11,15 +11,15 @@
   <div class="min-w-0">
     <div class="card-layer">
       <h2 class="mt-0 mb-2 text-[1.25rem] leading-[1.4]">Design in One Paragraph</h2>
-      <p class="m-0">Checks are small Go files that describe one weakness and how to detect it. They never touch the operating system directly. Instead they receive a read-only <code>System</code>, whose network access is confined by the scope guard to this machine. The engine runs the checks, redacts secrets and writes the report to the local disk. The same checks run against simulated lab servers in the tests: all but three informational checks must fail on the vulnerable server, and none may fail on the hardened one.</p>
+      <p class="m-0">Each check is a small Go file: one weakness, and how to detect it. It never touches the operating system directly, only a read-only <code>System</code> whose network access the scope guard confines to this machine. The engine runs the checks, redacts secrets and writes the report to the local disk. In the tests, all but three informational checks must fail on the simulated vulnerable server, and none may fail on the hardened one.</p>
     </div>
-    {{range $d.Walkthrough}}
+    {{range $i, $w := $d.Walkthrough}}
     <section class="mt-14 border-t border-line-2 pt-8" id="{{slug .Path}}">
       <p class="muted m-0 font-mono"><a href="{{blob .Path}}" rel="noreferrer">{{.Path}}</a></p>
       <h2 class="mt-2">{{.Name}}</h2>
       <p>{{.Purpose}}</p>
-      {{with .Points}}<ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
-      {{range .Cites}}{{template "cite" .}}{{end}}
+      {{with .Points}}<details class="more"><summary>Key Points{{icon "chevron-down"}}</summary><ul>{{range .}}<li>{{.}}</li>{{end}}</ul></details>{{end}}
+      <details class="more"{{if eq $i 0}} open{{end}}><summary>Show the Code{{icon "chevron-down"}}</summary><div>{{range .Cites}}{{template "cite" .}}{{end}}</div></details>
     </section>
     {{end}}
   </div>

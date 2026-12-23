@@ -32,8 +32,10 @@ The openvapt.com website self-hosts these files, vendored by `site/scripts/vendo
 | Apache ECharts | Charts | Apache-2.0 (see its NOTICE) |
 | ZRender 6.1.0, bundled inside echarts.min.js | ECharts rendering engine | BSD 3-Clause, (c) 2017 Baidu Inc. |
 | d3.js-derived code, bundled inside echarts.min.js | Treemap, tree and force layouts and number utilities | BSD 3-Clause, (c) 2010-2016 Mike Bostock |
+| React, React DOM and Scheduler, bundled inside field.js | The interactive check chart on the home page | MIT, (c) Meta Platforms, Inc. and affiliates |
 | Lucide (lucide-static) | Icons, inlined as SVG at build time | ISC; icons derived from Feather are also MIT, (c) 2013-present Cole Bemis |
 | IBM Plex Sans and IBM Plex Mono | Typography | SIL Open Font License 1.1 |
+| esbuild and TypeScript | Build-time bundling and type checking of the home page chart; not shipped | MIT; Apache-2.0 |
 | Tailwind CSS | Build-time CSS generation; its preflight base styles are embedded in the generated site.css | MIT, (c) Tailwind Labs, Inc. |
 
 The design follows the public design guidance of Ant Design (MIT) and IBM Carbon (Apache-2.0); no code from those libraries is shipped.

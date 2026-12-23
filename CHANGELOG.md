@@ -4,6 +4,15 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- Website: a comparison of OpenVAPT with twelve similar tools, free and commercial, read from each maker's own website, with a side-by-side view and the sources.
+
+### Changed
+
+- OpenVAPT now says plainly that it is free for personal and business use on your own servers, including production servers, and what is not provided with it: no warranty or guarantee, no service level, no support obligation, no indemnity and no insurance cover. It must not be used on high-risk systems, such as medical, aviation, nuclear, transport control or industrial safety systems. Own use already covered business use; selling it or providing services with it is still not allowed. Legal documents: EULA 2.9, Disclaimer 2.1, Acceptable Use Policy 1.7, acknowledgements 2.0.
+- Website redesigned: simpler, lighter pages with fewer words, where the details open one click away. The home page chart uses React, self-hosted like every other library.
+
 ### Security
 
 - Until 2026-12-23, the OpenVAPT installer passed any signature bundle to the cosign on your machine. cosign up to 3.1.2 and 2.6.4 can accept an old-format bundle without checking who signed it (GHSA-fx35-mq7g-6g98). The installer is now designed to refuse such bundles for every cosign version.

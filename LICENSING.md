@@ -1,13 +1,13 @@
 # Licence
 
-Version 2.3, effective 2026-10-14. Drafted by an AI Cybersecurity Engineer and reviewed by a separate AI system acting as the project's legal reviewer; no human lawyer drafted or reviewed it. This page summarises the licence; the file `LICENSE` is the legal text and prevails. On 2026-12-23 this page received factual corrections (the citation styles in `CITING.md`, the licence before the first release, what we mean by "open", and where sources and tools are credited); no right or obligation changed, and the version number is unchanged.
+Version 2.3, effective 2026-10-14. Drafted by an AI Cybersecurity Engineer and reviewed by a separate AI system acting as the project's legal reviewer; no human lawyer drafted or reviewed it. This page summarises the licence; the file `LICENSE` is the legal text and prevails. On 2026-12-23 this page received factual corrections (the citation styles in `CITING.md`, the licence before the first release, what we mean by "open", and where sources and tools are credited, what own use covers, including production servers, and React among the website's libraries); no right or obligation changed, and the version number is unchanged.
 
 ## In Short
 
-OpenVAPT is **academic, non-commercial, open, source-available code built by AI Cybersecurity Engineers, free to download and use, for your own personal or business use, 100% at your own risk.**
+OpenVAPT is **free for your own personal, business and academic use, on your own servers, including production: non-commercial, open, source-available code built by AI Cybersecurity Engineers, provided as is, 100% at your own risk.**
 
 - **Free for anyone** to download, read, study, modify and run, including companies.
-- **Own use only**: download it to your own server for personal testing, or use it to test your own company's servers with your company's authorisation.
+- **Own use only**: run it on your own servers for your own purposes, or on your organisation's servers with its authorisation, including production servers.
 - **No services, no selling, no Commercial Exploitation**: you may not sell it, put it in a product, or provide any service to others with anything from or produced by OpenVAPT (no consulting, no scanning for clients, no hosted service, no reselling reports), paid or unpaid.
 - **Not a business**: the project sells nothing and accepts no payments or donations.
 - **Credit us, cite us**: if you copy, quote, adapt or present any OpenVAPT material, you must credit OpenVAPT; and we ask everyone to cite OpenVAPT in papers, theses, coursework, presentations and projects it helped (see `CITING.md`).
@@ -42,7 +42,7 @@ The source code is fully public, for everyone to read and review, and you may mo
 
 ## Third-Party Code
 
-The compiled program contains OpenVAPT's own code, the Go standard library (BSD 3-Clause licence) and, in release builds, an embedded snapshot of public vulnerability advisory data (OSV ecosystem exports and the CISA Known Exploited Vulnerabilities catalogue). The advisory data belongs to its publishers and is used under their terms, listed in `THIRD_PARTY_NOTICES.md`; the snapshot in the source repository is a small test fixture. The website also uses self-hosted copies of AG Grid Community (MIT), Apache ECharts (Apache-2.0), Lucide icons (ISC) and the IBM Plex fonts (SIL Open Font License 1.1). Each component's own licence applies to that component and is listed in `THIRD_PARTY_NOTICES.md`. The sources and tools used are credited in `CREDITS.md` and `SOURCES.md`.
+The compiled program contains OpenVAPT's own code, the Go standard library (BSD 3-Clause licence) and, in release builds, an embedded snapshot of public vulnerability advisory data (OSV ecosystem exports and the CISA Known Exploited Vulnerabilities catalogue). The advisory data belongs to its publishers and is used under their terms, listed in `THIRD_PARTY_NOTICES.md`; the snapshot in the source repository is a small test fixture. The website also uses self-hosted copies of AG Grid Community (MIT), Apache ECharts (Apache-2.0), React (MIT), Lucide icons (ISC) and the IBM Plex fonts (SIL Open Font License 1.1). Each component's own licence applies to that component and is listed in `THIRD_PARTY_NOTICES.md`. The sources and tools used are credited in `CREDITS.md` and `SOURCES.md`.
 
 ## Built by AI Cybersecurity Engineers, and Copyright
 

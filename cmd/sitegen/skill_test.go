@@ -21,7 +21,7 @@ func TestSkillPage(t *testing.T) {
 	}
 	for _, p := range skillParts {
 		id := strings.TrimSuffix(filepath.Base(p.file), ".md")
-		if !strings.Contains(html, `<section id="`+id+`">`) || !strings.Contains(html, `href="#`+id+`"`) {
+		if !strings.Contains(html, `<details class="fold" id="`+id+`">`) || !strings.Contains(html, `href="#`+id+`"`) {
 			t.Errorf("section or contents link for %s missing", id)
 		}
 	}

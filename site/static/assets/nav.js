@@ -25,6 +25,19 @@
     e.stopImmediatePropagation(); // one Escape closes one thing, not the Cite panel too
     if (inside) m.querySelector('summary').focus();
   });
+  // A link to something inside a closed row opens the row first.
+  function reveal() {
+    var id = location.hash.slice(1), el;
+    try { el = id && document.getElementById(decodeURIComponent(id)); } catch (e) { return; }
+    if (!el) return;
+    var opened = false;
+    for (var n = el; n; n = n.parentElement) {
+      if (n.tagName === 'DETAILS' && !n.open) { n.open = true; opened = true; }
+    }
+    if (opened) el.scrollIntoView();
+  }
+  window.addEventListener('hashchange', reveal);
+  reveal();
   // The Back button can restore a page with its menu still open.
   window.addEventListener('pageshow', function (e) { if (e.persisted) closeAll(); });
 })();

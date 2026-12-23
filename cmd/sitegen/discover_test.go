@@ -18,7 +18,7 @@ import (
 func TestMarkdownTwins(t *testing.T) {
 	for path, want := range map[string]string{
 		"checks/HOST-SSH-001.html": "checks/HOST-SSH-001.md", "academy/f1.html": "academy/f1.md",
-		"faq.html": "faq.md", "glossary.html": "glossary.md",
+		"faq.html": "faq.md", "glossary.html": "glossary.md", "compare.html": "compare.md",
 		"checks/index.html": "", "academy/index.html": "", "academy/worksheet-f1.html": "", "academy/key-f1.html": "",
 		"legal/eula.html": "", "index.html": "", "download.html": "",
 	} {
@@ -46,6 +46,14 @@ func TestMarkdownTwins(t *testing.T) {
 	}
 	if f := faqMarkdown("2026-10-14"); !strings.Contains(f, "## "+faqs[0].Q) || !strings.Contains(f, faqs[0].A) {
 		t.Error("FAQ twin lacks the first entry")
+	}
+	cm := compareMarkdown("2026-12-23")
+	for _, g := range compareGroups() {
+		for _, tool := range g.Tools {
+			if !strings.Contains(cm, "### "+tool.Name+"\n") {
+				t.Errorf("comparison twin lacks %s", tool.Name)
+			}
+		}
 	}
 }
 

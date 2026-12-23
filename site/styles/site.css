@@ -1,9 +1,11 @@
-/* openvapt.com design system, 2026-10 redesign
-   Calm, near-monochrome editorial language: white canvas, near-black ink, soft greys,
-   one restrained blue accent, hairline borders, large rounded media cards and very large
-   type with tight tracking. Component behaviour keeps Ant Design 5 states and Carbon data
-   density for tables. IBM Plex (SIL OFL 1.1) stays the only typeface.
-   Built with Tailwind CSS v4. Light theme only. Fonts are self-hosted. */
+/* openvapt.com design system, 2026-12 redesign
+   A quiet product-page language: white canvas, soft grey panels, near-black ink, one blue
+   accent, very large headings, wide spacing. Panels carry the structure, not borders.
+   Type is the reader's own system font (San Francisco, Segoe); IBM Plex (SIL OFL 1.1,
+   self-hosted) is used where the system has neither, and for all code.
+   Motion: sections rise as they scroll in and pages cross-fade, in plain CSS. Nothing is
+   hidden where that is unsupported, printed, or turned off by the reader.
+   Built with Tailwind CSS v4. Light theme only. Nothing sticks or floats. */
 @import "tailwindcss";
 @source "../templates";
 @source "../content";
@@ -12,6 +14,7 @@
 @source "../static/assets/academy.js";
 @source "../static/assets/cite.js";
 @source "../static/assets/walkthrough.js";
+@source "../src";
 @source "../../cmd/sitegen";
 
 @font-face{font-family:agGridQuartz;src:url("vendor/ag-grid-quartz.woff2") format("woff2");font-weight:normal;font-display:block}
@@ -24,24 +27,23 @@
 
 @theme {
   /* Primitives: Ant Design 5 palettes */
-  --color-blue-1:#e6f4ff; --color-blue-2:#bae0ff; --color-blue-5:#4096ff; --color-blue-6:#1677ff; --color-blue-7:#0958d9; --color-blue-8:#003eb3;
+  --color-blue-1:#eef5ff; --color-blue-2:#cfe3ff; --color-blue-5:#4c93f5; --color-blue-6:#0a6be0; --color-blue-7:#0a5fc7; --color-blue-8:#084b9e;
   --color-red-1:#fff1f0; --color-red-3:#ffa39e; --color-red-7:#cf1322;
   --color-volcano-1:#fff2e8; --color-volcano-3:#ffbb96; --color-volcano-7:#d4380d; --color-volcano-8:#ad2102;
   --color-gold-1:#fffbe6; --color-gold-3:#ffe58f; --color-gold-7:#d48806; --color-gold-8:#ad6800; --color-gold-9:#874d00;
   --color-geek-1:#f0f5ff; --color-geek-3:#adc6ff; --color-geek-6:#2f54eb;
   --color-green-1:#f6ffed; --color-green-3:#b7eb8f; --color-green-7:#389e0d; --color-green-8:#237804;
   /* Neutrals: Ant colorText / colorBorder family, Carbon gray-10 layer */
-  /* Neutrals: near-monochrome. Contrast on white: ink 18.9:1, ink-2 7.5:1, ink-3 5.3:1 (AA on layer and blue-1 too) */
-  --color-ink:#0d0d0d; --color-ink-2:#4d4d4d; --color-ink-3:#666666;
-  --color-line:#e3e3e3; --color-line-2:#ececec; --color-layer:#f5f5f5; --color-page:#ffffff;
-  --color-night:#0f0f10; --color-night-2:#1b1b1e;
+  /* Neutrals: cool greys. Contrast on the grey panel: ink 15.4:1, ink-2 7.6:1, ink-3 5.0:1 */
+  --color-ink:#1d1d20; --color-ink-2:#4a4a50; --color-ink-3:#66666c;
+  --color-line:#d8d8dd; --color-line-2:#e6e6ea; --color-layer:#f5f5f7; --color-page:#ffffff;
 
-  --font-sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI Variable Display","Segoe UI","IBM Plex Sans",system-ui,sans-serif;
   --font-mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
 
   /* Ant radius scale: controls 6, cards 8 */
-  /* Shape rule: interactive controls are full pills; cards 16px; media and windows 24px */
-  --radius-ctl:999px; --radius-card:16px; --radius-media:24px;
+  /* Shape rule: interactive controls are full pills; cards 20px; full-width panels 32px */
+  --radius-ctl:999px; --radius-card:20px; --radius-media:32px;
   /* Ant control heights */
   --spacing-ctl:32px; --spacing-ctl-lg:40px;
   --shadow-card:none;
@@ -51,20 +53,20 @@
 
 @layer base {
   html{color-scheme:light;-webkit-text-size-adjust:100%}
-  body{@apply bg-page text-ink font-sans antialiased;font-size:16px;line-height:1.6}
+  body{@apply bg-page text-ink font-sans antialiased;font-size:17px;line-height:1.55;letter-spacing:-.011em}
   h1,h2,h3,h4{@apply text-ink font-semibold;letter-spacing:0}
-  h1{font-size:clamp(2.25rem,5.2vw,4rem);line-height:1.06;letter-spacing:-.035em;margin:0 0 20px;max-width:20ch}
-  h2{font-size:clamp(1.625rem,3vw,2.375rem);line-height:1.12;letter-spacing:-.025em;margin:96px 0 20px}
+  h1{font-size:clamp(2.375rem,5.4vw,4.25rem);line-height:1.06;letter-spacing:-.035em;margin:0 0 24px;max-width:22ch;text-wrap:balance}
+  h2{font-size:clamp(1.75rem,3.2vw,2.5rem);line-height:1.12;letter-spacing:-.028em;margin:clamp(72px,9vw,112px) 0 20px;text-wrap:balance}
   h3{font-size:1.25rem;line-height:1.35;letter-spacing:-.01em;margin:32px 0 8px}
   h2>svg{@apply mr-1 inline-block size-6 align-[-3px] text-ink-3}
-  p,li{max-width:72ch}
+  p,li{max-width:70ch;text-wrap:pretty}
   /* The reset removes list markers; put them back for lists in the text */
   main ol{list-style:decimal;padding-left:1.6em}
   main ul{list-style:disc;padding-left:1.4em}
   main li{margin:4px 0}
   main li.sub{margin-left:1.6em}
   a{@apply text-blue-7 no-underline underline-offset-2 hover:text-blue-8 hover:underline}
-  code{@apply font-mono text-[0.86em] bg-layer rounded px-1.5 py-px}
+  code{@apply font-mono text-[0.86em] bg-[#ededf0] rounded-md px-1.5 py-px tracking-normal}
   p code,li code,dd code,td code{overflow-wrap:anywhere}
   /* Long setting names and code blocks must not make a phone page scroll sideways */
   p,li,label{overflow-wrap:anywhere}
@@ -78,13 +80,13 @@
   .wrap{@apply mx-auto w-full max-w-[1312px] px-4 md:px-8}
 
   /* Carbon UI shell header, in normal flow (scrolls away with the page) */
-  .shell{@apply bg-white}
-  .shell-row{@apply relative mx-auto w-full max-w-[1312px] px-4 md:px-8 flex min-h-16 items-center gap-x-4 py-2 lg:gap-x-8}
+  .shell{@apply relative z-20 bg-white}
+  .shell-row{@apply relative mx-auto w-full max-w-[1312px] px-4 md:px-8 flex min-h-14 items-center gap-x-4 py-2 lg:gap-x-8}
   .brand{@apply flex items-center gap-2.5 font-semibold text-ink text-[17px] tracking-[-.01em] hover:no-underline hover:text-ink}
   /* Main menu, wide screens: three drop-downs and one link. A drop-down is a
      disclosure element anchored under its button; it closes on a click away. */
   .nav{@apply hidden lg:flex items-center gap-1}
-  .nav-link,.nav-group>summary{@apply inline-flex h-9 cursor-pointer list-none items-center gap-1 rounded-full px-3.5 text-[15px] font-medium text-ink-2 select-none transition-colors duration-100 hover:bg-layer hover:text-ink hover:no-underline}
+  .nav-link,.nav-group>summary{@apply inline-flex h-9 cursor-pointer list-none items-center gap-1 rounded-full px-3.5 text-[14px] text-ink-2 select-none transition-colors duration-100 hover:bg-layer hover:text-ink hover:no-underline}
   .nav-group>summary::-webkit-details-marker{display:none}
   .nav-link[aria-current],.nav-group>summary.on{@apply text-ink bg-layer}
   .nav-group[open]>summary{@apply bg-line-2 text-ink}
@@ -92,14 +94,14 @@
   .nav .chev,.nav-sheet .chev{@apply inline-flex text-ink-3 transition-transform duration-150}
   .nav .chev svg{@apply size-4}
   .nav-group[open] .chev,.nav-sheet details[open]>summary .chev{@apply rotate-180}
-  .nav-pop{@apply absolute top-full left-0 z-20 mt-2 grid w-[340px] gap-0.5 rounded-card border border-line bg-white p-2 shadow-[0_1px_2px_rgba(15,15,16,.05),0_16px_40px_-12px_rgba(15,15,16,.22)];transform-origin:24px 0;animation:nav-in 160ms var(--ease-spring)}
+  .nav-pop{@apply absolute top-full left-0 z-20 mt-2 grid w-[340px] gap-0.5 rounded-card border border-line bg-white p-2 shadow-[0_1px_2px_rgba(29,29,32,.04),0_24px_60px_-16px_rgba(29,29,32,.24)];transform-origin:24px 0;animation:nav-in 160ms var(--ease-spring)}
   .nav-pop a{@apply block rounded-[10px] px-3 py-2 text-ink hover:bg-layer hover:text-ink hover:no-underline}
   .nav-pop b{@apply block text-[15px] leading-[1.4] font-medium}
   .nav-pop span{@apply block text-[13px] leading-[1.45] text-ink-3}
   .nav-pop a[aria-current]{@apply bg-layer}
   .nav-pop a[aria-current] b{@apply font-semibold}
   @keyframes nav-in{from{opacity:0;transform:translateY(-4px) scale(.98)}}
-  .shell-cta{@apply inline-flex h-9 items-center gap-1.5 rounded-full border border-ink bg-ink px-4 text-[14px] font-medium text-white transition-[background,transform] duration-100 ease-out select-none hover:bg-[#2b2b2b] hover:text-white hover:no-underline active:scale-[.97]}
+  .shell-cta{@apply inline-flex h-9 items-center gap-1.5 rounded-full border border-blue-6 bg-blue-6 px-4 text-[14px] font-medium text-white transition-[background,transform] duration-150 ease-out select-none hover:bg-blue-7 hover:text-white hover:no-underline active:scale-[.97]}
   .shell-cta svg{@apply size-4}
   /* Main menu, small screens: one Menu button and one sheet of 48px rows */
   .nav-small{@apply lg:hidden}
@@ -140,10 +142,10 @@
   .alert-warn svg{@apply text-gold-7}
 
   /* Ant Button */
-  .btn{@apply inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-ctl border px-5 text-[15px] font-medium leading-none transition-[background,border-color,color,transform] duration-100 ease-out select-none hover:no-underline active:scale-[.97]}
+  .btn{@apply inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-ctl border px-5.5 text-[15px] font-medium leading-none transition-[background,border-color,color,transform] duration-100 ease-out select-none hover:no-underline active:scale-[.97]}
   .btn svg{@apply size-4}
-  .btn-primary{@apply bg-ink border-ink text-white hover:bg-[#2b2b2b] hover:border-[#2b2b2b] hover:text-white}
-  .btn-default{@apply bg-white border-line text-ink hover:bg-layer hover:text-ink}
+  .btn-primary{@apply bg-blue-6 border-blue-6 text-white hover:bg-blue-7 hover:border-blue-7 hover:text-white}
+  .btn-default{@apply bg-white border-line text-ink hover:border-ink-3 hover:text-ink}
 
   /* Ant Tag, used for severity */
   .tag{@apply inline-flex items-center rounded-full border px-2 text-[12px] leading-5 font-medium whitespace-nowrap}
@@ -155,39 +157,41 @@
   .tag-plain{@apply bg-layer border-line-2 text-ink-2 font-mono rounded-[12px] py-0.5}
 
   /* Ant Card */
-  .card{@apply rounded-card border border-line-2 bg-white p-6 transition-[border-color,box-shadow] duration-200}
-  a.card:hover{@apply border-line shadow-[0_8px_24px_-12px_rgba(15,15,16,.18)]}
-  .card-layer{@apply rounded-[20px] bg-layer p-6 md:p-8}
+  .card{@apply rounded-card border border-transparent bg-layer p-6 md:p-7;transition:background .3s,box-shadow .4s var(--ease-spring),scale .4s var(--ease-spring)}
+  a.card:hover{@apply bg-white shadow-[0_1px_2px_rgba(29,29,32,.05),0_24px_48px_-20px_rgba(29,29,32,.26)]}
+  @media (hover:hover) and (prefers-reduced-motion:no-preference){a.card:hover{scale:1.012}}
+  a.card:active{scale:.99}
+  .card-layer{@apply rounded-media bg-layer p-6 md:p-10}
   .card h3{@apply mt-0}
-  .card-icon{@apply mb-4 flex size-10 items-center justify-center rounded-[12px] bg-layer text-ink}
-  .card-icon svg{@apply size-5}
+  .card-icon{@apply mb-5 text-blue-6}
+  .card-icon svg{@apply size-8;stroke-width:1.5}
 
   /* Ant Statistic */
   .stat-title{@apply text-[14px] text-ink-3}
-  .stat-value{@apply text-[40px] leading-[1.15] font-semibold tracking-[-.03em] text-ink}
+  .stat-value{@apply text-[44px] md:text-[56px] leading-[1.1] font-semibold tracking-[-.04em] text-ink tabular-nums}
 
   /* Ant Breadcrumb */
   .crumbs{@apply mb-4 flex items-center gap-1 text-[14px] text-ink-3}
   .crumbs svg{@apply size-3.5}
 
   /* Ant Descriptions (bordered) */
-  .desc{@apply grid min-w-0 overflow-hidden rounded-card border border-line-2 text-[15px] grid-cols-[minmax(0,1fr)] md:grid-cols-[220px_minmax(0,1fr)]}
-  .desc dt{@apply bg-layer px-6 py-4 font-medium text-ink-2 md:border-b md:border-line-2}
-  .desc dd{@apply m-0 min-w-0 [overflow-wrap:anywhere] border-b border-line-2 px-6 py-4 md:border-b}
+  .desc{@apply grid min-w-0 border-t border-line text-[16px] grid-cols-[minmax(0,1fr)] md:grid-cols-[220px_minmax(0,1fr)]}
+  .desc dt{@apply pt-5 font-semibold text-ink md:border-b md:border-line-2 md:py-5 md:pr-6}
+  .desc dd{@apply m-0 min-w-0 [overflow-wrap:anywhere] border-b border-line-2 pt-1 pb-5 text-ink-2 md:py-5}
   .desc dt:nth-last-of-type(1),.desc dd:last-child{@apply border-b-0}
 
   /* Ant Table */
-  .table-wrap{@apply my-4 overflow-x-auto overflow-y-hidden rounded-card border border-line-2 bg-white}
-  .table{@apply w-full border-collapse text-[14px]}
-  .table th{@apply bg-white px-4 py-3 text-left text-[13px] font-medium text-ink-3 border-b border-line whitespace-nowrap}
-  .table td{@apply px-4 py-3 align-top border-b border-line-2}
+  .table-wrap{@apply my-6 overflow-x-auto overflow-y-hidden rounded-card border border-line-2 bg-white}
+  .table{@apply w-full border-collapse text-[15px]}
+  .table th{@apply bg-layer px-5 py-3 text-left text-[13px] font-medium text-ink-3 border-b border-line whitespace-nowrap}
+  .table td{@apply px-5 py-3.5 align-top border-b border-line-2}
   .table tr:last-child td{@apply border-b-0}
   .table tbody tr:hover td{@apply bg-[#fafafa]}
 
   /* Ant Steps (vertical-ish, horizontal on desktop) */
   .steps{@apply grid gap-6 md:grid-cols-4}
   .step{@apply flex gap-3}
-  .step-dot{@apply flex size-8 shrink-0 items-center justify-center rounded-full bg-ink text-white text-[14px] font-medium}
+  .step-dot{@apply flex size-8 shrink-0 items-center justify-center rounded-full bg-blue-6 text-white text-[14px] font-semibold}
   .step b{@apply block text-ink font-semibold}
   .step p{@apply m-0 text-[14px] text-ink-2}
 
@@ -208,6 +212,8 @@
   .seg{@apply flex flex-wrap gap-1 rounded-[22px] bg-layer p-1}
   .seg [role=tab]{@apply inline-flex h-ctl cursor-pointer items-center rounded-full border-0 bg-transparent px-3 text-[14px] font-medium text-ink-2 transition-colors duration-150 hover:bg-white/70 hover:text-ink}
   .seg [role=tab][aria-selected=true]{@apply bg-white text-ink shadow-[0_1px_2px_rgba(0,0,0,.08),0_1px_4px_rgba(0,0,0,.04)]}
+  .seg [aria-pressed]{@apply inline-flex h-9 cursor-pointer items-center rounded-full border-0 bg-transparent px-5 text-[14px] font-medium text-ink-2 transition-colors duration-150 hover:text-ink}
+  .seg [aria-pressed=true]{@apply bg-white text-ink shadow-[0_1px_2px_rgba(0,0,0,.08),0_1px_4px_rgba(0,0,0,.04)]}
   .cite-panel{@apply mt-5 grid gap-4}
   .cite-panel[hidden]{display:none}
   .cite-box{@apply min-w-0 overflow-hidden rounded-card border border-line-2 bg-white}
@@ -230,7 +236,7 @@
   .cite-pill::-webkit-details-marker{display:none}
   .cite-pill svg{@apply size-4}
   .cite-pill .chev{@apply inline-flex text-ink-3 transition-transform duration-150}
-  .cite-pill[aria-expanded=true]{@apply bg-ink border-ink text-white hover:bg-[#2b2b2b] hover:text-white}
+  .cite-pill[aria-expanded=true]{@apply bg-ink border-ink text-white hover:bg-ink-2 hover:text-white}
   .cite-pill[aria-expanded=true] .chev,.qc-foot[open] .cite-pill .chev{@apply rotate-180}
   .qc-drop{@apply border-t border-line-2 bg-layer}
   .qc-drop[hidden]{display:none}
@@ -249,7 +255,7 @@
   .qc-note{@apply text-[13px] text-ink-3}
   .print-cite{display:none}
   .cite-hero{@apply flex flex-wrap items-center gap-3}
-  pre.term{@apply my-4 max-w-full overflow-x-auto overflow-y-hidden rounded-card bg-night p-5 font-mono text-[13px] leading-[1.7] text-[#f4f4f4];tab-size:4}
+  pre.term{@apply my-4 max-w-full overflow-x-auto overflow-y-hidden rounded-card bg-layer p-5 font-mono text-[13px] leading-[1.7] text-ink;tab-size:4}
 
   /* Download page: NIST SP 800-115 phase strip and the two start paths (tabs reuse .seg and .cite-panel) */
   .phases{@apply grid gap-3 sm:grid-cols-3}
@@ -258,31 +264,20 @@
   .phase-t{@apply mt-1.5 mb-0 text-[15px] text-ink-2}
   .seg [role=tab] svg{@apply size-4 shrink-0}
   .seg [role=tab]:focus-visible{@apply outline-2 outline-offset-2 outline-blue-6}
-  .path-panel{@apply min-w-0 rounded-card border border-line-2 bg-white p-5 sm:p-7 mb-4}
+  .path-panel{@apply min-w-0 rounded-media border border-line-2 bg-white p-5 sm:p-9 mb-4}
   .path-panel:focus-visible{@apply outline-2 outline-offset-2 outline-blue-6}
-  .path-grid{@apply grid min-w-0 gap-6 lg:grid-cols-2}
-  .path-grid > div{@apply min-w-0}
-  .path-h{@apply mt-4 mb-2 text-[14px] font-semibold text-ink}
   .path-steps{@apply m-0 grid gap-2 pl-5 text-[15px] text-ink-2}
   .path-steps li{@apply pl-1}
-  .path-panel pre.term{@apply my-0 p-4 text-[12.5px]}
-  .path-more{@apply mt-2 rounded-card border border-line-2 bg-white}
-  .path-more summary{@apply flex cursor-pointer list-none items-center gap-2 px-5 py-4 font-semibold text-ink}
-  .path-more summary::-webkit-details-marker{display:none}
-  .path-more summary svg{@apply size-4 shrink-0 text-ink-3}
-  .path-more summary .chev{@apply ml-auto inline-flex transition-transform duration-150}
-  .path-more[open] summary .chev{@apply rotate-90}
-  .path-more-body{@apply grid min-w-0 gap-4 border-t border-line-2 px-5 pt-4 pb-5}
-  @media (prefers-reduced-motion: reduce){.path-more summary .chev{transition:none}}
+  .path-panel pre.term,.card pre.term{@apply my-0 p-4 text-[12.5px]}
 
   /* Ant Form items: label above, inputs and selects share the 40px height */
   .filters{@apply my-4 flex flex-wrap items-end gap-4}
   .field{@apply flex flex-col gap-2 max-sm:w-full}
   .field label{@apply text-[14px] text-ink}
-  .field input,.field select{@apply h-11 min-w-[240px] rounded-[12px] border border-line bg-white px-[11px] text-[15px] text-ink outline-none transition-colors hover:border-blue-5 focus:border-blue-6 focus:shadow-[0_0_0_2px_rgba(5,145,255,.1)] max-sm:w-full max-sm:min-w-0}
+  .field input,.field select{@apply h-11 min-w-[240px] rounded-[12px] border border-line bg-white px-3.5 text-[16px] text-ink outline-none transition-colors hover:border-blue-5 focus:border-blue-6 focus:shadow-[0_0_0_2px_rgba(5,145,255,.1)] max-sm:w-full max-sm:min-w-0}
   .field select{@apply min-w-[170px]}
 
-  .lead{@apply text-[18px] md:text-[20px] leading-[1.55] text-ink-2 max-w-[60ch]}
+  .lead{@apply text-[19px] md:text-[22px] leading-[1.45] tracking-[-.016em] text-ink-2 max-w-[56ch]}
   .muted{@apply text-[14px] text-ink-3}
   .alt-md{@apply mt-6 flex items-start gap-2 rounded-card border border-line-2 bg-layer px-4 py-3 text-[14px] text-ink-2}
   .alt-md svg{@apply mt-0.5 size-4 shrink-0 text-ink-3}
@@ -294,20 +289,24 @@
 
   .chart{@apply h-[300px] w-full}
 
-  .foot{@apply mt-24 border-t border-line-2 bg-white pt-16 pb-12 text-[14px]}
+  .foot{@apply mt-24 bg-layer pt-14 pb-10 text-[13px] leading-[1.55]}
   .foot a{@apply block py-1 text-ink-2 hover:text-blue-7}
   .foot-h{@apply mb-2 font-semibold text-ink}
+  .foot-links{@apply gap-x-6 sm:columns-2}
 
-  /* Phone notice strip: both leads in one line, Read More opens the full notices */
-  .notice-compact{@apply rounded-card border border-gold-3 bg-gold-1 text-[13px] leading-[1.5] text-ink}
-  .notice-compact summary{@apply flex cursor-pointer list-none items-start gap-2 px-3 py-2}
+  /* The notice under the menu: a quiet full-width ribbon on every page. Phones get one
+     compact line; Read More opens the full notices. */
+  .ribbon{@apply bg-layer text-[13px] leading-[1.5] text-ink-2}
+  .ribbon .wrap{@apply py-3}
+  .ribbon .alert{@apply mx-auto block max-w-[110ch] rounded-none border-0 bg-transparent p-0 text-[13px] leading-[1.5] text-ink-2 md:text-center}
+  .ribbon strong{@apply text-ink}
+  .ribbon p,.ribbon span{max-width:none}
+  .notice-compact summary{@apply cursor-pointer list-none}
   .notice-compact summary::-webkit-details-marker{display:none}
-  .notice-compact summary svg{@apply mt-0.5 size-4 shrink-0 text-gold-7}
   .notice-more,.notice-less{@apply ml-1 whitespace-nowrap font-medium text-blue-7 underline}
   .notice-less,.notice-compact[open] .notice-more,.notice-compact[open] .notice-lead{display:none}
-  .notice-compact[open] .notice-less{display:inline}
-  .notice-body{@apply grid gap-3 border-t border-gold-3 px-3 py-3}
-  .notice-body .alert{@apply mb-0}
+  .notice-compact[open] .notice-less{@apply ml-0;display:inline}
+  .notice-body{@apply grid gap-3 pt-2}
 
   /* The numbers behind a chart, as a disclosure under it */
   .chart-table{@apply mt-3 text-[14px]}
@@ -319,16 +318,154 @@
 
   .print-only{display:none}
 
+  /* Folds: the title is always visible, the detail is one click away. Everything is in
+     the page itself, so search, find-in-page, printing and no-script all reach it. */
+  .folds{@apply border-t border-line}
+  .folds-2{@apply md:columns-2 md:gap-x-10}
+  .fold{@apply border-b border-line;break-inside:avoid}
+  .fold>summary,.more>summary{@apply cursor-pointer list-none}
+  .fold>summary::-webkit-details-marker,.more>summary::-webkit-details-marker{display:none}
+  .fold>summary{@apply flex min-h-16 items-center justify-between gap-6 py-4 text-ink hover:text-blue-7;transition:color .2s}
+  .fold>summary :is(h2,h3){@apply m-0 text-[19px] leading-[1.3] font-semibold tracking-[-.02em] md:text-[21px];color:inherit;max-width:none}
+  .fold>summary svg,.more>summary svg{@apply shrink-0 text-ink-3;transition:rotate .35s var(--ease-spring)}
+  .fold>summary svg{@apply size-6;stroke-width:1.5}
+  .fold[open]>summary svg,.more[open]>summary svg{rotate:180deg}
+  .fold-body{@apply min-w-0 pb-8 text-ink-2}
+  .fold-body>:first-child{@apply mt-0}
+  .fold-body>:last-child{@apply mb-0}
+  .fold-body p{@apply max-w-[72ch]}
+  .more{@apply mt-3}
+  .more>summary{@apply inline-flex min-h-11 items-center gap-1 text-[14px] font-medium text-blue-7 md:min-h-8}
+  .more>summary svg{@apply size-4 text-blue-7}
+  .more>:not(summary){@apply mt-2 mb-0 text-[15px] leading-[1.55] text-ink-2}
+  .fold::details-content,.more::details-content{block-size:0;overflow:clip;opacity:0}
+  .fold[open]::details-content,.more[open]::details-content{block-size:auto;opacity:1}
+  @supports (interpolate-size:allow-keywords){@media (prefers-reduced-motion:no-preference){
+    .fold,.more{interpolate-size:allow-keywords}
+    .fold::details-content,.more::details-content{transition:block-size .4s var(--ease-spring),opacity .3s,content-visibility .4s allow-discrete}
+  }}
+  /* Short facts: a bold name and one or two sentences, no boxes. */
+  .facts{@apply mt-8 grid gap-x-10 gap-y-7 md:grid-cols-2}
+  .facts>div{@apply min-w-0}
+  .facts b{@apply block font-semibold text-ink}
+  .facts p{@apply mt-1 mb-0 text-ink-2}
+  .facts dt{@apply font-semibold text-ink}
+  .facts dd{@apply m-0 mt-1 text-ink-2}
+  /* Comparison page */
+  .tool-best{@apply mt-1 block text-[15px] font-normal tracking-normal text-ink-3}
+  .versus{@apply rounded-[32px] bg-layer p-6 md:p-12}
+  .versus-grid{@apply mt-8}
+  .versus table{@apply w-full table-fixed border-collapse text-left}
+  .versus thead th{@apply pb-4 text-[21px] font-semibold tracking-[-.02em] text-ink md:text-[28px]}
+  .versus thead th+th{@apply text-blue-7}
+  .versus tbody th{@apply py-4 pr-4 align-top text-[14px] font-medium text-ink-3}
+  .versus tbody td{@apply py-4 pr-6 align-top text-[16px] leading-[1.45] text-ink}
+  .versus tbody tr{@apply border-t border-line}
+  @media (max-width:767px){
+    .versus thead td{display:none}
+    .versus tbody tr,.versus thead tr{@apply grid grid-cols-2}
+    .versus tbody th{@apply col-span-2 pb-0}
+    .versus tbody td{@apply pt-1 pr-4 text-[15px]}
+  }
+  .chips{@apply m-0 flex list-none flex-wrap gap-2 p-0}
+  .chips li{@apply m-0 rounded-full bg-layer px-3.5 py-1.5 text-[14px] leading-[1.4] text-ink-2}
+  .cover .chips li{@apply bg-white}
+
   /* Home hero */
-  .hero{@apply pt-6 md:pt-12}
-  .hero h1{@apply max-w-[22ch]}
-  .media{@apply rounded-media bg-layer}
+  .hero{@apply flex flex-col items-center text-center}
+  .hero h1{@apply max-w-[34ch];font-size:clamp(2.625rem,6vw,5rem);line-height:1.04;letter-spacing:-.042em}
+  .hero .lead{@apply mx-auto max-w-[46ch]}
+  @media (prefers-reduced-motion:no-preference){
+    .hero>*{animation:hero-in .9s var(--ease-spring) backwards}
+    .hero>:nth-child(2){animation-delay:.07s}.hero>:nth-child(3){animation-delay:.14s}.hero>:nth-child(4){animation-delay:.21s}
+  }
+  @keyframes hero-in{from{opacity:0;translate:0 22px}}
+
+  /* The check field: one dot per real check (React, src/field.tsx). The box keeps its
+     height before the script runs, so nothing jumps. */
+  .field-box{@apply mt-12 rounded-media bg-layer p-4 sm:p-8 md:mt-16 md:p-10}
+  @media (scripting:enabled){.field-root{@apply min-h-[546px] min-[430px]:min-h-[472px] sm:min-h-[382px] lg:min-h-[536px] xl:min-h-[468px]}}
+  .field-bar{@apply flex flex-col items-center gap-4}
+  .field-key{@apply m-0 flex list-none flex-wrap justify-center gap-x-4 gap-y-1 p-0 text-[13px] text-ink-2}
+  .field-key li{@apply m-0 inline-flex items-center gap-1.5}
+  .field-key i{@apply size-2.5 rounded-full}
+  .field-bar .seg{@apply bg-[#e8e8ec]}
+  .field-still{@apply grid grid-cols-3 gap-4 text-center}
+  .field-n{@apply block text-[28px] leading-[1.1] font-semibold tracking-[-.035em] text-ink tabular-nums md:text-[44px]}
+  .field-l{@apply block text-[13px] text-ink-2 md:text-[15px]}
+  .field-plot{@apply relative mt-6;touch-action:pan-y}
+  .field-head{@apply absolute top-0 text-center;transition:opacity .4s}
+  .field-dot{@apply absolute top-0 left-0 block rounded-full;transition:transform 1s var(--ease-spring),opacity .5s}
+  .field-dot.is-at{outline:2px solid var(--color-ink);outline-offset:2px}
+  .field-read{@apply mx-auto mt-5 flex min-h-12 max-w-none flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center text-[15px]}
+  /* Every colour keeps at least 3:1 on the grey panel */
+  .sev-critical{background:#a8071a}.sev-high{background:#e0530f}.sev-medium{background:#bd7b00}.sev-low{background:#3b82f6}.sev-info{background:#85858f}
+
+  /* Home sections */
+  .sec{margin-top:clamp(96px,13vw,176px)}
+  .sec>h2,.wt-head h2{font-size:clamp(2rem,4.6vw,3.5rem);line-height:1.07;letter-spacing:-.036em;margin:0 0 20px;max-width:20ch}
+  .sec-mid{@apply text-center}
+  .sec-mid>h2,.sec-mid>.lead,.sec-mid>p{@apply mx-auto}
+  .stats{@apply grid grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-4}
+  .stats .stat-value{@apply text-[56px] md:text-[88px] leading-none tracking-[-.055em]}
+  .stats .stat-title{@apply mt-3 text-[15px] text-ink-2}
+  .pillars{@apply mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3}
+  .pillar{@apply rounded-card bg-layer p-6 md:p-7}
+  .pillar h3{@apply mt-0 text-[19px] tracking-[-.02em]}
+  .pillar p{@apply m-0 text-[15px] leading-[1.5] text-ink-2}
+  .pillar>svg{@apply mb-5 size-7 text-ink;stroke-width:1.5}
+  .pillar-go{@apply bg-blue-1 text-ink hover:text-ink hover:no-underline;transition:background .3s}
+  .pillar-go:hover{@apply bg-blue-2}
+  .pillar-go>svg,.pillar-go h3{@apply text-blue-7}
+  .panel{@apply overflow-hidden rounded-media bg-layer px-6 py-12 md:px-16 md:py-20}
+  /* Academy: the real module titles, moved sideways only by the reader's own scrolling */
+  .rows{@apply mt-12 -mx-6 grid gap-3 overflow-hidden md:-mx-16;mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
+  .rows>div{@apply flex w-max gap-3}
+  .rows>div+div{translate:-22% 0}
+  .rows span{@apply rounded-full bg-white px-5 py-2.5 text-[15px] whitespace-nowrap text-ink-2}
+  @supports (animation-timeline:view()){@media (prefers-reduced-motion:no-preference){
+    .rows>div{animation:slide-l linear both;animation-timeline:view()}
+    .rows>div+div{animation-name:slide-r}
+    @keyframes slide-l{from{translate:0 0}to{translate:-26% 0}}
+    @keyframes slide-r{from{translate:-30% 0}to{translate:-6% 0}}
+  }}
+  .uses{@apply mt-12 grid gap-x-16 md:grid-cols-2}
+  .uses>div{@apply grid grid-cols-[40px_1fr] content-start gap-x-5 border-t border-line py-7}
+  .uses svg{@apply row-span-2 size-8 text-blue-6;stroke-width:1.4}
+  .uses h3{@apply m-0 text-[24px] tracking-[-.03em] md:text-[28px]}
+  .uses p{@apply mt-1.5 mb-0 text-ink-2}
+  .asis{@apply rounded-media bg-layer px-6 py-12 text-center md:px-16 md:py-20}
+  .asis h2{@apply mx-auto mt-0 max-w-none}
+  .asis h2 span{@apply inline-block}
+  .asis .lead{@apply mx-auto max-w-[56ch]}
+  .asis-grid{@apply mt-12 grid gap-x-10 gap-y-10 text-left sm:grid-cols-2 lg:grid-cols-3}
+  .asis-grid svg{@apply size-7 text-ink;stroke-width:1.5}
+  .asis-grid h3{@apply mt-4 mb-0 text-[19px] tracking-[-.02em]}
+  .asis-grid p{@apply mt-1.5 mb-0 text-[15px] leading-[1.5] text-ink-2}
+  .covers{@apply mt-10 grid gap-3 lg:grid-cols-2}
+  .cover{@apply rounded-media bg-layer p-7 md:p-10}
+  .cover>svg{@apply mb-6 size-9 text-blue-6;stroke-width:1.4}
+  .cover h3{@apply mt-0 text-[26px] leading-[1.15] tracking-[-.03em] md:text-[32px]}
+  .cover p{@apply m-0 text-ink-2}
+  .cover-main{@apply bg-blue-1 lg:row-span-2 lg:flex lg:flex-col}
+  .cover-main>svg{@apply lg:mb-auto}
+  .cover-main .chips{@apply lg:gap-2.5}
+  .cover-main .chips li{@apply lg:px-4 lg:py-2 lg:text-[16px]}
+  .cover .chips{@apply mt-5}
+  .cover-main p{@apply md:text-[19px] md:leading-[1.5]}
+  .flow{@apply mt-12 grid gap-10 md:grid-cols-4 md:gap-8}
+  .flow>div{@apply border-t-2 border-ink pt-5}
+  .flow b{@apply block text-[26px] font-semibold tracking-[-.03em]}
+  .flow p{@apply mt-2 mb-0 text-ink-2}
+  .flow span{@apply sr-only}
+  .report{@apply flex items-center justify-between gap-4 rounded-media bg-white p-6 text-[19px] font-semibold tracking-[-.02em] text-ink hover:text-ink hover:no-underline md:p-8 md:text-[24px];transition:box-shadow .4s var(--ease-spring)}
+  .report:hover{@apply shadow-[0_24px_48px_-20px_rgba(29,29,32,.26)]}
+  .report svg{@apply size-7 shrink-0;stroke-width:1.5}
 
   /* Walkthrough: window chrome is generic (three neutral dots), not any vendor's UI */
-  .wt{@apply mt-16 min-w-0}
-  .wt-head h2{@apply mt-0 mb-2}
-  .wt-label{@apply m-0 mb-6 text-[15px] text-ink-3}
-  .wt-stage{@apply relative grid gap-6 rounded-media bg-[#eef0f3] p-3 sm:p-6 md:p-10}
+  .wt{@apply min-w-0;margin-top:clamp(96px,13vw,176px)}
+  .wt-label{@apply m-0 mb-8 text-[17px] text-ink-2}
+  .wt-stage{@apply relative grid gap-6 rounded-media bg-layer p-3 sm:p-6 md:p-10}
   .wt-js .wt-stage{@apply block h-[500px] overflow-hidden md:h-[560px]}
   .wt-js .wt-scene{position:absolute;inset:12px;opacity:0;transform:translateY(18px) scale(.985);pointer-events:none;
     transition:opacity .55s var(--ease-spring),transform .7s var(--ease-spring)}
@@ -343,23 +480,19 @@
   .win-dots i{@apply block size-3 rounded-full bg-[#d4d4d8]}
   .win-title{@apply min-w-0 flex-1 truncate pr-12 text-center text-[12px] font-medium text-ink-3}
   .win-url{@apply min-w-0 flex-1 truncate rounded-full bg-white px-3 py-1 font-mono text-[11.5px] text-ink-3 ring-1 ring-line-2}
-  .win-term{@apply bg-night}
-  .win-term .win-bar{@apply border-[#26262a] bg-night-2}
-  .win-term .win-dots i{@apply bg-[#3a3a40]}
-  .win-term .win-title{@apply text-[#a1a1aa]}
-  .term{@apply min-h-0 flex-1 overflow-y-auto px-4 py-4 font-mono text-[11.5px] leading-[1.6] text-[#e4e4e7] sm:px-5 sm:text-[13px];scrollbar-width:thin;scrollbar-color:#3a3a40 transparent}
+    .term{@apply min-h-0 flex-1 overflow-y-auto px-4 py-4 font-mono text-[11.5px] leading-[1.65] text-ink-2 sm:px-6 sm:text-[13px];scrollbar-width:thin;scrollbar-color:#c9c9d0 transparent}
   .term .ln{white-space:pre-wrap;overflow-wrap:anywhere}
-  .term .ps{@apply text-[#8be9a8]}
-  .term .ln[data-prefix] .ps{@apply text-[#e4e4e7]}
-  .term .tx{@apply text-white}
-  .term .ok{@apply text-[#8be9a8]}
-  .term .dim{@apply text-[#8b8b94] italic}
-  .term .strong{@apply font-medium text-white}
-  .term .ph{@apply rounded bg-[#2a2a30] px-1 text-[#c4c4cc]}
-  .c-crit{color:#ff7a7a}.c-high{color:#ffa26b}.c-med{color:#f5cf66}.c-low{color:#9bb4ff}
+  .term .ps{@apply text-blue-7}
+  .term .ln[data-prefix] .ps{@apply text-ink-2}
+  .term .tx{@apply font-medium text-ink}
+  .term .ok{@apply text-green-8}
+  .term .dim{@apply text-ink-3 italic}
+  .term .strong{@apply font-medium text-ink}
+  .term .ph{@apply rounded bg-layer px-1 text-ink-2}
+  .c-crit{color:#c9182b}.c-high{color:#ad2102}.c-med{color:#874d00}.c-low{color:#2f54eb}
   .ln.is-off{visibility:hidden}
   .term .ln.is-off{display:none}
-  .ln.is-typing .tx::after{content:"";display:inline-block;width:.6em;height:1.15em;margin-left:1px;vertical-align:-.2em;background:#e4e4e7;animation:wt-blink 1s steps(1) infinite}
+  .ln.is-typing .tx::after{content:"";display:inline-block;width:.6em;height:1.15em;margin-left:1px;vertical-align:-.2em;background:#0a6be0;animation:wt-blink 1s steps(1) infinite}
   @keyframes wt-blink{50%{opacity:0}}
   .rp .ln,.viz .ln,.end .ln{transition:opacity .45s var(--ease-spring),transform .6s var(--ease-spring)}
   .rp .ln.is-off,.viz .ln.is-off,.end .ln.is-off{visibility:visible;opacity:0;transform:translateY(10px)}
@@ -416,10 +549,23 @@
   .wt-transcript-body li{@apply mb-2}
 }
 
+/* Sections rise once as they scroll in. The end state is the normal page, so browsers
+   without scroll timelines, print and reduced motion simply show it. Focus shows at once. */
+@supports (animation-timeline:view()){@media screen and (prefers-reduced-motion:no-preference){
+  .sec>*,.wt-head,.wt-stage,main>h2,main>.grid>*,main>.card,main>.card-layer,main>.table-wrap,main>.code,.rel,.pillar,.cover,.flow>div,.card-grid>*{
+    animation:rise linear both;animation-timeline:view();animation-range:entry 0px entry 180px}
+  :is(.sec>*,.wt-head,.wt-stage,main>.grid>*,main>.card,main>.card-layer,main>.table-wrap,main>.code,.rel,.pillar,.cover,.flow>div):is(:focus-within,:focus-visible){animation:none}
+  @keyframes rise{from{opacity:0;translate:0 40px}}
+}}
+/* Pages of this site cross-fade into each other */
+@media (prefers-reduced-motion:no-preference){@view-transition{navigation:auto}}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.22s}
+
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}.wt-pointer{opacity:1;transform:none}}
 @media print{
-  .shell,.foot,.filters,.alert,.wt-stage,.wt-controls,.wt-caption,.notice-compact,.no-print,.cite-page,.crumbs,.quiz-result,.chart-table summary{display:none}
+  .shell,.ribbon,.field-box,.rows,.foot,.filters,.alert,.wt-stage,.wt-controls,.wt-caption,.notice-compact,.no-print,.cite-page,.crumbs,.quiz-result,.chart-table summary{display:none}
   .print-only{display:block}
+  .fold::details-content,.more::details-content{content-visibility:visible!important;block-size:auto!important;opacity:1!important}
   .print-cite{display:block;margin:24pt 0 0;padding-top:8pt;border-top:1px solid #999;font-size:9.5pt;max-width:none}
   .worksheet{font-size:12pt}
   body{font-size:11pt;line-height:1.45}
@@ -430,8 +576,8 @@
 }
 
 /* AG Grid Quartz theme tuned to Ant Design tokens */
-.ag-theme-quartz.ov-grid{--ag-font-family:var(--font-sans);--ag-font-size:14px;--ag-active-color:#0958d9;--ag-header-background-color:#ffffff;
-  --ag-border-color:#ececec;--ag-row-hover-color:#f7f7f8;--ag-wrapper-border-radius:16px;--ag-header-foreground-color:#666666;--ag-foreground-color:#0d0d0d}
+.ag-theme-quartz.ov-grid{--ag-font-family:var(--font-sans);--ag-font-size:14px;--ag-active-color:#0a5fc7;--ag-header-background-color:#f5f5f7;
+  --ag-border-color:#e6e6ea;--ag-row-hover-color:#f7f7f9;--ag-wrapper-border-radius:20px;--ag-header-foreground-color:#66666c;--ag-foreground-color:#1d1d20}
 
 /* Wide tables: on phones each table row becomes a stacked card so the columns
    never squeeze into unreadable slivers. .mr is the machine-readable page. */
@@ -443,7 +589,7 @@
   .mr td, .stack td { display: block; padding: 2px 0; border: 0; }
   .stack td:first-child { font-weight: 600; }
   /* Touch targets */
-  .cite-pill, .nav-small > summary, .wt-rail button, .seg [role=tab], .btn-sm { min-height: 44px; }
+  .cite-pill, .nav-small > summary, .wt-rail button, .seg button, .btn-sm { min-height: 44px; }
   .chart-table summary { min-height: 44px; }
   .foot a { padding-block: 10px; }
   .mr td:nth-child(2) { font-size: 13px; color: var(--color-ink-3); }

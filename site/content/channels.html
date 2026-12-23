@@ -1,6 +1,6 @@
 {{define "content"}}{{$d := .Data}}{{$c := $d.Channels}}
 <h1>Release Gates</h1>
-<p class="lead">OpenVAPT publishes one kind of release: Stable. A build is released only when every gate below passes on that exact commit. AI Cybersecurity Engineers run the gates, and the release code refuses any build that fails one.</p>
+<p class="lead">One kind of release: Stable. A build is released only when every gate below passes on its exact commit. AI Cybersecurity Engineers run the gates, and the release code refuses any build that fails one.</p>
 
 <h2>Current Release</h2>
 {{with $c.Default}}
@@ -18,37 +18,32 @@
 </div>
 {{end}}
 {{if $c.Stable}}
-<div class="alert alert-info mt-4" role="note">{{icon "info"}}<span><strong>What Stable Means.</strong> Every gate on this page passed for that build. It does not mean the build is free of errors or that a clean report proves a system is secure. It is provided as is and used 100% at your own risk.</span></div>
+<div class="alert alert-info mt-4" role="note">{{icon "info"}}<span><strong>What Stable Means.</strong> Every gate here passed for that build. It does not mean the build is free of errors, or that a clean report proves a system is secure. Provided as is, 100% at your own risk.</span></div>
 {{else}}
 <div class="alert alert-warn mt-4" role="note">{{icon "triangle-alert"}}<span><strong>No Stable Release Yet.</strong> The build above is an early pre-release: it may be incomplete or wrong, so use it only on test machines, 100% at your own risk. The next release is {{$c.State.Next}}, the first Stable one.</span></div>
 {{end}}
 
 <h2>What Every Release Must Pass</h2>
-<div class="table-wrap">
-<table class="table">
-<thead><tr><th>Gate</th><th>What It Requires</th></tr></thead>
-<tbody>
-{{range $c.Gates}}<tr><td class="font-medium">{{.Name}}</td><td>{{.Text}}</td></tr>
-{{end}}</tbody>
-</table>
-</div>
+<div class="folds">
+{{range $c.Gates}}<details class="fold"><summary><h3>{{.Name}}</h3>{{icon "chevron-down"}}</summary><div class="fold-body"><p>{{.Text}}</p></div></details>
+{{end}}</div>
 
 <h2>How a Build Is Released</h2>
 <div class="steps">
-  <div class="step"><span class="step-dot">1</span><div><b>Plan</b><p>The release workflow takes the newest build on the main branch. It stops there unless the AI legal reviewer's record names that exact commit.</p></div></div>
-  <div class="step"><span class="step-dot">2</span><div><b>Verify</b><p>That commit runs the full test suite, the lab proof and the installer test again. Nothing tested on another commit counts.</p></div></div>
-  <div class="step"><span class="step-dot">3</span><div><b>Release</b><p>The build is made twice and compared, then signed. It stays a private draft until its checksums, signatures and provenance verify.</p></div></div>
-  <div class="step"><span class="step-dot">4</span><div><b>Record</b><p>The public files are downloaded and verified once more, every gate is checked again, and the release is added to the public record. Records are never edited.</p></div></div>
+  <div class="step"><span class="step-dot">1</span><div><b>Plan</b><p>Takes the newest build on the main branch. Stops unless the AI legal reviewer's record names that exact commit.</p></div></div>
+  <div class="step"><span class="step-dot">2</span><div><b>Verify</b><p>Runs the full test suite, the lab proof and the installer test again. Tests on another commit do not count.</p></div></div>
+  <div class="step"><span class="step-dot">3</span><div><b>Release</b><p>Builds twice, compares, then signs. It stays a private draft until checksums, signatures and provenance verify.</p></div></div>
+  <div class="step"><span class="step-dot">4</span><div><b>Record</b><p>Downloads and verifies the public files once more, checks every gate again and adds the release to the public record. Records are never edited.</p></div></div>
 </div>
 <p class="muted mt-6">Gate logic: <a href="{{$d.Repo}}/blob/main/internal/channels/channels.go">internal/channels/channels.go</a>. Workflow: <a href="{{$d.Repo}}/blob/main/.github/workflows/promote.yml">.github/workflows/promote.yml</a>. Record: <a href="{{$d.Repo}}/blob/main/release/channels.json">release/channels.json</a>.</p>
 
 <h2 id="history">Release History</h2>
-<p>Alpha, Beta and Release Candidate were retired on 2026-12-23. The Alpha builds below stay public as history and remain pre-releases: they may be incomplete or wrong. Beta and Release Candidate never had a build.</p>
+<p>Alpha, Beta and Release Candidate were retired on 2026-12-23. The Alpha builds stay public as history and remain pre-releases: they may be incomplete or wrong. Beta and Release Candidate never had a build.</p>
 <div class="table-wrap">
 <table class="table stack">
 <thead><tr><th>Date</th><th>Kind</th><th>Version</th><th>Commit</th><th>Evidence</th></tr></thead>
 <tbody>
-{{range $c.History}}<tr><td>{{.Date}}</td><td>{{chanName .Channel}}</td><td class="font-mono">{{.Version}}</td><td class="font-mono"><a href="{{$d.Repo}}/commit/{{.Commit}}">{{slice .Commit 0 12}}</a></td><td class="text-[13px]">{{range .Evidence}}{{.}}<br>{{end}}</td></tr>
+{{range $c.History}}<tr><td>{{.Date}}</td><td>{{chanName .Channel}}</td><td class="font-mono">{{.Version}}</td><td class="font-mono"><a href="{{$d.Repo}}/commit/{{.Commit}}">{{slice .Commit 0 12}}</a></td><td class="text-[13px]"><details class="more mt-0"><summary>{{len .Evidence}} Records{{icon "chevron-down"}}</summary><p>{{range .Evidence}}{{.}}<br>{{end}}</p></details></td></tr>
 {{end}}
 </tbody>
 </table>

@@ -1,9 +1,9 @@
 {{define "content"}}{{$d := .Data}}
 <h1>Standards and Methodology</h1>
-<p class="lead">How OpenVAPT lines up with the public frameworks that vulnerability assessments are judged against, and where it deliberately stops.</p>
+<p class="lead">How OpenVAPT lines up with the public frameworks for vulnerability assessment, and where it deliberately stops.</p>
 
 <h2>Methodology: NIST SP 800-115</h2>
-<p><a href="https://csrc.nist.gov/pubs/sp/800/115/final" rel="noreferrer">NIST SP 800-115</a> describes four phases of a technical security assessment. OpenVAPT implements three and leaves the fourth out on purpose.</p>
+<p><a href="https://csrc.nist.gov/pubs/sp/800/115/final" rel="noreferrer">NIST SP 800-115</a> describes four phases of a technical security assessment. OpenVAPT implements three and leaves one out on purpose.</p>
 <div class="table-wrap"><table class="table">
 <thead><tr><th>Phase</th><th>In OpenVAPT</th><th>Where in the Code</th></tr></thead>
 <tbody>
@@ -15,7 +15,7 @@
 
 <h2>Severity: CVSS v3.1</h2>
 <div class="card mb-6"><div id="chart-severity" class="chart" role="img" aria-label="Bar chart of checks by severity"></div>{{chartTable $d.ChartData "severity" "Checks by Severity"}}</div>
-<p>Every check carries a representative CVSS v3.1 base vector and the matching qualitative rating from the <a href="https://www.first.org/cvss/v3.1/specification-document" rel="noreferrer">FIRST CVSS v3.1 specification</a>: Critical 9.0-10.0, High 7.0-8.9, Medium 4.0-6.9, Low 0.1-3.9. The vector reflects a typical internet-facing server. Your own environment can raise or lower the real risk, which is why the report states this limitation.</p>
+<p>Every check carries a representative CVSS v3.1 base vector and the matching rating from the <a href="https://www.first.org/cvss/v3.1/specification-document" rel="noreferrer">FIRST CVSS v3.1 specification</a>: Critical 9.0-10.0, High 7.0-8.9, Medium 4.0-6.9, Low 0.1-3.9. The vector reflects a typical internet-facing server. Your environment can raise or lower the real risk, and the report says so.</p>
 <div class="my-6 grid grid-cols-2 gap-6 border-y border-line-2 py-6 md:grid-cols-4">
   <div><div class="stat-title">Critical Checks</div><div class="stat-value">{{$d.Counts.critical}}</div></div>
   <div><div class="stat-title">High Checks</div><div class="stat-value">{{$d.Counts.high}}</div></div>
@@ -24,36 +24,36 @@
 </div>
 
 <h2>OWASP Top 10:2025</h2>
-<p>Each check that fits a category of the <a href="https://owasp.org/Top10/2025/" rel="noreferrer">OWASP Top 10:2025</a> carries its id. Category names are shown exactly as OWASP writes them.</p>
+<p>Each check that fits a category of the <a href="https://owasp.org/Top10/2025/" rel="noreferrer">OWASP Top 10:2025</a> carries its id. Names are exactly as OWASP writes them.</p>
 <div class="card"><div id="chart-owasp" class="h-[360px] w-full" role="img" aria-label="Bar chart of checks per OWASP Top 10 category"></div>{{chartTable $d.ChartData "owasp" "Checks per OWASP Top 10 Category"}}</div>
 <script type="application/json" id="chart-data">{{json .Data.ChartData}}</script>
 <div class="table-wrap"><table class="table">
 <thead><tr><th>Category</th><th>Checks</th></tr></thead>
-<tbody>{{range $d.Standards.OWASP}}<tr><td><code>{{.Key}}</code> {{.Name}}</td><td>{{range $i, $x := .IDs}}{{if $i}}, {{end}}<a href="checks/{{$x}}.html">{{$x}}</a>{{end}}</td></tr>{{end}}</tbody>
+<tbody>{{range $d.Standards.OWASP}}<tr><td><code>{{.Key}}</code> {{.Name}}</td><td><details class="more mt-0"><summary>{{len .IDs}} Check{{if ne (len .IDs) 1}}s{{end}}{{icon "chevron-down"}}</summary><p>{{range $i, $x := .IDs}}{{if $i}}, {{end}}<a href="checks/{{$x}}.html">{{$x}}</a>{{end}}</p></details></td></tr>{{end}}</tbody>
 </table></div>
 <p>Categories not listed, and weaknesses that only show in application code (for example injection, or A10:2025 Mishandling of Exceptional Conditions), need manual testing or code review. In the 2025 edition server-side request forgery is part of A01:2025 Broken Access Control. See <a href="limits.html">What It Does Not Do</a>.</p>
 
 <h2>OWASP ASVS 5.0.0</h2>
-<p>Requirement ids are from the <a href="https://github.com/OWASP/ASVS/tree/v5.0.0/5.0" rel="noreferrer">OWASP Application Security Verification Standard 5.0.0</a>. A check is mapped only where a 5.0.0 requirement clearly matches what the check looks for; the other checks carry no ASVS id. A mapping shows which requirement a finding relates to. It does not show that an application meets the requirement.</p>
+<p>Requirement ids are from the <a href="https://github.com/OWASP/ASVS/tree/v5.0.0/5.0" rel="noreferrer">OWASP Application Security Verification Standard 5.0.0</a>. A check is mapped only where a requirement clearly matches; the others carry no ASVS id. A mapping shows which requirement a finding relates to, not that an application meets it.</p>
 <div class="table-wrap"><table class="table">
 <thead><tr><th>Requirement</th><th>Checks</th></tr></thead>
-<tbody>{{range $d.Standards.ASVS}}<tr><td><code>V{{.Key}}</code></td><td>{{range $i, $x := .IDs}}{{if $i}}, {{end}}<a href="checks/{{$x}}.html">{{$x}}</a>{{end}}</td></tr>{{end}}</tbody>
+<tbody>{{range $d.Standards.ASVS}}<tr><td><code>V{{.Key}}</code></td><td><details class="more mt-0"><summary>{{len .IDs}} Check{{if ne (len .IDs) 1}}s{{end}}{{icon "chevron-down"}}</summary><p>{{range $i, $x := .IDs}}{{if $i}}, {{end}}<a href="checks/{{$x}}.html">{{$x}}</a>{{end}}</p></details></td></tr>{{end}}</tbody>
 </table></div>
 
 <h2>CWE Weaknesses</h2>
 <div class="table-wrap"><table class="table">
 <thead><tr><th>CWE</th><th>Checks</th></tr></thead>
-<tbody>{{range $d.Standards.CWE}}<tr><td><a href="{{cwe .Key}}" rel="noreferrer">{{.Key}}</a></td><td>{{range $i, $x := .IDs}}{{if $i}}, {{end}}<a href="checks/{{$x}}.html">{{$x}}</a>{{end}}</td></tr>{{end}}</tbody>
+<tbody>{{range $d.Standards.CWE}}<tr><td><a href="{{cwe .Key}}" rel="noreferrer">{{.Key}}</a></td><td><details class="more mt-0"><summary>{{len .IDs}} Check{{if ne (len .IDs) 1}}s{{end}}{{icon "chevron-down"}}</summary><p>{{range $i, $x := .IDs}}{{if $i}}, {{end}}<a href="checks/{{$x}}.html">{{$x}}</a>{{end}}</p></details></td></tr>{{end}}</tbody>
 </table></div>
 
 <h2>NIST SP 800-53 Rev. 5 Controls</h2>
 <div class="table-wrap"><table class="table">
 <thead><tr><th>Control</th><th>Checks</th></tr></thead>
-<tbody>{{range $d.Standards.NIST}}<tr><td><code>{{.Key}}</code></td><td>{{range $i, $x := .IDs}}{{if $i}}, {{end}}<a href="checks/{{$x}}.html">{{$x}}</a>{{end}}</td></tr>{{end}}</tbody>
+<tbody>{{range $d.Standards.NIST}}<tr><td><code>{{.Key}}</code></td><td><details class="more mt-0"><summary>{{len .IDs}} Check{{if ne (len .IDs) 1}}s{{end}}{{icon "chevron-down"}}</summary><p>{{range $i, $x := .IDs}}{{if $i}}, {{end}}<a href="checks/{{$x}}.html">{{$x}}</a>{{end}}</p></details></td></tr>{{end}}</tbody>
 </table></div>
 
 <h2>Report Formats</h2>
-<p>Reports follow the structure recommended in NIST SP 800-115 section 8 and are written in open formats: self-contained HTML (prints to PDF), JSON (schema <code>openvapt.report/3</code>), <a href="https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html" rel="noreferrer">OASIS SARIF 2.1.0</a> for code-scanning tools, and Markdown.</p>
+<p>Structured as NIST SP 800-115 section 8 recommends, in open formats: self-contained HTML (prints to PDF), JSON (schema <code>openvapt.report/3</code>), <a href="https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html" rel="noreferrer">OASIS SARIF 2.1.0</a> for code-scanning tools, and Markdown.</p>
 <h2>Benchmarks and Copyright</h2>
-<p>Some checks cover the same topics as CIS Benchmarks. OpenVAPT names the topic only and writes its own explanations; it does not copy benchmark text, which is licensed by CIS.</p>
+<p>Some checks cover the same topics as CIS Benchmarks. OpenVAPT names the topic only and writes its own explanations. It does not copy benchmark text, which is licensed by CIS.</p>
 {{end}}

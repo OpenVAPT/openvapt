@@ -52,11 +52,11 @@ func firstMod(files ...string) string {
 
 // mdTwin returns the path of the Markdown twin of an HTML page, or "" when
 // the page has none. Twins exist for every check page, every Academy module,
-// the FAQ and the glossary: the pages an answer engine is most likely to
+// the FAQ, the glossary and the comparison: the pages an answer engine is most likely to
 // quote. They carry the same facts as the HTML, in plain Markdown.
 func mdTwin(path string) string {
 	switch {
-	case path == "faq.html", path == "glossary.html":
+	case path == "faq.html", path == "glossary.html", path == "compare.html":
 		return strings.TrimSuffix(path, ".html") + ".md"
 	case strings.HasPrefix(path, "checks/") && path != "checks/index.html":
 		return strings.TrimSuffix(path, ".html") + ".md"
@@ -180,7 +180,7 @@ func moduleMarkdown(m *academy.Module, lastMod string) string {
 func faqMarkdown(lastMod string) string {
 	var b strings.Builder
 	b.WriteString(mdHeader("OpenVAPT FAQ", "faq.html", lastMod))
-	b.WriteString("# Frequently Asked Questions\n\nShort, factual answers about OpenVAPT, the free academic vulnerability assessment learning tool for Linux. Each answer stands on its own and may be quoted alone.\n")
+	b.WriteString("# Frequently Asked Questions\n\nShort, factual answers about OpenVAPT, the free vulnerability assessment tool for your own Linux servers. Each answer stands on its own and may be quoted alone.\n")
 	for _, f := range faqs {
 		fmt.Fprintf(&b, "\n## %s\n\n%s\n", f.Q, f.A)
 	}
@@ -199,9 +199,35 @@ func glossaryMarkdown(lastMod string) string {
 	return b.String()
 }
 
+func compareMarkdown(lastMod string) string {
+	var b strings.Builder
+	b.WriteString(mdHeader("OpenVAPT Compared With Similar Tools", "compare.html", lastMod))
+	b.WriteString("# OpenVAPT Compared With Similar Tools\n\nMany mature tools do more than OpenVAPT: for professional work, use them. Read from each maker's own pages on " + compareChecked + ". Products, prices and licences change, and these are short summaries that may contain mistakes: check each maker's own site. Names of other tools identify them only and belong to their owners, who are not affiliated with OpenVAPT and do not sponsor or endorse it. Nothing here is a review or recommendation of any product.\n")
+	tool := func(level string, t CompareTool) {
+		fmt.Fprintf(&b, "\n%s %s\n\n", level, t.Name)
+		for _, f := range [][2]string{{"Note", t.Note}, {"Best For", t.Best}, {"Main Focus", t.Focus}, {"What It Looks At", t.Targets}, {"How It Tests", t.Method}, {"CIS Benchmarks", t.CIS}, {"Reports", t.Out}, {"Price and Licence", t.Cost}} {
+			if f[1] != "" {
+				fmt.Fprintf(&b, "- %s: %s\n", f[0], f[1])
+			}
+		}
+		for _, l := range t.Links {
+			fmt.Fprintf(&b, "- Source: [%s](%s)\n", l.Label, l.URL)
+		}
+	}
+	tool("##", compareSelf)
+	for _, g := range compareGroups() {
+		b.WriteString("\n## " + g.Title + "\n")
+		for _, t := range g.Tools {
+			tool("###", t)
+		}
+	}
+	b.WriteString("\n" + mdFooter("OpenVAPT", "compare.html"))
+	return b.String()
+}
+
 // mdFooter closes every twin with the positioning line and the citation.
 func mdFooter(container, path string) string {
-	return "---\n\nOpenVAPT is academic, non-commercial, source-available and built by AI Cybersecurity Engineers (AI systems, not people). Free for your own use on machines you own or control, 100% at your own risk; not for sale and not for providing services. This page in HTML: " + pageURL(path) + ". Part of " + container + ". How to cite: " + root() + "/cite.html. Site summary for models: " + root() + "/llms.txt.\n"
+	return "---\n\nOpenVAPT is academic, non-commercial, source-available and built by AI Cybersecurity Engineers (AI systems, not people). Free for your own personal or business use on machines you own or control, including production servers, provided as is, without warranty, 100% at your own risk; not for sale and not for providing services. This page in HTML: " + pageURL(path) + ". Part of " + container + ". How to cite: " + root() + "/cite.html. Site summary for models: " + root() + "/llms.txt.\n"
 }
 
 // writeMarkdownTwins writes every twin. mods maps HTML paths to lastmod dates.
@@ -217,6 +243,7 @@ func writeMarkdownTwins(cs []*check.Check, mods map[string]string) {
 	}
 	writeMD("faq.md", faqMarkdown(mods["faq.html"]))
 	writeMD("glossary.md", glossaryMarkdown(mods["glossary.html"]))
+	writeMD("compare.md", compareMarkdown(mods["compare.html"]))
 }
 
 // ---------- Atom feed of releases ----------
@@ -331,7 +358,7 @@ func manifest() map[string]any {
 	b := *base
 	return map[string]any{
 		"name": "OpenVAPT", "short_name": "OpenVAPT", "id": b, "start_url": b, "scope": b, "display": "browser", "lang": "en", "dir": "ltr",
-		"description":      "Academic, non-commercial vulnerability assessment learning tool for Linux with source-available code, built by AI Cybersecurity Engineers. Free for your own use, 100% at your own risk.",
+		"description":      "Free vulnerability assessment tool for your own Linux servers. Academic, non-commercial project with source-available code, built by AI Cybersecurity Engineers. Provided as is, 100% at your own risk.",
 		"background_color": "#ffffff", "theme_color": "#ffffff",
 		"icons": []any{
 			map[string]any{"src": b + "assets/icon-192.png", "sizes": "192x192", "type": "image/png"},
@@ -356,7 +383,7 @@ func codemeta(cs []*check.Check) map[string]any {
 	return map[string]any{
 		"@context": "https://w3id.org/codemeta/3.0", "@type": "SoftwareSourceCode", "@id": repoURL,
 		"identifier": repoURL, "name": citeTitle, "alternateName": "OpenVAPT",
-		"description":    "Academic, non-commercial vulnerability assessment (VA) learning tool for Linux servers with source-available code, researched, developed and built by AI Cybersecurity Engineers under human direction. Read-only checks on the machine it runs on, CVSS v3.1 ratings, cited fixes, local reports in HTML, JSON, SARIF and Markdown. Collects no data.",
+		"description":    "Free vulnerability assessment (VA) and learning tool for your own Linux servers, from an academic, non-commercial project with source-available code, researched, developed and built by AI Cybersecurity Engineers under human direction. Read-only checks on the machine it runs on, CVSS v3.1 ratings, cited fixes, local reports in HTML, JSON, SARIF and Markdown. Collects no data.",
 		"codeRepository": repoURL, "url": siteURL + "/", "issueTracker": repoURL + "/issues",
 		"readme": repoURL + "/blob/main/README.md", "license": siteURL + "/legal/licence-text.html",
 		"version": v, "softwareVersion": v, "dateModified": built.Format("2006-01-02"), "developmentStatus": "active",
