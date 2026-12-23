@@ -24,7 +24,7 @@ var compareSelf = CompareTool{
 	Targets: "Only the Linux machine it runs on",
 	Method:  "Reads files and settings, runs read-only commands and sends ordinary requests to its own local websites. No exploit code",
 	CIS:     "Checks map to CIS Controls v8.1. It does not score CIS Benchmarks",
-	Out:     "HTML, JSON, SARIF, Markdown",
+	Out:     "HTML, JSON, SARIF, Markdown, CSV, JUnit",
 	Cost:    "Free, for own use only. OpenVAPT Source-Available Licence 1.3",
 }
 

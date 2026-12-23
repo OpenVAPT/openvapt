@@ -26,6 +26,16 @@ type releaseNote struct {
 // releaseNotes is newest first. An entry is shown as "Coming Next" until its
 // version is in the release record.
 var releaseNotes = []releaseNote{
+	{Version: "v0.3.0", Headline: "More Checks, and Results You Can Follow",
+		Highlights: []Highlight{
+			{"378 Checks", "21 are new: 11 for the server, 1 for the firewall and 9 for websites. They include sudo rules that can be bypassed, secrets in container settings, nginx access lists that restrict nobody, and a firewall that does not come back after a restart."},
+			{"One Area at a Time", "`--profile` scans only accounts, containers, network, updates or web, and says how many other checks did not run."},
+			{"See the Trend", "`openvapt history` lists the reports in a folder over time. It says when two scans cannot be compared, for example after a change of version."},
+			{"Results by Control", "`openvapt controls` counts the results by control for CIS Controls, NIST CSF, NIST SP 800-53, OWASP Top 10 and OWASP ASVS. It is a count, not a statement of compliance."},
+			{"Accept One Vulnerability", "An accepted finding can name one CVE, so that the next flaw in the same package is still reported."},
+			{"CSV and JUnit Reports", "Open the results in a spreadsheet or a build system. `openvapt export` does this for a report you already have."},
+		},
+		Before: "v0.2.0 and older cannot verify a report from this release that names an advisory."},
 	{Version: planSince, Headline: "Stable Releases Only, and Know What to Fix First",
 		Highlights: []Highlight{
 			{"One Kind of Release", "Alpha, Beta and Release Candidate are gone. A build is published as Stable when it passes every release gate. Stable does not mean free of errors."},
