@@ -43,7 +43,7 @@ var releaseNotes = []releaseNote{
 			{"Fewer False Alarms", "Checks were corrected for the standard settings of Debian and the RHEL family."},
 			{"A Stricter Installer", "Download and Scan stops, and installs nothing, when the release signature was not verified, unless you override it."},
 			{"Current Standards", "Checks are mapped to OWASP Top 10:2025 and OWASP ASVS 5.0.0."},
-			{"Unreadable Configuration Is Reported", "nginx and Apache checks report Incomplete instead of Pass when a file could not be read or a limit was reached. Included files outside the standard folders are not read."},
+			{"Unreadable Configuration Is Reported", "nginx and Apache checks report Incomplete instead of Pass when a file could not be read or a limit was reached. Most included files outside the standard folders are still not read."},
 		},
 		Before: "Report key ids are now 64 characters long. An older 16 character id still works, with a warning."},
 	{Version: "v0.2.0-alpha.1", Headline: "A Much Larger Vulnerability Snapshot",
