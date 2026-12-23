@@ -202,7 +202,7 @@ func glossaryMarkdown(lastMod string) string {
 func compareMarkdown(lastMod string) string {
 	var b strings.Builder
 	b.WriteString(mdHeader("OpenVAPT Compared With Similar Tools", "compare.html", lastMod))
-	b.WriteString("# OpenVAPT Compared With Similar Tools\n\nMany mature tools do more than OpenVAPT: for professional work, use them. Read from each maker's own pages on " + compareChecked + ". Products, prices and licences change, and these are short summaries that may contain mistakes: check each maker's own site. Names of other tools identify them only and belong to their owners, who are not affiliated with OpenVAPT and do not sponsor or endorse it. Nothing here is a review or recommendation of any product.\n")
+	b.WriteString("# OpenVAPT Compared With Similar Tools\n\nMany mature tools do more than OpenVAPT and are better suited to professional work. Read from each maker's own pages on " + compareChecked + ". Products, prices and licences change, and these are short summaries that may contain mistakes: check each maker's own site. Names of other tools identify them only and belong to their owners, who are not affiliated with OpenVAPT and do not sponsor or endorse it. Nothing here is a review or recommendation of any product.\n")
 	tool := func(level string, t CompareTool) {
 		fmt.Fprintf(&b, "\n%s %s\n\n", level, t.Name)
 		for _, f := range [][2]string{{"Note", t.Note}, {"Best For", t.Best}, {"Main Focus", t.Focus}, {"What It Looks At", t.Targets}, {"How It Tests", t.Method}, {"CIS Benchmarks", t.CIS}, {"Reports", t.Out}, {"Price and Licence", t.Cost}} {

@@ -55,7 +55,7 @@ func compareGroups() []CompareGroup {
 			{Name: "Nuclei", Best: "Custom detection templates at scale",
 				Focus: "Fast template-based scanning", Targets: "Remote hosts, URLs, services, web apps, APIs, DNS and cloud settings",
 				Method: "Sends requests from templates, with optional fuzzing", CIS: notStated,
-				Out: "JSON, JSONL, Markdown, SARIF, CSV, PDF", Cost: "Free, MIT. Paid cloud service",
+				Out: "JSON, JSONL, Markdown, SARIF, CSV, PDF", Cost: "Free, MIT. Cloud service with free and paid editions",
 				Links: []CompareLink{{"Source Code", "https://github.com/projectdiscovery/nuclei"}, {"Documentation", "https://docs.projectdiscovery.io/"}}},
 			{Name: "Trivy", Best: "Software supply chain and container security",
 				Focus: "Vulnerabilities and misconfigurations in containers, filesystems and IaC", Targets: "Images, filesystems, repositories, VM images, Kubernetes clusters",
