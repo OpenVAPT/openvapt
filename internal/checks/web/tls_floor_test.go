@@ -77,3 +77,29 @@ func TestApacheDotFilesNeedAPresentFile(t *testing.T) {
 		}
 	}
 }
+
+// O-012: a deny rule may sit in an include that this check does not read, so
+// WEB-APA-010 says so beside its verdict, and only then.
+func TestApacheDotFilesNamesAnUnreadInclude(t *testing.T) {
+	const want = "an include may not have been read"
+	run := func(include, file string) check.Result {
+		f := &sys.Fake{Files: map[string]string{
+			"/etc/apache2/apache2.conf": include + "<VirtualHost *:80>\nDocumentRoot /var/www/shop\n</VirtualHost>\n",
+		}}
+		if file != "" {
+			f.Files[file] = "x"
+		}
+		return runOne(t, "WEB-APA-010", f)
+	}
+	for _, include := range []string{"Include /opt/app/apache.conf\n", "Include ${APP_CONF}/extra.conf\n"} {
+		if r := run(include, ""); r.Status != check.Pass || !strings.Contains(strings.Join(r.Evidence, "\n"), want) {
+			t.Errorf("%q, nothing present: want Pass that names the unread include, got %s %v", include, r.Status, r.Evidence)
+		}
+		if r := run(include, "/var/www/shop/.env"); r.Status != check.Fail || !strings.Contains(strings.Join(r.Evidence, "\n"), want) {
+			t.Errorf("%q, .env present: want Fail that names the unread include, got %s %v", include, r.Status, r.Evidence)
+		}
+	}
+	if r := run("", ""); strings.Contains(strings.Join(r.Evidence, "\n"), want) {
+		t.Errorf("no include: the note must not appear, got %v", r.Evidence)
+	}
+}
