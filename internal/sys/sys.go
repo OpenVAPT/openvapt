@@ -186,6 +186,16 @@ type WalkResult struct {
 type System interface {
 	ReadFile(ctx context.Context, path string) (ReadResult, error)
 	Stat(path string) (FileInfo, error)
+	// StatIn is Stat for the file rel in the folder root. Links are followed
+	// only while they stay inside root; one that leads out gives ErrOutside.
+	StatIn(root, rel string) (FileInfo, error)
+	// Readlink returns the target of a /proc/<pid>/exe or /proc/<pid>/fd/<n>
+	// link, and refuses every other path. The target is not opened.
+	Readlink(path string) (string, error)
+	// FileCaps returns the raw file capabilities (the security.capability
+	// attribute) of a regular file, or nil when it has none. The file is not
+	// read and a symbolic link is refused.
+	FileCaps(path string) ([]byte, error)
 	Glob(pattern string) ([]string, error)
 	// Walk lists regular files under root, at most maxFiles entries,
 	// without following symlinks.
