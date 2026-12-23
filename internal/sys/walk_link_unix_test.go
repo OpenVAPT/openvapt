@@ -4,8 +4,11 @@ package sys
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -125,5 +128,110 @@ func TestWalkListsPrunesAndStops(t *testing.T) {
 	cancel()
 	if _, err := l.Walk(stopped, root, 9); err == nil {
 		t.Error("a stopped walk must say so")
+	}
+}
+
+// The order and the content are those of filepath.WalkDir, so a limit keeps
+// the same files.
+func TestWalkMatchesStandardLibrary(t *testing.T) {
+	root := t.TempDir()
+	for _, p := range []string{"z", "a/.env", "a-b/f", "a/b/c/1", "a.txt", "b/x", "b/y/z", strings.Repeat("d/", 30) + "deep"} {
+		p = filepath.Join(root, p)
+		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var want []string
+	if err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && d.Type().IsRegular() {
+			want = append(want, p)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for n := 1; n <= len(want)+1; n++ {
+		w, err := NewLive().Walk(context.Background(), root, n)
+		var got []string
+		for _, f := range w.Files {
+			got = append(got, f.Path)
+		}
+		if exp := want[:min(n, len(want))]; err != nil || !slices.Equal(got, exp) || w.Complete != (n > len(want)) {
+			t.Errorf("limit %d: got %v complete %v, want %v", n, got, w.Complete, exp)
+		}
+	}
+}
+
+// atCall runs fn at the n-th time the walk looks at its context.
+type atCall struct {
+	context.Context
+	n, calls int
+	fn       func()
+}
+
+func (c *atCall) Err() error {
+	if c.calls++; c.calls == c.n {
+		c.fn()
+	}
+	return c.Context.Err()
+}
+
+// A folder inside the root that is swapped for a link to its neighbour is
+// never read under the wrong name, whenever the swap happens, and is said
+// when it was already listed.
+func TestWalkLeavesOutASwappedFolder(t *testing.T) {
+	for _, deep := range []string{"", strings.Repeat("d/", 26)} {
+		said := false
+		for n, last := 1, 1; n <= last; n++ {
+			at := filepath.Join(t.TempDir(), deep)
+			for _, p := range []string{"a/first", "b/mine", "c/other"} {
+				p = filepath.Join(at, p)
+				if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			b := filepath.Join(at, "b")
+			ctx := &atCall{Context: context.Background(), n: n, fn: func() {
+				if err := errors.Join(os.Rename(b, b+".away"), os.Symlink("c", b)); err != nil {
+					t.Error(err)
+				}
+			}}
+			w, err := NewLive().Walk(ctx, strings.TrimSuffix(at, strings.TrimSuffix("/"+deep, "/")), 100)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, f := range w.Files {
+				if f.Path == filepath.Join(b, "other") {
+					t.Errorf("swap at call %d: read through the link", n)
+				}
+			}
+			said = said || !w.Complete
+			last = ctx.calls
+		}
+		if !said {
+			t.Error("no walk said that a listed folder was swapped")
+		}
+	}
+}
+
+// A folder with more entries than one walk holds is cut and said.
+func TestWalkBoundsWhatItHolds(t *testing.T) {
+	limit := maxHeld
+	maxHeld = 3
+	defer func() { maxHeld = limit }()
+	root := t.TempDir()
+	for _, d := range []string{"a", "b", "c", "d", "e"} {
+		if err := os.Mkdir(filepath.Join(root, d), 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if w, err := NewLive().Walk(context.Background(), root, 10); err != nil || w.Complete {
+		t.Errorf("got %+v %v", w, err)
 	}
 }

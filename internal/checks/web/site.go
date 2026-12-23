@@ -67,7 +67,16 @@ func (st Site) request(path string) sys.HTTPRequest {
 	return sys.HTTPRequest{Scheme: scheme, Vhost: st.Name, Port: st.Port, Path: path}
 }
 
-var cache sync.Map // key: System -> discovered
+var cache sync.Map // key: System -> *siteScan
+
+// siteScan is the discovery of one scan. Checks run side by side, and turn
+// lets one of them make the requests while the others wait, so each home page
+// is requested once. A check that runs out of time leaves what it has.
+type siteScan struct {
+	turn chan struct{}
+	got  map[collect.WebTarget]fetched
+	done *discovered
+}
 
 // discovered is the result of one site discovery: the sites whose home
 // page answered, and the configured targets that did not (reported as
@@ -82,8 +91,16 @@ type discovered struct {
 func Sites(ctx context.Context, s sys.System) []Site { return discover(ctx, s).sites }
 
 func discover(ctx context.Context, s sys.System) discovered {
-	if v, ok := cache.Load(s); ok {
-		return v.(discovered)
+	v, _ := cache.LoadOrStore(s, &siteScan{turn: make(chan struct{}, 1), got: map[collect.WebTarget]fetched{}})
+	scan := v.(*siteScan)
+	select {
+	case scan.turn <- struct{}{}:
+		defer func() { <-scan.turn }()
+	case <-ctx.Done():
+		return discovered{} // the engine reports the timeout
+	}
+	if scan.done != nil {
+		return *scan.done
 	}
 	var d discovered
 	// One site per name and port. A name that answers over https is judged
@@ -94,12 +111,19 @@ func discover(ctx context.Context, s sys.System) discovered {
 	httpsOK := map[string]bool{}
 	judged := map[string]bool{}
 	for _, t := range collect.WebTargets(s) {
-		f := fetched{site: Site{Name: t.Name, HTTPS: t.Scheme == "https", Port: t.Port}}
-		if t.OffLoopback {
-			f.err = collect.ErrOffLoopback
-			f.other = !collect.OffLoopback(s, t.Name, t.Port)
-		} else {
-			f.site.Home, f.err = s.HTTPDo(ctx, f.site.request("/"))
+		f, ok := scan.got[t]
+		if !ok {
+			f.site = Site{Name: t.Name, HTTPS: t.Scheme == "https", Port: t.Port}
+			if t.OffLoopback {
+				f.err = collect.ErrOffLoopback
+				f.other = !collect.OffLoopback(s, t.Name, t.Port)
+			} else {
+				f.site.Home, f.err = s.HTTPDo(ctx, f.site.request("/"))
+			}
+			if ctx.Err() != nil {
+				return discovered{} // stopped: this answer says nothing about the site
+			}
+			scan.got[t] = f
 		}
 		httpsOK[t.Name] = httpsOK[t.Name] || f.site.HTTPS && f.err == nil
 		if !f.site.HTTPS {
@@ -128,7 +152,7 @@ func discover(ctx context.Context, s sys.System) discovered {
 	for _, g := range collect.WebGaps(s) {
 		d.failed = append(d.failed, check.IncompleteR("web server configuration", g))
 	}
-	cache.Store(s, d)
+	scan.done = &d
 	return d
 }
 

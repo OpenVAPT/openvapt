@@ -492,9 +492,9 @@ func Pruned(p string, prune []string) bool {
 }
 
 // WalkPrune lists the regular files under root (see System). The folder is
-// opened once and everything beneath it is reached from there, so
-// a root or a folder that is swapped for a link during the walk cannot lead
-// outside. Folders are read a batch at a time.
+// opened once and everything beneath it is reached from there, in the order of
+// filepath.WalkDir. A folder that is no longer the one that was listed is left
+// out, so one swapped for a link during the walk is never followed.
 func (l *Live) WalkPrune(ctx context.Context, root string, maxFiles int, prune []string) (WalkResult, error) {
 	res := WalkResult{Complete: true}
 	top, err := os.Lstat(root)
@@ -520,63 +520,43 @@ func (l *Live) WalkPrune(ctx context.Context, root string, maxFiles int, prune [
 	if st, err := r.Stat("."); err != nil || !os.SameFile(st, top) {
 		return WalkResult{Linked: true}, ctx.Err() // swapped since it was looked at
 	}
-	// at is the open folder that rel starts from, and dir its full path.
-	var walk func(at *os.Root, dir, rel string, depth int) error
-	walk = func(at *os.Root, dir, rel string, depth int) error {
-		f, err := openDirIn(at, rel)
-		if err != nil {
-			res.Complete = false
-			return nil
+	held := 0 // entries of the folders on the way down that wait for their turn
+	// at is the open folder that rel starts from, dir its full path, and want
+	// the folder as it was listed.
+	var walk func(at *os.Root, dir, rel string, want fs.FileInfo, depth int) error
+	walk = func(at *os.Root, dir, rel string, want fs.FileInfo, depth int) error {
+		entries, ok := readFolder(ctx, at, rel, want, maxHeld-held)
+		if e := ctx.Err(); e != nil {
+			return e
 		}
-		var sub []string
-		for {
-			entries, err := f.ReadDir(1024)
-			for _, d := range entries {
-				if e := ctx.Err(); e != nil {
-					_ = f.Close()
-					return e
-				}
-				p := filepath.Join(dir, rel, d.Name())
-				switch {
-				case d.IsDir():
-					if !isPseudoFS(p) && !Pruned(p, prune) {
-						sub = append(sub, filepath.Join(rel, d.Name()))
-					}
-					continue
-				case d.Type()&fs.ModeSymlink != 0:
-					continue
-				}
-				if st, e := d.Info(); e == nil {
-					res.Files = append(res.Files, toInfo(p, st))
-				} else {
-					res.Complete = false
-				}
+		res.Complete = res.Complete && ok
+		held += len(entries)
+		defer func() { held -= len(entries) }()
+		for _, d := range entries {
+			if e := ctx.Err(); e != nil {
+				return e
+			}
+			p := filepath.Join(dir, rel, d.Name())
+			if !d.IsDir() {
+				res.Files = append(res.Files, toInfo(p, d))
 				if len(res.Files) >= maxFiles {
 					res.Complete = false
-					_ = f.Close()
 					return fs.SkipAll
 				}
+				continue
 			}
-			if errors.Is(err, io.EOF) {
-				break
+			if isPseudoFS(p) || Pruned(p, prune) {
+				continue
 			}
-			if err != nil {
-				res.Complete = false
-				break
-			}
-		}
-		_ = f.Close()
-		sort.Strings(sub)
-		for _, s := range sub {
 			// Starting from the folder above is cheaper than from the root.
 			// Only so many are held open at a time.
-			next, nextDir, nextRel := at, dir, s
+			next, nextDir, nextRel := at, dir, filepath.Join(rel, d.Name())
 			if depth < 24 {
-				if c, err := at.OpenRoot(s); err == nil {
-					next, nextDir, nextRel = c, filepath.Join(dir, s), "."
+				if c, err := at.OpenRoot(nextRel); err == nil {
+					next, nextDir, nextRel = c, p, "."
 				}
 			}
-			err := walk(next, nextDir, nextRel, depth+1)
+			err := walk(next, nextDir, nextRel, d, depth+1)
 			if next != at {
 				_ = next.Close()
 			}
@@ -586,12 +566,53 @@ func (l *Live) WalkPrune(ctx context.Context, root string, maxFiles int, prune [
 		}
 		return nil
 	}
-	err = walk(r, root, ".", 0)
+	err = walk(r, root, ".", top, 0)
 	if errors.Is(err, fs.SkipAll) {
 		err = nil
 	}
-	sort.Slice(res.Files, func(i, j int) bool { return res.Files[i].Path < res.Files[j].Path })
 	return res, err
+}
+
+// maxHeld bounds the folder entries one walk keeps in memory.
+var maxHeld = 300000
+
+// readFolder lists the files and folders in rel, sorted by name and without
+// links, at most limit of them. ok is false when something was left out, or
+// when the folder is no longer the one in want.
+func readFolder(ctx context.Context, at *os.Root, rel string, want fs.FileInfo, limit int) (out []fs.FileInfo, ok bool) {
+	f, err := openDirIn(at, rel)
+	if err != nil {
+		return nil, false
+	}
+	defer f.Close()
+	if st, err := f.Stat(); err != nil || !os.SameFile(st, want) {
+		return nil, false
+	}
+	ok = true
+	for ctx.Err() == nil {
+		entries, err := f.ReadDir(1024)
+		for _, d := range entries {
+			if d.Type()&fs.ModeSymlink != 0 {
+				continue
+			}
+			st, e := d.Info()
+			if e != nil {
+				ok = false
+				continue
+			}
+			if len(out) >= limit {
+				ok = false
+				break
+			}
+			out = append(out, st)
+		}
+		if err != nil || !ok && len(out) >= limit {
+			ok = ok && errors.Is(err, io.EOF)
+			break
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name() < out[j].Name() })
+	return out, ok
 }
 
 func isPseudoFS(p string) bool {

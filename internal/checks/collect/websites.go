@@ -51,6 +51,7 @@ const (
 )
 
 type listenAddr struct {
+	host  string // nginx keeps the options of a listen line per address
 	port  string // "" when the address names none: Apache then means any port
 	tls   bool
 	reach reach
@@ -81,7 +82,8 @@ type webConfig struct {
 	split   map[string]bool // ports where another program may hold 127.0.0.1
 	targets []WebTarget
 	gaps    []string
-	sslOn   bool // the old nginx "ssl on" outside every block
+	sslOn   bool            // the old nginx "ssl on" outside every block
+	tls     map[string]bool // nginx addresses where some listen line says ssl
 }
 
 var webConfigs sync.Map // sys.System -> *webConfig, for the duration of one scan
@@ -273,7 +275,7 @@ func webConfigOf(s sys.System) *webConfig {
 	if v, ok := webConfigs.Load(s); ok {
 		return v.(*webConfig)
 	}
-	w := &webConfig{sites: map[string][]siteBlock{}, split: splitPorts(s)}
+	w := &webConfig{sites: map[string][]siteBlock{}, tls: map[string]bool{}, split: splitPorts(s)}
 	read := map[string]bool{}
 	for _, pat := range vhostPatterns {
 		for _, f := range w.glob(s, pat) {
@@ -307,8 +309,15 @@ func webConfigOf(s sys.System) *webConfig {
 		return out[i].Name < out[j].Name
 	})
 	if len(out) > maxTargets {
-		w.targets = out[:maxTargets]
-		w.gaps = append(w.gaps, fmt.Sprintf("%d of the %d website targets in the web server configuration were not assessed: one scan stops at %d", len(out)-maxTargets, len(out), maxTargets))
+		n := maxTargets
+		for n > 1 && out[n-1].Name == out[n].Name {
+			n-- // all targets of a name are kept, or none
+		}
+		if n == 1 {
+			n = maxTargets
+		}
+		w.targets = out[:n]
+		w.gaps = append(w.gaps, fmt.Sprintf("%d of the %d website targets in the web server configuration were not assessed: one scan stops at %d", len(out)-n, len(out), maxTargets))
 	}
 	webConfigs.Store(s, w)
 	return w
@@ -378,6 +387,9 @@ func (w *webConfig) read(s sys.System, path string, read map[string]bool, depth 
 			if l.reach == exact {
 				w.claims = append(w.claims, l)
 			}
+			if b.nginx && l.tls {
+				w.tls[l.host+":"+l.port] = true
+			}
 		}
 		for _, name := range parseVHostNames(b.text) {
 			add(name, b.siteBlock)
@@ -401,7 +413,7 @@ func parseListen(args []string, apache bool) listenAddr {
 	if strings.HasPrefix(a, "unix:") {
 		return listenAddr{reach: elsewhere}
 	}
-	l := listenAddr{port: listenPort(a), reach: shared}
+	l := listenAddr{host: "0.0.0.0", port: listenPort(a), reach: shared}
 	if sys.ValidPort(a) {
 		return l // a bare port: every address
 	}
@@ -411,12 +423,16 @@ func parseListen(args []string, apache bool) listenAddr {
 	} else if i := strings.LastIndex(a, ":"); i >= 0 {
 		host = a[:i]
 	}
+	if host != "*" {
+		l.host = host
+	}
 	if host == "localhost" {
-		l.reach = exact
+		l.host, l.reach = "127.0.0.1", exact
 	} else if ip, err := netip.ParseAddr(host); err == nil {
 		if l.port == "" && !apache {
 			l.port = "80" // nginx: an address without a port means port 80
 		}
+		l.host = ip.String()
 		switch ip = ip.Unmap(); {
 		case ip == netip.AddrFrom4([4]byte{127, 0, 0, 1}):
 			l.reach = exact
@@ -520,8 +536,8 @@ func nginxLines(text string) string {
 
 // finish works out, once every file is read, which addresses speak TLS.
 //
-// nginx serves TLS on a port when a listen line for that port says ssl, in
-// this block or in another one that shares the port, or everywhere with the
+// nginx serves TLS on an address when a listen line for it says ssl, in this
+// block or in another one (often a default server without a name), or everywhere with the
 // old "ssl on". A certificate or port 443 alone changes nothing. A block
 // without a listen line answers plain HTTP on port 80. Where the block includes
 // a file that may say more, a certificate or port 443 is taken as TLS.
@@ -529,16 +545,6 @@ func nginxLines(text string) string {
 // Apache uses SSLEngine, which often stands in an included file, so port 443
 // is taken as TLS.
 func (w *webConfig) finish() {
-	tlsPorts := map[string]bool{} // nginx ports where some listen line says ssl
-	for _, blocks := range w.sites {
-		for _, b := range blocks {
-			for _, l := range b.listens {
-				if b.nginx && l.tls {
-					tlsPorts[l.port] = true
-				}
-			}
-		}
-	}
 	for _, blocks := range w.sites {
 		for i := range blocks {
 			b := &blocks[i]
@@ -555,7 +561,7 @@ func (w *webConfig) finish() {
 			}
 			for j := range b.listens {
 				l := &b.listens[j]
-				l.tls = l.tls || on || b.nginx && tlsPorts[l.port] || l.port == "443" && (!b.nginx || b.open)
+				l.tls = l.tls || on || b.nginx && w.tls[l.host+":"+l.port] || l.port == "443" && (!b.nginx || b.open)
 				if l.tls {
 					b.scheme = "https"
 				}

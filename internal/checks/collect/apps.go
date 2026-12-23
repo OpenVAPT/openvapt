@@ -138,6 +138,9 @@ search:
 	if gap == "" {
 		gap = DocRootGap(ctx, s)
 	}
+	if gap == "" && len(WebGaps(s)) > 0 { // a web root can be named in what was not read
+		gap = WebGaps(s)[0]
+	}
 	return out, gap
 }
 

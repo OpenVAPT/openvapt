@@ -70,7 +70,7 @@ func (l linkFake) ReadFileNoFollow(ctx context.Context, p string) (sys.ReadResul
 
 func TestDjangoSettingsLinkIsNotFollowed(t *testing.T) {
 	p := "/srv/app/app/settings.py"
-	f := linkFake{&sys.Fake{Files: map[string]string{p: "INSTALLED_APPS = []\nDEBUG = True\n"}}, map[string]bool{p: true}}
+	f := &linkFake{&sys.Fake{Files: map[string]string{p: "INSTALLED_APPS = []\nDEBUG = True\n"}}, map[string]bool{p: true}}
 	if got, _ := djangoSettings(context.Background(), f); len(got) != 0 {
 		t.Fatalf("a symlinked settings.py was read: %v", got)
 	}

@@ -70,6 +70,10 @@ func TestBlocksOnTwoAddressesAreBothListed(t *testing.T) {
 		{block("8443 default_server\n ssl"), "a.test https:8443"},
 		{block("443"), "a.test http:443"},
 		{block("443") + "server { listen 443 ssl; server_name b.test; }", "a.test https:443, b.test https:443"},
+		// A default server without a usable name still decides for its address.
+		{"server { listen 443 ssl default_server; server_name _; }\n" + block("443"), "a.test https:443"},
+		{"server { listen *:443 ssl; }\n" + block("0.0.0.0:443"), "a.test https:443"},
+		{"server { listen 192.0.2.1:443 ssl; server_name b.test; }\n" + block("127.0.0.1:443"), "a.test http:443, b.test https:443 off"},
 		{block("443;\n include tls.conf"), "a.test https:443"},
 		{block("443;\n location / { include p.conf; }"), "a.test http:443"},
 		{"ssl on;\n" + block("8443"), "a.test https:8443"},
@@ -146,6 +150,20 @@ func TestWebAndProjectGaps(t *testing.T) {
 	}
 	if n := len(TLSNames(&sys.Fake{Files: map[string]string{conf: b.String()}})); n != maxTargets {
 		t.Errorf("%d names would be tried over TLS", n)
+	}
+	// The limit never keeps only the plain half of a site.
+	b.Reset()
+	for i := range maxTargets - 1 {
+		fmt.Fprintf(&b, "server { listen 80; server_name a%03d.test; }\n", i)
+	}
+	b.WriteString("server { listen 80; listen 443 ssl; server_name b.test; }\n")
+	f = &sys.Fake{Files: map[string]string{conf: b.String()}}
+	if g := WebGaps(f); len(g) != 1 || !strings.HasPrefix(g[0], "2 of the 101 ") || len(TLSNames(f)) != 0 {
+		t.Errorf("split site: %v, tried over TLS: %v", g, TLSNames(f))
+	}
+	f = &sys.Fake{Files: map[string]string{conf: "x"}, IncompleteFiles: map[string]bool{conf: true}}
+	if _, gap := ProjectFiles(context.Background(), f, "yarn.lock"); !strings.Contains(gap, conf) {
+		t.Errorf("an unread web configuration is not said: %q", gap)
 	}
 	f = &sys.Fake{Files: map[string]string{conf: "include /etc/nginx/i/0;"}}
 	for i := range 20 {

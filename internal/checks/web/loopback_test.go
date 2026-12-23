@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -297,5 +298,42 @@ func TestLockFileCheckSaysWhatItLeftOut(t *testing.T) {
 	f := &sys.Fake{Files: map[string]string{"/etc/nginx/conf.d/a.conf": b.String(), "/data/r39/public/yarn.lock": ""}}
 	if r := one(t, "WEB-APP-008", f); r.Status != check.Incomplete {
 		t.Errorf("got %+v", r)
+	}
+}
+
+// slowFake lets every check reach the discovery at the same moment.
+type slowFake struct {
+	*sys.Fake
+	n atomic.Int32
+}
+
+func (s *slowFake) HTTPDo(ctx context.Context, r sys.HTTPRequest) (sys.HTTPResponse, error) {
+	s.n.Add(1)
+	select {
+	case <-time.After(20 * time.Millisecond):
+		return html("ok"), nil
+	case <-ctx.Done():
+		return sys.HTTPResponse{}, ctx.Err()
+	}
+}
+
+func TestHomePagesAreRequestedOnceBySideBySideChecks(t *testing.T) {
+	f := &slowFake{Fake: &sys.Fake{Files: map[string]string{"/etc/nginx/conf.d/a.conf": "server { listen 80; server_name a.test; }\nserver { listen 80; server_name b.test; }"}}}
+	// A check that runs out of time first must not leave a wrong answer.
+	short, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	Sites(short, f)
+	cancel()
+	f.n.Store(0)
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			if n := len(Sites(context.Background(), f)); n != 2 {
+				t.Errorf("%d sites", n)
+			}
+		})
+	}
+	wg.Wait()
+	if n := f.n.Load(); n < 1 || n > 2 {
+		t.Errorf("%d requests for two sites", n)
 	}
 }
