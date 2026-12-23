@@ -27,11 +27,11 @@ No third-party Go modules are used (`go.mod` has no `require` entries).
 
 | Component | Version | Licence | Source | Used For |
 |---|---|---|---|---|
-| AG Grid Community | 36.2.0 | MIT | https://www.ag-grid.com/ , https://github.com/ag-grid/ag-grid | Check catalogue data grid |
+| AG Grid Community | 37.0.0 | MIT | https://www.ag-grid.com/ , https://github.com/ag-grid/ag-grid | Check catalogue data grid |
 | Apache ECharts | 6.1.0 | Apache-2.0 | https://echarts.apache.org/ | Charts |
 | React and React DOM | 19.3.1 | MIT | https://react.dev/ , https://github.com/facebook/react | The interactive check chart on the home page |
-| Lucide (lucide-static) | 1.55.0 | ISC | https://lucide.dev/ | Icons, inlined as SVG at build time |
-| IBM Plex Sans | 1.1.0 (npm @ibm/plex-sans) | SIL Open Font License 1.1 | https://github.com/IBM/plex | Body and heading typeface |
+| Lucide (lucide-static) | 1.89.0 | ISC | https://lucide.dev/ | Icons, inlined as SVG at build time |
+| IBM Plex Sans | 2.0.0 (npm @ibm/plex-sans) | SIL Open Font License 1.1 | https://github.com/IBM/plex | Body and heading typeface |
 | IBM Plex Mono | 2.5.0 (npm @ibm/plex-mono) | SIL Open Font License 1.1 | https://github.com/IBM/plex | Code typeface |
 
 Exact versions are also recorded in `site/static/assets/vendor/VERSIONS.txt`, and each licence is published in `site/static/assets/vendor/LICENSES/`.
@@ -42,16 +42,16 @@ Every third-party file served by the website, the exact upstream file it was cop
 
 | Published File | Upstream Source (npm Package Path) | Copyright | Licence | SHA-256 |
 |---|---|---|---|---|
-| `assets/vendor/ag-grid-community.min.js` | `ag-grid-community@36.2.0/dist/ag-grid-community.min.noStyle.js` | (c) 2015-2026 AG GRID LTD | MIT | `3b05777f78aa10b6d7fd020bc2076936b889e5a0ff9c1a764fdbe6aa19456993` |
-| `assets/vendor/ag-grid.min.css` | `ag-grid-community@36.2.0/styles/ag-grid.min.css` | (c) 2015-2026 AG GRID LTD | MIT | `f1cab681a9157b54dc8124e3add01c0189c9f20cc86f09879702c44f4411e778` |
-| `assets/vendor/ag-theme-quartz.min.css` | `ag-grid-community@36.2.0/styles/ag-theme-quartz-no-font.min.css` | (c) 2015-2026 AG GRID LTD | MIT | `d8a81f37f3f2f9a93cfbcfd715c415a8c190e19d1f9a577309d61cf1f530ba89` |
-| `assets/vendor/ag-grid-quartz.woff2` | the icon font held as a data URL in `ag-grid-community@36.2.0/styles/agGridQuartzFont.css`, decoded to a file by `site/scripts/vendor.mjs` | (c) 2015-2026 AG GRID LTD | MIT | `43d1b0e2ef6a157ab6b7823fd20692d589837772d3cf304dec7c82c2f11c87f0` |
+| `assets/vendor/ag-grid-community.min.js` | `ag-grid-community@37.0.0/dist/ag-grid-community.min.noStyle.js` | (c) 2015-2026 AG GRID LTD | MIT | `9fce18e344e51187005dae2cd215e247b880f482f7c56ae3f6f13b62e7165272` |
+| `assets/vendor/ag-grid.min.css` | `ag-grid-community@37.0.0/styles/ag-grid.min.css` | (c) 2015-2026 AG GRID LTD | MIT | `4078c2f5f2e704608b12da5f87c994dd3cd91bb9294ca0c177ee191bdbf7eb3f` |
+| `assets/vendor/ag-theme-quartz.min.css` | `ag-grid-community@37.0.0/styles/ag-theme-quartz-no-font.min.css` | (c) 2015-2026 AG GRID LTD | MIT | `e9034af4a0931f8f4840fdc2d393012f47cb523aa25f72fa3e5a0d0eec280922` |
+| `assets/vendor/ag-grid-quartz.woff2` | the icon font held as a data URL in `ag-grid-community@37.0.0/styles/agGridQuartzFont.css`, decoded to a file by `site/scripts/vendor.mjs` | (c) 2015-2026 AG GRID LTD | MIT | `d119c413b2b543cab01e32e416b9d0c87ff1b31854f8b3331236bbcbe2d77c94` |
 | `assets/vendor/echarts.min.js` | `echarts@6.1.0/dist/echarts.min.js` | (c) 2017-2026 The Apache Software Foundation; bundles ZRender 6.1.0 ((c) 2017 Baidu Inc.) and code derived from d3.js ((c) 2010-2016 Mike Bostock) | Apache-2.0; ZRender BSD 3-Clause; d3 parts BSD 3-Clause | `b66b25aeb4df84e33199dc21694014d336d222cbd9deb0e5a7c14bd6aa0d0fd0` |
-| `assets/fonts/IBMPlexSans-{Regular,Medium,SemiBold,Bold}.woff2` | `@ibm/plex-sans@1.1.0/fonts/complete/woff2/` | (c) 2017 IBM Corp., Reserved Font Name "Plex" | SIL OFL 1.1 | Regular `ba711a3085ff9f27440b6b9c4550cfc47c97bf36591d5da958b975bb3add8c1a`; Medium `5660f8a658f8bb50dbc005232f885eadffd2bc1c235c4f6fbb63469d1f9cde6d`; SemiBold `f78048030eab62e860efa39a0df79e2e5581bf122eb95b9bc42c0b8a4988d205`; Bold `fa7130d854a660b39a7fc9e6e0f2dc23dba5f1346e2adea3e1fe37b6d884133d` |
+| `assets/fonts/IBMPlexSans-{Regular,Medium,SemiBold,Bold}.woff2` | `@ibm/plex-sans@2.0.0/fonts/complete/woff2/` | (c) 2017 IBM Corp., Reserved Font Name "Plex" | SIL OFL 1.1 | Regular `78efbe80177406a1b80d5925e706e3366290bf0d5309d7b0bd2d7f0d607f3c4c`; Medium `0497fab52b9c10f9efbec00be509b16d449a1e277098f03af929ef1e7cbddb54`; SemiBold `0fe2655c3c88b0b4c578b0046333fde7fb60d18419b9d07b4a1e115ac893e7f6`; Bold `0ee7512b5d3b040fe7c0b874df0965b357777d3929f627dfea202ff63834d05d` |
 | `assets/fonts/IBMPlexMono-{Regular,Medium}.woff2` | `@ibm/plex-mono@2.5.0/fonts/complete/woff2/` | (c) 2017 IBM Corp., Reserved Font Name "Plex" | SIL OFL 1.1 | Regular `ba204497f16b6d334cee9d1e963a831b73e3a56e1d6300a8489d18df7214b350`; Medium `33faf307fa6031fb4062276d7320a6d632de890cbb347576fd80cfa01077bc25` |
-| Inline SVG icons (48): badge-x, building-2, gavel, headset, house, lock-keyhole, shield-off, umbrella-off, user-check, shield-check, calendar, code-xml, book-open, download, git-pull-request, list-checks, scale, server, network, globe, search, wrench, circle-check, triangle-alert, info, external-link, file-text, lock, eye-off, ban, graduation-cap, chevron-right, flask-conical, quote, gauge, book-marked, bot, check, chevron-down, copy, database, file-down, menu, mouse-pointer-2, pause, play, rotate-ccw, rss | `lucide-static@1.55.0/icons/<name>.svg`, copied to `site/icons/` and inlined into pages at build time | (c) 2026 Lucide Icons and Contributors; calendar, check, chevron-down, chevron-right, database, download, external-link, info, lock, rss, search and server are derived from Feather, (c) 2013-present Cole Bemis | ISC; Feather-derived icons also MIT | per icon, see `site/icons/` |
+| Inline SVG icons (48): badge-x, building-2, gavel, headset, house, lock-keyhole, shield-off, umbrella-off, user-check, shield-check, calendar, code-xml, book-open, download, git-pull-request, list-checks, scale, server, network, globe, search, wrench, circle-check, triangle-alert, info, external-link, file-text, lock, eye-off, ban, graduation-cap, chevron-right, flask-conical, quote, gauge, book-marked, bot, check, chevron-down, copy, database, file-down, menu, mouse-pointer-2, pause, play, rotate-ccw, rss | `lucide-static@1.89.0/icons/<name>.svg`, copied to `site/icons/` and inlined into pages at build time | (c) 2026 Lucide Icons and Contributors; calendar, check, chevron-down, chevron-right, database, download, external-link, info, lock, rss, search and server are derived from Feather, (c) 2013-present Cole Bemis | ISC; Feather-derived icons also MIT | per icon, see `site/icons/` |
 | `assets/field.js` (generated) | Bundled by esbuild 0.28.2 from `site/src/field.tsx`; contains `react@19.3.1`, `react-dom@19.3.1` and `scheduler@0.28.0` in their production builds | (c) Meta Platforms, Inc. and affiliates; `site/src/field.tsx` is OpenVAPT's | MIT (React parts); OpenVAPT Licence (own code) | changes with every build; not pinned |
-| `assets/site.css` (generated) | Generated by Tailwind CSS 4.3.3 from `site/styles/site.css`; embeds Tailwind's preflight base styles (`tailwindcss@4.3.3/preflight.css`, which itself credits CSS Remedy and modern-normalize) | Utility output and preflight (c) Tailwind Labs, Inc.; the project's own styles are OpenVAPT's | MIT (Tailwind parts); OpenVAPT Licence (own styles) | changes with every build; not pinned |
+| `assets/site.css` (generated) | Generated by Tailwind CSS 4.3.5 from `site/styles/site.css`; embeds Tailwind's preflight base styles (`tailwindcss@4.3.5/preflight.css`, which itself credits CSS Remedy and modern-normalize) | Utility output and preflight (c) Tailwind Labs, Inc.; the project's own styles are OpenVAPT's | MIT (Tailwind parts); OpenVAPT Licence (own styles) | changes with every build; not pinned |
 
 Published licence texts: `assets/vendor/LICENSES/ag-grid-community.txt`, `echarts.txt`, `echarts-NOTICE.txt`, `zrender.txt`, `d3.txt`, `react.txt`, `lucide.txt` (includes Feather's MIT notice), `ibm-plex.txt`, `tailwindcss.txt`.
 
@@ -61,7 +61,7 @@ Everything else in the repository (all Go code under `cmd/` and `internal/`, tem
 
 | Tool | Version | Licence | Used For |
 |---|---|---|---|
-| Tailwind CSS and @tailwindcss/cli | 4.3.3 | MIT | Generating the website stylesheet (its preflight base styles end up in `site.css`; see 3a) |
+| Tailwind CSS and @tailwindcss/cli | 4.3.5 | MIT | Generating the website stylesheet (its preflight base styles end up in `site.css`; see 3a) |
 | Node.js | 24.x | MIT | Running the website asset build |
 | staticcheck | 2025.1.1 | MIT | Static analysis in CI |
 | gosec | v2.22.0 | Apache-2.0 | Security static analysis in CI |
