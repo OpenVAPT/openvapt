@@ -15,6 +15,7 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 ### Security
 
+- **Known issue in every published release up to v0.2.0, fix planned for the next one:** on Debian 11 to 13, Ubuntu 20.04 to 24.04 LTS and Alpine 3.20 the vulnerability snapshot holds almost no advisories from after October 2024, although it shows a later date. Held Debian and Ubuntu packages, npm packages nested inside another one, and some AlmaLinux and Rocky Linux module packages are not compared. Do not rely on a clean result of HOST-CVE-001, HOST-CVE-002, HOST-CVE-004, HOST-CVE-005 or WEB-CVE-001 from these releases.
 - Until 2026-12-23, the OpenVAPT installer passed any signature bundle to the cosign on your machine. cosign up to 3.1.2 and 2.6.4 can accept an old-format bundle without checking who signed it (GHSA-fx35-mq7g-6g98). The installer is now designed to refuse such bundles for every cosign version.
 
 ## [v0.2.0] - 2026-12-23
