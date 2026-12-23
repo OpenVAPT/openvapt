@@ -171,7 +171,7 @@ func snapshotInfo(ctx context.Context, s sys.System, now time.Time) *report.Vuln
 		return nil
 	}
 	age := db.AgeDays(now)
-	return &report.VulnDB{Generated: db.Header.Generated, Fixture: db.Header.Fixture, Advisories: len(db.Advisories), AgeDays: age, Stale: age < 0 || age > report.StaleAfterDays}
+	return &report.VulnDB{Generated: db.Header.Generated, Fixture: db.Header.Fixture, Advisories: db.Size(), AgeDays: age, Stale: age < 0 || age > report.StaleAfterDays}
 }
 
 func statusRank(s string) int {

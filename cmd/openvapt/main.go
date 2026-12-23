@@ -89,10 +89,11 @@ func main() {
 }
 
 func cmdVulndb() error {
-	db, err := vulndb.Embedded()
+	h, err := vulndb.EmbeddedHeader()
 	if err != nil {
 		return err
 	}
+	db := vulndb.Snapshot{Header: h}
 	fmt.Println(db.Notice())
 	fmt.Printf("Fixture: %t\nAdvisories: %d\nAffected: %d\n", db.Header.Fixture, db.Header.Counts.Advisories, db.Header.Counts.Affected)
 	for _, src := range db.Header.Sources {

@@ -204,7 +204,7 @@ func init() {
 			Refs:      cveRefs,
 			Standards: cveStandards,
 			Run: func(ctx context.Context, s sys.System) []check.Result {
-				db, e := collect.VulnDB(ctx, s)
+				db, e := collect.VulnDB(ctx, s, collect.Ecosystem(collect.OSRelease(s)))
 				if e != nil {
 					return []check.Result{check.IncompleteR("vulnerability snapshot", "Snapshot could not be read")}
 				}
@@ -329,14 +329,20 @@ func init() {
 		Refs:      cveRefs,
 		Standards: cveStandards,
 		Run: func(ctx context.Context, s sys.System) []check.Result {
-			db, e := collect.VulnDB(ctx, s)
+			items, found, complete := collect.LayerInventory(ctx, s)
+			var releases []string
+			for _, p := range items {
+				if !slices.Contains(releases, p.Ecosystem) {
+					releases = append(releases, p.Ecosystem)
+				}
+			}
+			db, e := collect.VulnDB(ctx, s, releases...)
 			if e != nil {
 				return []check.Result{check.IncompleteR("vulnerability snapshot", "Snapshot could not be read")}
 			}
 			if db.Header.Fixture {
 				return []check.Result{check.IncompleteR("vulnerability snapshot", "No advisory data: the embedded snapshot is test fixture data", collect.FixtureNotice, db.Notice())}
 			}
-			items, found, complete := collect.LayerInventory(ctx, s)
 			if !found {
 				return []check.Result{check.SkipR("image layers", "No Docker image layer with a package database was found")}
 			}

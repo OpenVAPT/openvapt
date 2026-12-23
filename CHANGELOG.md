@@ -20,13 +20,17 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 ### Changed
 
+- HOST-CVE-001 stays readable on a server with an old kernel: up to 25 advisories with a published fix for each package, Critical ones first, then the number of the others. Advisories without a published fix are one line for each package.
+- Debian DSA and DLA notices are matched, with the rating of their CVEs. A flaw that Debian calls unimportant in every release counts as Low.
+- A scan loads only the advisories of the server's own system, of its Docker image layers and of the language packages, so it needs less memory.
+- An nginx include outside the folders that OpenVAPT reads now makes nginx checks that found nothing Incomplete instead of Pass. Servers managed by a control panel will see this most.
+- Website checks report Incomplete instead of Pass when the server's answer was cut off and the missing part could matter.
 - WEB-APA-012 also finds an nginx proxy_pass whose host comes from an argument, a cookie, a header or a path capture. WEB-PHP-001 also looks for PHP error messages on the home page and on a missing page. WEB-DOC-001 and WEB-DOC-003 know more names of secret and leftover files. WEB-HDR-005 also fails `no-referrer-when-downgrade`, and WEB-HDR-007 also reports debug headers and private network addresses. NET-TLS-004 also offers the TLS 1.2 suites that lack forward secrecy.
 - OpenVAPT now says plainly that it is free for personal and business use on your own servers, including production servers, and what is not provided with it: no warranty or guarantee, no service level, no support obligation, no indemnity and no insurance cover. It must not be used on high-risk systems, such as medical, aviation, nuclear, transport control or industrial safety systems. Own use already covered business use; selling it or providing services with it is still not allowed. Legal documents: EULA 2.9, Disclaimer 2.1, Acceptable Use Policy 1.7, acknowledgements 2.0.
 - Website redesigned: simpler, lighter pages with fewer words, where the details open one click away. The home page chart uses React, self-hosted like every other library.
 
 ### Fixed
 
-- **Ubuntu servers:** advisories in the snapshot were never marked as known exploited, so HOST-CVE-002 could pass on Ubuntu when it should have failed. HOST-CVE-001 still listed those of High and Critical severity. Scan Ubuntu servers again with this release.
 - A Docker image layer with a dpkg or apk database no longer takes its release from an rpm-based layer.
 - SARIF: two advisories for one package had the same fingerprint, so a dashboard could show them as one alert. Each now has its own. Open alerts of HOST-CVE-001, HOST-CVE-002 and WEB-CVE-001 are listed anew once.
 - HOST-CTR-004 read only the `Binds` field of a Docker container. A path mounted with `--mount`, or with the long form in Docker Compose, is kept in a second field, so a container that mounted the host's root folder that way passed. Both fields are read now. The check also names the containerd, Podman and CRI-O sockets, more host folders and shared mount propagation, and reports Incomplete instead of Pass when a container's configuration cannot be read.
@@ -35,6 +39,7 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 ### Security
 
+- **Debian, Ubuntu and Alpine 3.20 servers: scan again with this release.** Every release up to v0.2.0 holds almost no vulnerability advisories from after October 2024 for Debian 11 to 13, Ubuntu 20.04 to 24.04 LTS and Alpine 3.20, although the snapshot shows a later date, and marks no Ubuntu advisory as known exploited. HOST-CVE-001, HOST-CVE-002, HOST-CVE-004 and HOST-CVE-005 could therefore pass when they should have failed. The cause: OSV stopped updating its download files for single releases, and OpenVAPT read those. It now reads the files for the whole distribution, and a release build stops when a data source has not changed for 30 days.
 - Until 2026-12-23, the OpenVAPT installer passed any signature bundle to the cosign on your machine. cosign up to 3.1.2 and 2.6.4 can accept an old-format bundle without checking who signed it (GHSA-fx35-mq7g-6g98). The installer is now designed to refuse such bundles for every cosign version.
 
 ## [v0.2.0] - 2026-12-23

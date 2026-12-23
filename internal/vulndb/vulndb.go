@@ -1,6 +1,7 @@
 package vulndb
 
 import (
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"embed"
@@ -143,43 +144,70 @@ type Match struct {
 	Matcher  string
 }
 
-var (
-	embeddedOnce sync.Once
-	embeddedSnap Snapshot
-	embeddedErr  error
-)
+var embedded struct {
+	sync.Mutex
+	snap  Snapshot
+	err   error
+	ready bool
+	with  map[string]bool // the distribution releases loaded so far
+}
 
-// Embedded returns the snapshot compiled into the binary. It is decoded and
-// indexed once; every CVE check shares the same copy.
-func Embedded() (Snapshot, error) {
-	embeddedOnce.Do(func() {
-		b, e := files.ReadFile("data/snapshot.json.gz")
-		if e != nil {
-			embeddedErr = e
-			return
+// EmbeddedFor returns the snapshot compiled into the binary, with the
+// advisories of the named distribution releases and of every language
+// ecosystem. Distribution releases hold most of the data and a server needs
+// one of them, so the others stay out of memory. Checks share one copy, which
+// is loaded again when a check names a further release. Covers is false for a
+// release that was not named.
+func EmbeddedFor(ecosystems ...string) (Snapshot, error) {
+	embedded.Lock()
+	defer embedded.Unlock()
+	need := map[string]bool{}
+	for e := range embedded.with {
+		need[e] = true
+	}
+	for _, e := range ecosystems {
+		if e != "" {
+			need[e] = true
 		}
-		embeddedSnap, embeddedErr = Decode(bytes.NewReader(b))
-	})
-	return embeddedSnap, embeddedErr
+	}
+	if embedded.ready && len(need) == len(embedded.with) {
+		return embedded.snap, embedded.err
+	}
+	embedded.ready, embedded.with = true, need
+	embedded.snap = Snapshot{} // free the smaller copy first
+	b, e := files.ReadFile("data/snapshot.json.gz")
+	if e != nil {
+		embedded.err = e
+		return embedded.snap, e
+	}
+	embedded.snap, embedded.err = decodeGzip(bytes.NewReader(b), func(eco string) bool { return !distribution(eco) || need[eco] })
+	return embedded.snap, embedded.err
+}
+
+// distribution reports whether an ecosystem is a release of a Linux
+// distribution, which only hosts and image layers of that release need.
+func distribution(ecosystem string) bool {
+	name, _, _ := strings.Cut(ecosystem, ":")
+	switch name {
+	case "Debian", "Ubuntu", "AlmaLinux", "Rocky Linux", "Alpine", "Red Hat", "SUSE", "openSUSE":
+		return true
+	}
+	return false
 }
 
 // maxSnapshot caps uncompressed snapshot bytes.
 const maxSnapshot = 512 << 20
 
 // Decode reads a gzip-compressed JSON snapshot.
-func Decode(r io.Reader) (Snapshot, error) {
+func Decode(r io.Reader) (Snapshot, error) { return decodeGzip(r, nil) }
+
+func decodeGzip(r io.Reader, want func(string) bool) (Snapshot, error) {
 	z, e := gzip.NewReader(r)
 	if e != nil {
 		return Snapshot{}, e
 	}
 	defer z.Close()
-	return DecodeJSON(io.LimitReader(z, maxSnapshot))
-}
-
-// DecodeJSON reads an uncompressed JSON snapshot (the simulated labs carry
-// one in memory) and builds the package index.
-func DecodeJSON(r io.Reader) (Snapshot, error) {
-	s, e := decode(r, false)
+	s, e := decode(z, false, want)
 	if e != nil {
 		return s, e
 	}
@@ -187,10 +215,72 @@ func DecodeJSON(r io.Reader) (Snapshot, error) {
 	return s, nil
 }
 
+// DecodeJSON reads an uncompressed JSON snapshot (the simulated labs carry
+// one in memory) and builds the package index.
+func DecodeJSON(r io.Reader) (Snapshot, error) {
+	s, e := decode(r, false, nil)
+	if e != nil {
+		return s, e
+	}
+	s.buildIndex()
+	return s, nil
+}
+
+// Encode writes a snapshot as JSON with one advisory on each line, so that
+// decode can pass over a line it does not need without parsing it.
+func Encode(w io.Writer, s Snapshot) error {
+	b := bufio.NewWriter(w)
+	put := func(before string, v any) error {
+		j, e := json.Marshal(v)
+		if e == nil {
+			_, _ = b.WriteString(before) // bufio keeps the error for Flush
+			_, e = b.Write(j)
+		}
+		return e
+	}
+	if e := put(`{"Header":`, s.Header); e != nil {
+		return e
+	}
+	_, _ = b.WriteString(linesStart)
+	for i, a := range s.Advisories {
+		before := ""
+		if i > 0 {
+			before = ",\n"
+		}
+		if e := put(before, a); e != nil {
+			return e
+		}
+	}
+	_, _ = b.WriteString("\n" + linesEnd + "\n")
+	return b.Flush()
+}
+
+const (
+	linesStart = `,"Lines":true,"Advisories":[` + "\n" // "Lines" says that each advisory has its own line
+	linesEnd   = "]}"
+)
+
+// wanted reports whether the line of one advisory names an ecosystem to keep.
+func wanted(line []byte, want func(string) bool) bool {
+	const mark = `"Ecosystem":"`
+	for {
+		i := bytes.Index(line, []byte(mark))
+		if i < 0 {
+			return false
+		}
+		line = line[i+len(mark):]
+		end := bytes.IndexByte(line, '"')
+		if end < 0 || want(string(line[:end])) {
+			return true // a line that is not as expected is parsed, and fails there
+		}
+	}
+}
+
 // decode reads advisories one at a time, so the decoder buffers one record
 // and not the whole file: a full snapshot must load on a small server.
-// headerOnly stops at the header, which the generator writes first.
-func decode(r io.Reader, headerOnly bool) (Snapshot, error) {
+// headerOnly stops at the header, which the generator writes first. want
+// chooses the ecosystems to keep; nil keeps all.
+func decode(r io.Reader, headerOnly bool, want func(string) bool) (Snapshot, error) {
 	var s Snapshot
 	// A tighter collector for the load keeps the peak low on small servers.
 	defer debug.SetGCPercent(debug.SetGCPercent(25))
@@ -203,7 +293,40 @@ func decode(r io.Reader, headerOnly bool) (Snapshot, error) {
 		strs[v] = v
 		return v
 	}
-	d := json.NewDecoder(io.LimitReader(r, maxSnapshot))
+	// keep shares the strings of an advisory and adds it to the snapshot.
+	keep := func(a Advisory) {
+		if want != nil {
+			a.Affected = slices.DeleteFunc(a.Affected, func(x Affected) bool { return !want(x.Ecosystem) })
+			if len(a.Affected) == 0 {
+				return
+			}
+		}
+		for i := range a.Affected { // these repeat across hundreds of thousands of rows
+			x := &a.Affected[i]
+			x.Ecosystem, x.Package = intern(x.Ecosystem), intern(x.Package)
+			for j := range x.Ranges {
+				x.Ranges[j].Type = intern(x.Ranges[j].Type)
+			}
+			if len(x.Also) > 0 {
+				key := strings.Join(x.Also, "\x00")
+				if lists[key] == nil {
+					for j := range x.Also {
+						x.Also[j] = intern(x.Also[j])
+					}
+					lists[key] = slices.Clip(x.Also)
+				}
+				x.Also = lists[key]
+			}
+		}
+		a.Severity = intern(a.Severity)
+		s.Advisories = append(s.Advisories, a)
+	}
+	in := bufio.NewReaderSize(io.LimitReader(r, maxSnapshot), 64<<10)
+	if head, _ := in.Peek(64 << 10); bytes.Contains(head, []byte(linesStart)) {
+		e := decodeLines(in, &s, headerOnly, want, keep)
+		return s, e
+	}
+	d := json.NewDecoder(in)
 	if _, e := d.Token(); e != nil {
 		return s, e
 	}
@@ -237,25 +360,7 @@ func decode(r io.Reader, headerOnly bool) (Snapshot, error) {
 				if e = d.Decode(&a); e != nil {
 					return s, unexpected(e)
 				}
-				for i := range a.Affected { // these repeat across hundreds of thousands of rows
-					x := &a.Affected[i]
-					x.Ecosystem, x.Package = intern(x.Ecosystem), intern(x.Package)
-					for j := range x.Ranges {
-						x.Ranges[j].Type = intern(x.Ranges[j].Type)
-					}
-					if len(x.Also) > 0 {
-						key := strings.Join(x.Also, "\x00")
-						if lists[key] == nil {
-							for j := range x.Also {
-								x.Also[j] = intern(x.Also[j])
-							}
-							lists[key] = slices.Clip(x.Also)
-						}
-						x.Also = lists[key]
-					}
-				}
-				a.Severity = intern(a.Severity)
-				s.Advisories = append(s.Advisories, a)
+				keep(a)
 			}
 			if _, e = d.Token(); e != nil { // ]
 				return s, unexpected(e)
@@ -278,6 +383,52 @@ func decode(r io.Reader, headerOnly bool) (Snapshot, error) {
 	return s, nil
 }
 
+// decodeLines reads the form Encode writes.
+func decodeLines(in *bufio.Reader, s *Snapshot, headerOnly bool, want func(string) bool, keep func(Advisory)) error {
+	head, e := in.ReadBytes('\n')
+	if e != nil {
+		return unexpected(e)
+	}
+	head, ok := bytes.CutSuffix(head, []byte(linesStart))
+	if !ok {
+		return errors.New("vulnerability snapshot: unexpected first line")
+	}
+	var h struct{ Header Header }
+	if e = json.Unmarshal(append(head, '}'), &h); e != nil {
+		return e
+	}
+	s.Header = h.Header
+	if s.Header.Schema != 1 {
+		return errors.New("unsupported vulnerability snapshot schema")
+	}
+	if headerOnly {
+		return nil
+	}
+	for {
+		line, e := in.ReadBytes('\n')
+		if e != nil { // a cut file never loads as a smaller clean snapshot
+			return unexpected(e)
+		}
+		line = bytes.TrimSpace(line)
+		if string(line) == linesEnd {
+			break
+		}
+		if want != nil && !wanted(line, want) {
+			continue
+		}
+		var a Advisory
+		if e = json.Unmarshal(bytes.TrimSuffix(line, []byte(",")), &a); e != nil {
+			return e
+		}
+		keep(a)
+	}
+	// Reading to the end lets gzip compare its checksum.
+	if n, e := io.Copy(io.Discard, in); e != nil || n != 0 {
+		return errors.Join(errors.New("vulnerability snapshot: data after the end or a wrong checksum"), e)
+	}
+	return nil
+}
+
 func unexpected(e error) error {
 	if e == io.EOF {
 		return io.ErrUnexpectedEOF
@@ -297,7 +448,7 @@ func EmbeddedHeader() (Header, error) {
 		return Header{}, e
 	}
 	defer z.Close()
-	s, e := decode(z, true)
+	s, e := decode(z, true, nil)
 	return s.Header, e
 }
 
@@ -375,6 +526,10 @@ func (s Snapshot) HasEcosystem(prefix string) bool {
 	}
 	return false
 }
+
+// Size is the number of advisories in the whole snapshot, including those
+// EmbeddedFor left out of memory.
+func (s Snapshot) Size() int { return max(s.Header.Counts.Advisories, len(s.Advisories)) }
 
 // AgeDays returns how many days old the snapshot is at now, or -1 when the
 // generation date cannot be parsed.

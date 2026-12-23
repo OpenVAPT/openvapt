@@ -51,7 +51,7 @@ func main() {
 		panic(e)
 	}
 	z := gzip.NewWriter(f)
-	if e = json.NewEncoder(z).Encode(s); e != nil {
+	if e = vulndb.Encode(z, s); e != nil {
 		panic(e)
 	}
 	if e = z.Close(); e != nil {
@@ -735,11 +735,14 @@ func add(raw osvRecord, eco string, allow map[string]bool, kev map[string]vulndb
 		old.Affected = append(old.Affected, affected...)
 		return
 	}
-	aliases := raw.Aliases
-	for _, u := range raw.Upstream { // AlmaLinux and Rocky name their CVEs only here
-		if !slices.Contains(aliases, u) {
-			aliases = append(aliases, u)
+	var aliases []string
+	names := slices.Concat(raw.Aliases, raw.Upstream) // AlmaLinux and Rocky name their CVEs only in Upstream
+	for _, u := range names {
+		// DSA and DLA name each flaw twice: CVE-2025-1 and DEBIAN-CVE-2025-1.
+		if i := strings.Index(u, "-CVE-"); i > 0 && slices.Contains(names, u[i+1:]) || slices.Contains(aliases, u) {
+			continue
 		}
+		aliases = append(aliases, u)
 	}
 	// Text fields stay out: scans print only ids and severity, and a smaller
 	// snapshot keeps the binary and its memory use within reach of small servers.

@@ -36,7 +36,7 @@ func TestCondenseCountsEveryAdvisory(t *testing.T) {
 			t.Errorf("result %d: %+v", at, out[at])
 		}
 	}
-	if out[listed].Asset == out[listed+1].Asset {
+	if out[listed].Target == out[listed+1].Target {
 		t.Error("the two sums need their own names, so an accepted one does not hide the other")
 	}
 	if len(condense(nil, "", nil)) != 0 {
