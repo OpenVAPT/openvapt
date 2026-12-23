@@ -108,7 +108,7 @@ curl -fsSL https://raw.githubusercontent.com/OpenVAPT/openvapt/main/scripts/inst
 
 ### Verify
 
-**Optional verified binaries.** For machines without Go, each release publishes Linux binaries built only by GitHub Actions through the promotion workflow (promote.yml, after every gate that applied to that release passed), with `SHA256SUMS`, Sigstore signature bundles, build provenance, an SBOM and a source archive. See [docs/REPORT_SIGNING.md](docs/REPORT_SIGNING.md) for the `gh attestation verify` and `cosign verify-blob` commands. You can rebuild the same bytes yourself with `GOTOOLCHAIN=go1.26.12 make release VERSION=<tag>` using the same Go version, and compare checksums.
+**Optional verified binaries.** For machines without Go, each release publishes Linux binaries built only by GitHub Actions through the promotion workflow (promote.yml, after every gate that applied to that release passed), with `SHA256SUMS`, Sigstore signature bundles, build provenance, an SBOM and a source archive. See [docs/REPORT_SIGNING.md](docs/REPORT_SIGNING.md) for the `gh attestation verify` and `cosign verify-blob` commands. You can rebuild the same bytes yourself: check out the tag, copy the published `openvapt-<tag>-vulndb-snapshot.json.gz` over `internal/vulndb/data/snapshot.json.gz`, run `make release VERSION=<tag>` with the Go version named in the published `GO_VERSION.txt` (set `GOTOOLCHAIN`), and compare checksums.
 
 ## VAPT Skill for AI Assistants
 

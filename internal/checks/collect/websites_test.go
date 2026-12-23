@@ -32,6 +32,7 @@ func TestNginxTextIsReadAsNginxReadsIt(t *testing.T) {
 		"escaped quote":            "server {\n location = /x { return 200 \"\\\"}\"; }\n" + tail,
 		"quote over two lines":     "server {\n add_header X \"a;\n } b\";\n" + tail,
 		"variable in braces":       "server {\n set $x ${host}; rewrite ^/(a|b)$ /${x}} break;\n" + tail,
+		"hash in a pattern":        "server {\n location ~* \\.sql$|^#.*#$|~$ { deny all; }\n" + tail,
 		"hash inside a word":       "server {\n rewrite ^/a#}$ /b;\n" + tail,
 		"brace in a comment":       "server { # }\n" + tail,
 		"apostrophe in a comment":  "server {\n # don't {\n" + tail,
@@ -194,6 +195,18 @@ func TestWebAndProjectGaps(t *testing.T) {
 	f = &sys.Fake{Files: map[string]string{conf: b.String()}}
 	if DocRootGap(ctx, f) == "" || len(DocRoots(ctx, f)) != maxDocRoots {
 		t.Error("document roots over the limit were dropped silently")
+	}
+}
+
+// A site in an included file has its document root checked like any other.
+func TestDocRootsFollowIncludes(t *testing.T) {
+	f := &sys.Fake{Files: map[string]string{
+		"/etc/nginx/nginx.conf":      "http { include /etc/nginx/vhosts/*.conf; }",
+		"/etc/nginx/vhosts/a.conf":   "server { server_name a.test; root /data/a; }",
+		"/etc/nginx/conf.d/cut.conf": "server { root /data/cut; ",
+	}, IncompleteFiles: map[string]bool{"/etc/nginx/conf.d/cut.conf": true}}
+	if got := DocRoots(context.Background(), f); !slices.Equal(got, []string{"/data/a", "/data/cut"}) {
+		t.Errorf("got %v", got)
 	}
 }
 

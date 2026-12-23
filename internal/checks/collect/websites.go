@@ -81,6 +81,7 @@ type webConfig struct {
 	claims  []listenAddr    // every address that is exactly 127.0.0.1
 	split   map[string]bool // ports where another program may hold 127.0.0.1
 	targets []WebTarget
+	roots   map[string]bool // document roots, see DocRoots
 	gaps    []string
 	sslOn   bool            // the old nginx "ssl on" outside every block
 	tls     map[string]bool // nginx addresses where some listen line says ssl
@@ -275,7 +276,7 @@ func webConfigOf(s sys.System) *webConfig {
 	if v, ok := webConfigs.Load(s); ok {
 		return v.(*webConfig)
 	}
-	w := &webConfig{sites: map[string][]siteBlock{}, tls: map[string]bool{}, split: splitPorts(s)}
+	w := &webConfig{sites: map[string][]siteBlock{}, roots: map[string]bool{}, tls: map[string]bool{}, split: splitPorts(s)}
 	read := map[string]bool{}
 	for _, pat := range vhostPatterns {
 		for _, f := range w.glob(s, pat) {
@@ -346,11 +347,14 @@ func (w *webConfig) read(s sys.System, path string, read map[string]bool, depth 
 	if errors.Is(err, fs.ErrNotExist) {
 		return
 	}
+	text := nginxLines(string(r.Data))
+	if err == nil {
+		w.addRoots(text)
+	}
 	if err != nil || !r.Complete {
 		w.gaps = append(w.gaps, path+" could not be read completely, so the websites in it were not assessed")
 		return
 	}
-	text := nginxLines(string(r.Data))
 	for _, raw := range strings.Split(text, "\n") {
 		line := strings.TrimSpace(strings.SplitN(raw, "#", 2)[0])
 		fields := strings.Fields(strings.TrimSuffix(line, ";"))
@@ -454,7 +458,7 @@ var nginxSSLOn = regexp.MustCompile(`(?im)^\s*ssl\s+on\s*;`)
 
 var activeVirtualHost = regexp.MustCompile(`(?im)^\s*<virtualhost\b`)
 
-var nginxServer = regexp.MustCompile(`(?i)(^|[\s;{}])server(\s|#[^\n]*\n)*\{`)
+var nginxServer = regexp.MustCompile(`(?i)(^|[\s;{}])(?:server|http)(\s|#[^\n]*\n)*\{`)
 
 // nginxLines rewrites an nginx configuration as one statement per line,
 // without comments, which is the form the line readers understand. Braces,
@@ -511,6 +515,9 @@ func nginxLines(text string) string {
 		case c == '$' && strings.HasPrefix(text[i:], "${"):
 			stmt.WriteString("$_")
 			i++
+			word = true
+		case c == '#': // inside a word it is plain text, as in a pattern
+			stmt.WriteByte('_')
 			word = true
 		case c == ';':
 			end(";")

@@ -66,7 +66,7 @@ jobs:
       checks: read
     steps:
       # The jobs below run the same tests again, but the ci check on this
-      # commit also covers what they do not (sign-off, workflow lint, links).
+      # commit also covers what they do not (the sign-off, for example).
       - name: The ci check passed on the planned commit
         env:
           GH_TOKEN: ${{ github.token }}
@@ -141,8 +141,12 @@ jobs:
       tag: ${{ needs.plan.outputs.version }}
       commit: ${{ needs.plan.outputs.commit }}
 
+  # The two jobs below state their conditions, because a run that finds its
+  # release already published skips the build jobs, and a skipped job must not
+  # skip the record with it. Nothing runs unless verify succeeded.
   signed:
-    needs: [plan, release]
+    needs: [plan, verify, release]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.verify.result == 'success' && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -172,6 +176,7 @@ jobs:
 
   record:
     needs: [plan, verify, release, signed]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.verify.result == 'success' && (needs.release.result == 'success' || needs.release.result == 'skipped') && needs.signed.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # The record is pushed over SSH with the RECORD_DEPLOY_KEY deploy key,
