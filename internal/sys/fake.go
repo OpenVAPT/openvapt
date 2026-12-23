@@ -29,6 +29,7 @@ type Fake struct {
 	// header uses the key with "#origin" appended when that entry exists,
 	// else the plain key (a site that ignores the header).
 	TLSGroupResp map[string]TLSInfo // "port/sni/groupID"
+	StartTLSResp map[string]MailTLS // "port/sni/maxVersion" or "port/sni/cipher"
 	// Requests records every HTTPDo request, so tests can assert the port,
 	// the Origin flag and headers-only fetches.
 	Requests []HTTPRequest

@@ -23,7 +23,7 @@ func init() {
 		Rationale: "Obsolete cipher constructions lack modern authenticated encryption and are prohibited by current TLS hardening guidance. With RSA key exchange the session key is sent encrypted to the server certificate key, so anyone who records traffic today and obtains that key later can read all of it. RFC 9325 advises against these suites for that reason, also when the cipher itself is modern.",
 		Detection: "First completes a normal handshake with each loopback TLS service; if that fails the result is Incomplete. It then offers one weak TLS 1.2 suite at a time, for RSA and ECDSA certificates: RC4, 3DES and CBC with SHA-1, with RSA or ECDHE key exchange, and the AES GCM and CBC with SHA-256 suites with RSA key exchange, which have no forward secrecy. A successful handshake proves the weak suite is accepted. Go does not implement NULL, EXPORT, anonymous or DHE suites, nor TLS_RSA_WITH_AES_256_CBC_SHA256, so those cannot be actively offered and remain a documented limitation.",
 		Fix:       "Allow only modern AEAD suites with ECDHE key exchange for TLS 1.2 and prefer TLS 1.3. Remove RC4, 3DES, NULL, EXPORT, anonymous, and CBC with SHA-1 suites, and every suite with RSA key exchange (in OpenSSL cipher lists add !kRSA). Caution: very old clients and devices that support only those suites stop connecting; check the access logs for them first.",
-		Verify:    "Use an approved local TLS scanner and confirm each prohibited TLS 1.2 suite is rejected. Implicit TLS mail ports 465, 993, and 995 are included; STARTTLS is out of scope.",
+		Verify:    "Use an approved local TLS scanner and confirm each prohibited TLS 1.2 suite is rejected. Implicit TLS mail ports 465, 993, and 995 are included; STARTTLS ports are judged by NET-MAIL-007 and NET-MAIL-010.",
 		Refs:      append([]check.Ref{{Title: "RFC 9325, Recommendations for Secure Use of TLS and DTLS", URL: "https://www.rfc-editor.org/rfc/rfc9325.html"}}, refTLS...),
 		Standards: check.Standards{CWE: []string{"CWE-326", "CWE-327"}, OWASP: []string{"A04:2025"}, WSTG: []string{"WSTG-CRYP-01"}, ASVS: []string{"12.1.2"}, NIST: []string{"SC-8", "SC-13"}},
 		Run: withGaps(func(ctx context.Context, s sys.System) []check.Result {
@@ -31,7 +31,6 @@ func init() {
 			if len(targets) == 0 {
 				return []check.Result{check.SkipR("TLS", "No local implicit TLS service was found")}
 			}
-			weak := weakTLS12Suites
 			var out []check.Result
 			for _, t := range targets {
 				target := t[1] + " on port " + t[0]
@@ -41,17 +40,7 @@ func init() {
 					out = append(out, check.IncompleteR(target, "No TLS handshake succeeded, so cipher suite rejection could not be verified", err.Error()))
 					continue
 				}
-				accepted := []string{}
-				for _, suite := range weak {
-					if info, err := s.TLSWithCiphers(ctx, t[0], t[1], []uint16{suite}); err == nil {
-						accepted = append(accepted, tls.CipherSuiteName(info.Cipher))
-					}
-				}
-				if len(accepted) > 0 {
-					out = append(out, check.FailR(target, "Weak TLS 1.2 cipher suite accepted", accepted...))
-				} else {
-					out = append(out, check.PassR(target, "Testable weak TLS 1.2 cipher suites were rejected"))
-				}
+				out = append(out, judgeWeakSuites(ctx, target, implicitTLS(s, t), weakTLS12Suites))
 			}
 			return out
 		})})
@@ -67,12 +56,10 @@ func init() {
 		Rationale: "Undersized public keys provide inadequate security strength and may permit certificate impersonation as cryptanalytic capability improves.",
 		Detection: "Reads the leaf public key from loopback TLS handshakes and measures RSA modulus or elliptic curve size.",
 		Fix:       "Replace the certificate and private key with RSA 2048 bits or stronger, or an approved EC key of at least 256 bits.",
-		Verify:    "Inspect the renewed leaf certificate key size on ports 443, 465, 993, 995, 8443, and 10000. STARTTLS is out of scope.",
+		Verify:    "Inspect the renewed leaf certificate key size on ports 443, 465, 993, 995, 8443, and 10000. STARTTLS ports are judged by NET-MAIL-009 and NET-MAIL-010.",
 		Refs:      []check.Ref{{Title: "NIST SP 800-131A Rev. 2, Transitioning the Use of Cryptographic Algorithms and Key Lengths", URL: "https://csrc.nist.gov/pubs/sp/800/131/a/r2/final"}},
 		Standards: check.Standards{CWE: []string{"CWE-326"}, OWASP: []string{"A04:2025"}, WSTG: []string{"WSTG-CRYP-01"}, NIST: []string{"SC-12", "SC-13"}},
-		Run: certDepthRun(true, func(i sys.TLSInfo) bool {
-			return strings.EqualFold(i.PublicKeyAlgorithm, "RSA") && i.PublicKeyBits < 2048 || (strings.EqualFold(i.PublicKeyAlgorithm, "ECDSA") || strings.Contains(strings.ToLower(i.PublicKeyAlgorithm), "elliptic")) && i.PublicKeyBits < 256
-		}, "Leaf certificate public key is too small")})
+		Run:       certDepthRun(judgeKey)})
 	check.Register(&check.Check{
 		ID:        "NET-TLS-006",
 		Title:     "SHA-1 Signed TLS Leaf Certificate",
@@ -88,9 +75,13 @@ func init() {
 		Verify:    "Inspect the signature algorithm on each implicit TLS service. STARTTLS is out of scope.",
 		Refs:      []check.Ref{{Title: "NIST Transitioning Away from SHA-1", URL: "https://csrc.nist.gov/News/2022/nist-transitioning-away-from-sha-1-for-all-apps"}},
 		Standards: check.Standards{CWE: []string{"CWE-327"}, OWASP: []string{"A04:2025"}, WSTG: []string{"WSTG-CRYP-01"}, NIST: []string{"SC-12", "SC-13"}},
-		Run: certDepthRun(false, func(i sys.TLSInfo) bool {
-			return strings.Contains(strings.ToLower(i.SignatureAlgorithm), "sha-1") || strings.Contains(strings.ToLower(i.SignatureAlgorithm), "sha1")
-		}, "Leaf certificate uses a SHA-1 signature")})
+		Run: certDepthRun(func(target string, i sys.TLSInfo) check.Result {
+			alg := strings.ToLower(i.SignatureAlgorithm)
+			if alg == "" {
+				return check.IncompleteR(target, noCertMetadata)
+			}
+			return judgeCert(target, i, strings.Contains(alg, "sha-1") || strings.Contains(alg, "sha1"), "Leaf certificate uses a SHA-1 signature")
+		})})
 }
 
 // weakTLS12Suites are the RC4, 3DES and CBC with SHA-1 suites, and the
@@ -114,7 +105,51 @@ var weakTLS12Suites = []uint16{
 	tls.TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA,
 }
 
-func certDepthRun(needKey bool, bad func(sys.TLSInfo) bool, msg string) func(context.Context, sys.System) []check.Result {
+// judgeWeakSuites offers suites one at a time to a service that completed an
+// ordinary handshake.
+func judgeWeakSuites(ctx context.Context, target string, probe tlsProbe, suites []uint16) check.Result {
+	var accepted []string
+	uncertain := false
+	for _, suite := range suites {
+		info, err := probe(ctx, tls.VersionTLS12, tls.VersionTLS12, suite)
+		if err == nil {
+			accepted = append(accepted, tls.CipherSuiteName(info.Cipher))
+		} else if ctx.Err() != nil || probeInconclusive(err) {
+			uncertain = true
+		}
+	}
+	if len(accepted) > 0 {
+		return check.FailR(target, "Weak TLS 1.2 cipher suite accepted", accepted...)
+	}
+	if uncertain {
+		return check.IncompleteR(target, "A cipher suite probe ended without an answer from the service")
+	}
+	return check.PassR(target, "Testable weak TLS 1.2 cipher suites were rejected")
+}
+
+const noCertMetadata = "Certificate key or signature metadata was unavailable"
+
+// judgeKey judges the size of the public key of a leaf certificate.
+func judgeKey(target string, i sys.TLSInfo) check.Result {
+	alg := strings.ToLower(i.PublicKeyAlgorithm)
+	switch {
+	case alg == "ed25519": // one fixed size, which the handshake layer does not report
+		return check.PassR(target, "Ed25519 leaf key (fixed size, about 128 bits of strength)")
+	case i.PublicKeyBits == 0:
+		return check.IncompleteR(target, noCertMetadata)
+	}
+	small := alg == "rsa" && i.PublicKeyBits < 2048 || (alg == "ecdsa" || strings.Contains(alg, "elliptic")) && i.PublicKeyBits < 256
+	return judgeCert(target, i, small, "Leaf certificate public key is too small")
+}
+
+func judgeCert(target string, i sys.TLSInfo, bad bool, msg string) check.Result {
+	if bad {
+		return check.FailR(target, msg, fmt.Sprintf("key %s %d bits, signature %s", i.PublicKeyAlgorithm, i.PublicKeyBits, i.SignatureAlgorithm))
+	}
+	return check.PassR(target, "Certificate key strength and signature metadata passed this check")
+}
+
+func certDepthRun(judge func(target string, i sys.TLSInfo) check.Result) func(context.Context, sys.System) []check.Result {
 	return withGaps(func(ctx context.Context, s sys.System) []check.Result {
 		targets := tlsTargets(s)
 		if len(targets) == 0 {
@@ -128,20 +163,7 @@ func certDepthRun(needKey bool, bad func(sys.TLSInfo) bool, msg string) func(con
 				out = append(out, check.IncompleteR(target, "TLS certificate could not be read"))
 				continue
 			}
-			// An Ed25519 key has one fixed size, which the handshake layer
-			// does not report as a bit count.
-			ed := strings.EqualFold(i.PublicKeyAlgorithm, "Ed25519")
-			if needKey && i.PublicKeyBits == 0 && !ed || !needKey && i.SignatureAlgorithm == "" {
-				out = append(out, check.IncompleteR(target, "Certificate key or signature metadata was unavailable"))
-				continue
-			}
-			if bad(i) {
-				out = append(out, check.FailR(target, msg, fmt.Sprintf("key %s %d bits, signature %s", i.PublicKeyAlgorithm, i.PublicKeyBits, i.SignatureAlgorithm)))
-			} else if needKey && ed {
-				out = append(out, check.PassR(target, "Ed25519 leaf key (fixed size, about 128 bits of strength)"))
-			} else {
-				out = append(out, check.PassR(target, "Certificate key strength and signature metadata passed this check"))
-			}
+			out = append(out, judge(target, i))
 		}
 		return out
 	})
