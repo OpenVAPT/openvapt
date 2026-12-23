@@ -131,6 +131,10 @@ func markdown(src string) string {
 			out.WriteString("<blockquote>" + inline(t[2:]) + "</blockquote>\n")
 		default:
 			if list != "" && (strings.HasPrefix(line, "  ") || strings.HasPrefix(line, "\t")) {
+				// An indented line goes on with the list item above it.
+				done := strings.TrimSuffix(out.String(), "</li>\n")
+				out.Reset()
+				out.WriteString(done + " " + inline(t) + "</li>\n")
 				continue
 			}
 			closeList()

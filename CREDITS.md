@@ -132,7 +132,7 @@ The repository currently ships a small, hand-written **test fixture** snapshot w
 
 | Table | Location | Sources (Dated 2026-10-13; Operating System Table Updated 2026-12-09) |
 |---|---|---|
-| Operating system end-of-life dates | `internal/checks/host/os_patch.go` | Ubuntu release cycle, Debian releases and LTS, Red Hat Enterprise Linux life cycle, Fedora and Alpine release pages, endoflife.date (community data) |
+| Operating system end-of-life dates | `internal/checks/host/os_patch.go` | Ubuntu release cycle, Debian releases and LTS, Red Hat Enterprise Linux life cycle, Fedora and Alpine release pages, SUSE Linux Enterprise and openSUSE lifecycle pages, endoflife.date (community data) |
 | PHP end of security support | `internal/checks/web/php.go` | https://www.php.net/supported-versions.php |
 | Well-known service ports | `internal/checks/network/listeners.go` | IANA Service Name and Transport Protocol Port Number Registry |
 

@@ -59,14 +59,14 @@ jobs:
           git fetch --quiet origin "$COMMIT" || true
           git merge-base --is-ancestor "$COMMIT" origin/main || { echo "commit $COMMIT is not on main"; exit 1; }
           git checkout --quiet --detach "$COMMIT"
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           check-latest: false
           cache: false
-      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         with:
-          cosign-release: v3.0.6
+          cosign-release: v3.1.6
       - name: Existing release (re-runs complete the record only when the release is complete)
         id: existing
         env:
@@ -161,7 +161,7 @@ jobs:
           git fetch --quiet origin "$COMMIT" || true
           git merge-base --is-ancestor "$COMMIT" origin/main || { echo "commit $COMMIT is not on main"; exit 1; }
           git checkout --quiet --detach "$COMMIT"
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           check-latest: false
@@ -287,13 +287,13 @@ jobs:
           cd dist/release
           sha256sum -c --strict SHA256SUMS
           for f in *; do grep -q "  $f\$" SHA256SUMS || [ "$f" = SHA256SUMS ] || { echo "unexpected file $f"; exit 1; }; done
-      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
         # Pin the cosign binary, not only the installer: a future installer
-        # bump must not silently change the signer or bundle format. v3.0.6
-        # writes Sigstore bundle v0.3, verified by cosign v2.4.3, v2.5.2 and v3
-        # in the release path test before this upgrade.
+        # bump must not silently change the signer or bundle format. v3.1.6
+        # has the fix for GHSA-fx35-mq7g-6g98 (3.1.3) and four later security
+        # fixes. The draft below stays private until its own files verify.
         with:
-          cosign-release: v3.0.6
+          cosign-release: v3.1.6
       - name: Sign the binaries, SHA256SUMS, the vulnerability snapshot and the SBOM
         run: |
           set -eu
@@ -342,7 +342,7 @@ jobs:
             echo "Released after every gate passed on commit $COMMIT; evidence: release/channels.json."
             echo "The binaries are that commit plus the vulnerability snapshot built at release time from public OSV and CISA KEV data (sha256 $snap); the full tests and the installer test ran again on exactly these binaries, and two separate builds of the same source produced identical bytes."
             echo
-            echo "Verify before use: \`gh attestation verify openvapt_linux_amd64 --repo $GH_REPO\` (or arm64), \`cosign verify-blob --bundle SHA256SUMS.sigstore.json --certificate-identity-regexp '^https://github.com/$GH_REPO/.github/workflows/release.yml@refs/heads/main$' --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS\`, then \`sha256sum -c SHA256SUMS\`. Sigstore bundles cover both binaries, SHA256SUMS, the SBOM and the vulnerability snapshot."
+            echo "Verify before use: \`gh attestation verify openvapt_linux_amd64 --repo $GH_REPO\` (or arm64), \`cosign verify-blob --bundle SHA256SUMS.sigstore.json --certificate-identity-regexp '^https://github.com/$GH_REPO/.github/workflows/release.yml@refs/heads/main$' --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS\`, then \`sha256sum -c SHA256SUMS\`. Use cosign 3.1.3 or newer, or 2.6.5 or newer in the 2.x series; older versions can accept an old-format bundle without checking who signed it. Sigstore bundles cover both binaries, SHA256SUMS, the SBOM and the vulnerability snapshot."
             echo
             echo "## Changes in $TAG"; echo
             cat RELEASE_NOTES.md
