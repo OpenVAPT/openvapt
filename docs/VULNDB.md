@@ -62,7 +62,7 @@ A distribution stops publishing advisories for an old release, and a snapshot ca
 
 ## Ubuntu Pro
 
-OSV files a flaw under `Ubuntu:Pro:<release>` when Ubuntu fixes it only through its Ubuntu Pro subscription, which is the case for many packages of every release and for every package after standard support ended. The generator folds these records into the release and marks them. A finding then says that only Ubuntu Pro has the fix. A server that already holds the Ubuntu Pro build (its version contains `esm`) is compared with that build. A few records in the source data still name no fix although a security notice does; their flaws stay listed on such a server. The FIPS and Realtime archives of Ubuntu Pro have version lines of their own and stay out, and so do live patch notices (LSN), whose flaws all have a record of their own.
+OSV files a flaw under `Ubuntu:Pro:<release>` when Ubuntu fixes it only through its Ubuntu Pro subscription, which is the case for many packages of every release and for nearly every package after standard support ended. The generator folds these records into the release and marks them. A finding then says that only Ubuntu Pro has the fix. A server that already holds the Ubuntu Pro build (its version contains `esm`) is compared with that build. A few records in the source data still name no fix although a security notice does; their flaws stay listed on such a server. The FIPS and Realtime archives of Ubuntu Pro have version lines of their own and stay out, and so do live patch notices (LSN), whose flaws all have a record of their own.
 
 ## Older Versions Kept Beside a Newer One
 
