@@ -13,7 +13,7 @@ Use one Task Card for every change of tier T1 or higher (AGENTS.md section 11, G
 | Risk Tier | T0, T1, T2 or T3 (GCA G5). When unsure, use the higher tier. Only the owner may lower a T2 or T3. |
 | Steward | The coordinating run. |
 | Builder | Model and run (for example Claude, or Codex `gpt-6-sol` in its own worktree with stdin closed). |
-| Verifier | A different, fresh-context run. T2 and T3: a different model family, or "same-family review" under the GCA A1 rule 4 fallback. |
+| Verifier | A different, fresh-context run. T2 and T3: a different model family, or two independent fresh-context runs under GCA A1 rule 4, marked "same-family review". |
 | Owner Approval | T3 and AGENTS.md section 3 only: date and one-line summary of the owner's approval in chat. Otherwise "Not required". |
 
 ## Mission Check

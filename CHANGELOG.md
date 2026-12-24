@@ -4,6 +4,8 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 ## [Unreleased]
 
+By AI Cybersecurity Engineers (Claude Opus 5.6) under the owner's direction. Separate fresh-context runs of the same model reviewed all changes since v0.2.0-alpha.2, a same-family review. OpenAI Codex (`gpt-6-sol`) did not review the changes made after its fourth review on 2026-12-23, which are the last changes in v0.2.0 and everything in this release: the owner decided on 2026-12-24 that from this release on a Stable release does not wait for a Codex review (AGENTS.md 1.7, GOVERNANCE-CONTROL-ASSURANCE.md 1.3). AI-DISCLOSURE.md says what was checked and what was not. It is an AI review, not a human audit.
+
 ### Added
 
 - 12 new checks for the server and its firewall, all from files it already read and commands it was already allowed to run: sudo rules whose command limit can be bypassed (HOST-SUDO-004), accounts in groups that equal root (HOST-USR-011), account records that hide access (HOST-USR-012), empty passwords accepted at login (HOST-PAM-010), secrets in container environment variables (HOST-CTR-016), SSH logins not limited to named users (HOST-SSH-017) and short RSA keys (HOST-SSH-018), a log service open to the network (HOST-LOG-005), network shares without nosuid or nodev (HOST-FS-025), weakened package download checks (HOST-PKG-007), access policy changes not audited (HOST-AUD-014), and a firewall that does not come back after a restart or is managed twice (NET-FW-007).
