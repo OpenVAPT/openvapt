@@ -304,6 +304,8 @@ var notOperations = map[string]string{
 	"/bin/kmod": "program path matched in audit rules", "/usr/bin/kmod": "program path matched in audit rules",
 	"/sbin/insmod": "program path matched in audit rules", "/sbin/modprobe": "program path matched in audit rules", "/usr/sbin/modprobe": "program path matched in audit rules",
 	"/usr/local/bin": "host path matched in container mounts", "/var/lib/containerd": "host path matched in container mounts",
+	"/run/rsyslog/additional-log-sockets.conf": "include target matched in the rsyslog configuration",
+	"/opt/containerd":                          "closed folder left out of the project search", "/opt/containerd/": "closed folder left out of the project search",
 	"/dev/null": "value matched in unit and login settings",
 	"/dev/shm/": "folder prefix matched against unit program paths", "/tmp/": "folder prefix matched against unit program paths", "/var/tmp/": "folder prefix matched against unit program paths",
 	"/etc/hostname": "mount point matched in /proc/self/mountinfo", "/etc/hosts": "mount point matched in /proc/self/mountinfo and watch target matched in audit rules", "/etc/resolv.conf": "mount point matched in /proc/self/mountinfo",

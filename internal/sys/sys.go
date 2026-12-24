@@ -50,6 +50,9 @@ type FileInfo struct {
 	// when the link is broken. A link's own mode is always 0777, so
 	// permission checks must judge Target, never the link itself.
 	Target *FileInfo
+	// Refused is set when Path is a symbolic link whose target the user
+	// running the scan may not look at. Target is nil then, as for a broken link.
+	Refused bool
 }
 
 // Effective returns the metadata permission checks should judge: the
@@ -434,6 +437,18 @@ type NoFollowReader interface {
 	ReadFileNoFollow(ctx context.Context, path string) (ReadResult, error)
 }
 
+// Base returns the System below every wrapper, such as check.Watched. What is
+// remembered for one scan is kept for that one.
+func Base(s System) System {
+	for {
+		w, ok := s.(interface{ Unwrap() System })
+		if !ok {
+			return s
+		}
+		s = w.Unwrap()
+	}
+}
+
 // ReadFileNoFollow reads path through s without following a final symlink
 // when s supports it. Fakes and the dry-run recorder fall back to ReadFile.
 func ReadFileNoFollow(ctx context.Context, s System, path string) (ReadResult, error) {
@@ -487,12 +502,15 @@ func (l *Live) Stat(path string) (FileInfo, error) {
 	}
 	fi := toInfo(path, st)
 	if st.Mode()&fs.ModeSymlink != 0 {
-		if real, err := filepath.EvalSymlinks(path); err == nil {
-			if ts, err := os.Lstat(real); err == nil {
+		real, err := filepath.EvalSymlinks(path)
+		if err == nil {
+			var ts fs.FileInfo
+			if ts, err = os.Lstat(real); err == nil {
 				t := toInfo(real, ts)
 				fi.Target = &t
 			}
 		}
+		fi.Refused = errors.Is(err, fs.ErrPermission)
 	}
 	return fi, nil
 }
@@ -559,6 +577,10 @@ func (l *Live) WalkPrune(ctx context.Context, root string, maxFiles int, prune [
 				return e
 			}
 			p := filepath.Join(dir, rel, d.Name())
+			if len(p) > maxPath {
+				res.Complete = false
+				continue
+			}
 			if !d.IsDir() {
 				res.Files = append(res.Files, toInfo(p, d))
 				if len(res.Files) >= maxFiles {
@@ -595,6 +617,10 @@ func (l *Live) WalkPrune(ctx context.Context, root string, maxFiles int, prune [
 	}
 	return res, err
 }
+
+// maxPath is the longest path a walk keeps, the kernel's own limit for one
+// name. Folders inside folders can go deeper and would fill the memory.
+const maxPath = 4096
 
 // maxHeld bounds the folder entries one walk keeps in memory.
 var maxHeld = 300000

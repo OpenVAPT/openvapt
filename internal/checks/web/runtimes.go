@@ -95,7 +95,13 @@ func djangoSettings(ctx context.Context, s sys.System) (map[string][]djangoFile,
 		// Project folders are writable by site users, who could replace
 		// settings.py with a link to /etc/shadow, so links are refused.
 		r, err := sys.ReadFileNoFollow(ctx, s, p)
-		if err != nil || !djMarker.Match(r.Data) && !djDebugOn.Match(r.Data) {
+		if err != nil {
+			if !collect.Absent(s, p) {
+				more = append(more, check.IncompleteR(p, unreadMsg))
+			}
+			continue
+		}
+		if !djMarker.Match(r.Data) && !djDebugOn.Match(r.Data) {
 			continue
 		}
 		dir := filepath.Dir(p)

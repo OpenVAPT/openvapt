@@ -327,9 +327,9 @@ func registerHardening() {
 				if set {
 					ev = "apply_updates = " + v + " (" + src + ")"
 				}
-				return []check.Result{check.FailR(u, u+" is active but only downloads or reports updates; it does not install them", ev)}
+				return []check.Result{check.UnsetR(u, u+" is active but only downloads or reports updates; it does not install them", ev)}
 			}
-			return []check.Result{check.FailR("updates", "No automatic security update mechanism is enabled")}
+			return []check.Result{check.MissingR("updates", "No automatic security update mechanism is enabled")}
 		},
 	})
 
@@ -397,7 +397,8 @@ func registerHardening() {
 		Standards: check.Standards{CWE: []string{"CWE-250", "CWE-266"}, NIST: []string{"AC-6"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			var ev []string
-			if t, _, ok := readText(ctx, s, "/etc/group"); ok {
+			t, group := readState(ctx, s, "/etc/group")
+			if t != "" {
 				for _, line := range strings.Split(t, "\n") {
 					f := strings.Split(line, ":")
 					if len(f) >= 4 && f[0] == "docker" && strings.TrimSpace(f[3]) != "" {
@@ -414,6 +415,9 @@ func registerHardening() {
 			}
 			if len(ev) > 0 {
 				return []check.Result{check.FailR("docker", "Non-root users can control Docker (root equivalent)", ev...)}
+			}
+			if group == fileUnreadable {
+				return []check.Result{check.IncompleteR("docker", "The members of the docker group could not be read in full")}
 			}
 			return []check.Result{check.PassR("docker", "Docker access is restricted to root")}
 		},
@@ -505,7 +509,7 @@ func registerHardening() {
 			if v, _, ok := collect.First(cfg, "systemmaxuse"); ok && v != "" {
 				return []check.Result{check.PassR("journald.conf", "SystemMaxUse="+v)}
 			}
-			return []check.Result{check.FailR("logs", "No log rotation or journal size limit configured")}
+			return []check.Result{check.MissingR("logs", "No log rotation or journal size limit configured")}
 		},
 	})
 }

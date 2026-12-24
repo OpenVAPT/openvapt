@@ -125,26 +125,35 @@ func ParseLockfile(base, path string, data []byte) (out []Installed, ok bool) {
 		return uvLock(text, path)
 	case "poetry.lock":
 		out = tomlPackages(text, "PyPI", path)
-		return out, len(out) > 0 || !strings.Contains(text, "[[package]]")
+		n := strings.Count(text, "[[package]]")
+		return out, len(out) == n && (n > 0 || strings.Contains(text, "[metadata]"))
 	case "Cargo.lock":
 		out = tomlPackages(text, "crates.io", path)
-		return out, len(out) > 0 || !strings.Contains(text, "[[package]]")
+		n := strings.Count(text, "[[package]]")
+		return out, n > 0 && len(out) == n // the project itself is always listed
 	case "Pipfile.lock":
 		var x map[string]json.RawMessage
-		if json.Unmarshal(data, &x) != nil {
+		if json.Unmarshal(data, &x) != nil || x["default"] == nil && x["develop"] == nil {
 			return nil, false
 		}
+		ok = true
 		for _, sec := range []string{"default", "develop"} {
-			var pk map[string]struct{ Version string }
-			if raw, has := x[sec]; has && json.Unmarshal(raw, &pk) == nil {
-				for n, p := range pk {
+			var pk map[string]json.RawMessage
+			if raw, has := x[sec]; has {
+				ok = ok && json.Unmarshal(raw, &pk) == nil
+				for n, raw := range pk {
+					var p struct{ Version string }
+					if json.Unmarshal(raw, &p) != nil {
+						ok = false
+						continue
+					}
 					if v := strings.TrimPrefix(p.Version, "=="); v != p.Version && v != "" {
 						out = append(out, Installed{Ecosystem: "PyPI", Package: vulndb.PyPIName(n), Version: v, Path: path})
 					}
 				}
 			}
 		}
-		return out, true
+		return out, ok
 	case "requirements.txt":
 		// Only exact pins (name==version) say what is installed.
 		for _, l := range strings.Split(text, "\n") {
@@ -159,7 +168,7 @@ func ParseLockfile(base, path string, data []byte) (out []Installed, ok bool) {
 			l = strings.TrimRight(l, "\r")
 			switch {
 			case strings.TrimSpace(l) == "specs:":
-				in = true
+				in, ok = true, true
 			case l == "" || !strings.HasPrefix(l, " "):
 				in = false
 			case in:
@@ -169,10 +178,11 @@ func ParseLockfile(base, path string, data []byte) (out []Installed, ok bool) {
 				}
 			}
 		}
-		return out, true
+		return out, ok
 	case "go.mod":
 		for _, l := range strings.Split(text, "\n") {
 			l = strings.SplitN(l, "//", 2)[0]
+			ok = ok || strings.HasPrefix(strings.TrimSpace(l), "module ")
 			if strings.HasPrefix(strings.TrimSpace(l), "module ") || strings.HasPrefix(strings.TrimSpace(l), "go ") {
 				continue
 			}
@@ -180,7 +190,7 @@ func ParseLockfile(base, path string, data []byte) (out []Installed, ok bool) {
 				out = append(out, Installed{Ecosystem: "Go", Package: m[1], Version: strings.TrimPrefix(strings.SplitN(m[2], "+", 2)[0], "v"), Path: path})
 			}
 		}
-		return out, true
+		return out, ok
 	}
 	return nil, false
 }

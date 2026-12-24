@@ -2,10 +2,12 @@ package engine
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/openvapt/openvapt/internal/check"
 	_ "github.com/openvapt/openvapt/internal/checks/all"
+	"github.com/openvapt/openvapt/internal/checks/collect"
 	"github.com/openvapt/openvapt/internal/lab"
 )
 
@@ -105,4 +107,24 @@ func contains(s, sub string) bool {
 		}
 	}
 	return false
+}
+
+func TestVisible(t *testing.T) {
+	if got := visible("a\x1b[2J\u009b\u202eb\n\tc"); got != "a\uFFFD[2J\uFFFD\uFFFDb\n\tc" {
+		t.Errorf("%q", got)
+	}
+}
+
+// A site name with control characters is replaced in the report, and the shared
+// list of names stays as it was read.
+func TestSiteNamesAreVisible(t *testing.T) {
+	f := lab.Hardened()
+	f.Files["/etc/nginx/conf.d/odd.conf"] = "server { listen 443 ssl; server_name odd\u202ename.example.test; }"
+	r := Run(context.Background(), f, Options{Only: []string{"HOST-OS-001"}})
+	if all := strings.Join(r.Scan.Sites, " "); !strings.Contains(all, "odd\uFFFDname") || strings.Contains(all, "\u202e") {
+		t.Errorf("%q", all)
+	}
+	if all := strings.Join(collect.VHosts(f), " "); !strings.Contains(all, "odd\u202ename") {
+		t.Errorf("the shared list was changed: %q", all)
+	}
 }

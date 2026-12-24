@@ -100,7 +100,7 @@ func readServerConf(ctx context.Context, s sys.System, k serverKind) serverConf 
 	} else {
 		seen := map[string]bool{}
 		for _, root := range k.roots {
-			for _, p := range expand(s, root) {
+			for _, p := range c.expand(s, root) {
 				readConfTree(ctx, s, &c, p, seen, 0)
 			}
 		}
@@ -126,6 +126,16 @@ func expand(s sys.System, pattern string) []string {
 	return m
 }
 
+// expand is expand that notes a search which did not see every file.
+func (c *serverConf) expand(s sys.System, pattern string) []string {
+	if strings.ContainsAny(pattern, "*?[") {
+		if _, err := s.Glob(pattern); err != nil {
+			c.Complete = false
+		}
+	}
+	return expand(s, pattern)
+}
+
 func readConfTree(ctx context.Context, s sys.System, c *serverConf, path string, seen map[string]bool, depth int) {
 	if seen[path] {
 		return
@@ -145,7 +155,7 @@ func readConfTree(ctx context.Context, s sys.System, c *serverConf, path string,
 	c.Paths = append(c.Paths, path)
 	c.Complete = c.Complete && r.Complete
 	sc := bufio.NewScanner(strings.NewReader(string(r.Data)))
-	sc.Buffer(make([]byte, 64*1024), 1024*1024)
+	sc.Buffer(nil, len(r.Data)+1) // no line is too long
 	for sc.Scan() {
 		text := sc.Text()
 		// A line that ends in one backslash continues on the next line, as
@@ -214,14 +224,14 @@ func (c *serverConf) addLine(ctx context.Context, s sys.System, file, raw string
 // recorded in Outside, because what it sets is unknown.
 func (c *serverConf) includeFiles(s sys.System, pat string) []string {
 	if underPrefixes(pat, c.kind.prefixes) {
-		return expand(s, pat)
+		return c.expand(s, pat)
 	}
 	if !c.extraFile(pat) {
 		c.Outside = true
 		return nil
 	}
 	var out []string
-	for _, file := range expand(s, pat) {
+	for _, file := range c.expand(s, pat) {
 		if c.extraFile(file) {
 			out = append(out, file)
 		} else {
@@ -355,7 +365,10 @@ type serverRule struct {
 	// configuration leaves the setting undecidable (for example a default
 	// that depends on the software version). It never changes a Fail.
 	incomplete func(c serverConf) (bool, string)
-	passMsg    string
+	// unseen, when set, lists paths this rule needs and may not open. It
+	// turns a would-be Pass into Incomplete.
+	unseen  func(ctx context.Context, s sys.System, c serverConf) []string
+	passMsg string
 }
 
 func registerServerRule(r serverRule) {
@@ -390,6 +403,10 @@ func registerServerRule(r serverRule) {
 				bad, ev = r.evaluate(c)
 			}
 			if bad {
+				if c.unread() {
+					ev = append(ev, "Part of the configuration was not read, so a setting in it was not seen")
+					return []check.Result{check.UnsetR(target, r.summary, ev...)}
+				}
 				return []check.Result{check.FailR(target, r.summary, ev...)}
 			}
 			if c.unread() {
@@ -398,6 +415,11 @@ func registerServerRule(r serverRule) {
 			if r.incomplete != nil {
 				if hit, msg := r.incomplete(c); hit {
 					return []check.Result{check.IncompleteR(target, msg, ev...)}
+				}
+			}
+			if r.unseen != nil {
+				if paths := r.unseen(ctx, s, c); len(paths) > 0 {
+					return []check.Result{check.IncompleteR(target, "The user running the scan may not open every folder this check needs", paths...)}
 				}
 			}
 			msg := r.passMsg
@@ -613,6 +635,7 @@ var servedOCSPCache sync.Map // sys.System -> servedOCSP
 // the local web server configuration (at most 20) and reads the OCSP
 // responder URLs from the leaf certificate. Nothing connects to a responder.
 func readServedOCSP(ctx context.Context, s sys.System) servedOCSP {
+	s = sys.Base(s)
 	if v, ok := servedOCSPCache.Load(s); ok {
 		return v.(servedOCSP)
 	}

@@ -54,7 +54,10 @@ func readAll(ctx context.Context, s sys.System, patterns ...string) (files []tex
 	var paths []string
 	for _, p := range patterns {
 		if strings.ContainsAny(p, "*?[") {
-			m, _ := s.Glob(p)
+			m, err := s.Glob(p)
+			if errors.Is(err, fs.ErrPermission) {
+				unreadable = append(unreadable, p)
+			}
 			sort.Strings(m)
 			for _, x := range m {
 				if !seen[x] {
@@ -226,8 +229,9 @@ func kernelVersions(pkgs []pkg) []string {
 }
 
 // kernelLess orders kernel version strings such as 6.8.0-45-generic or
-// 5.14.0-427.el9 by comparing their dot- and dash-separated parts, numerically
-// where both parts are numbers.
+// 5.14.0-427.el9 by comparing their dot- and dash-separated parts: first by the
+// number a part starts with, as in 100+deb13, then as text. As in RPM, a part
+// without a number is older than one with it.
 func kernelLess(a, b string) bool {
 	split := func(v string) []string {
 		return strings.FieldsFunc(v, func(r rune) bool { return r == '.' || r == '-' })
@@ -237,14 +241,21 @@ func kernelLess(a, b string) bool {
 		if as[i] == bs[i] {
 			continue
 		}
-		x, xok := atoi(as[i])
-		y, yok := atoi(bs[i])
-		if xok && yok {
+		x, xok := atoi(leadingDigits(as[i]))
+		y, yok := atoi(leadingDigits(bs[i]))
+		switch {
+		case xok != yok:
+			return yok
+		case x != y:
 			return x < y
 		}
 		return as[i] < bs[i]
 	}
 	return len(as) < len(bs)
+}
+
+func leadingDigits(s string) string {
+	return s[:len(s)-len(strings.TrimLeft(s, "0123456789"))]
 }
 
 func atoi(s string) (int, bool) {

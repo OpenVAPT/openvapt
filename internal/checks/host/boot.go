@@ -68,12 +68,13 @@ type modState struct {
 func modprobeState(ctx context.Context, s sys.System, mods []string) (map[string]modState, bool) {
 	state := map[string]modState{}
 	var files []string
+	unreadable := false
 	for _, dir := range []string{"/etc/modprobe.d", "/run/modprobe.d", "/usr/local/lib/modprobe.d", "/usr/lib/modprobe.d", "/lib/modprobe.d"} {
-		more, _ := s.Glob(dir + "/*.conf")
+		more, err := s.Glob(dir + "/*.conf")
+		unreadable = unreadable || errors.Is(err, fs.ErrPermission)
 		files = append(files, more...)
 	}
 	sort.Strings(files)
-	unreadable := false
 	for _, f := range files {
 		text, _, ok := readSome(ctx, s, f)
 		if !ok {
@@ -157,7 +158,7 @@ func modulesDisabled(ctx context.Context, s sys.System, mods []string, what stri
 	case len(problems) == 0:
 		return check.PassR(target, fmt.Sprintf("%s: all %d are refused by an install line and none is loaded", what, len(mods)), ev...)
 	case unreadable && len(running) == 0:
-		return check.IncompleteR(target, "Some modprobe.d files could not be read; in the readable ones: "+strings.Join(problems, "; "))
+		return check.IncompleteR(target, "Some modprobe.d files or folders could not be read; in the readable ones: "+strings.Join(problems, "; "))
 	default:
 		return check.FailR(target, what+" not disabled: "+strings.Join(problems, "; "), ev...)
 	}
@@ -320,7 +321,7 @@ func init() {
 				}
 			}
 			if len(installed) == 0 {
-				return []check.Result{check.FailR("integrity", "No file integrity tool found (AIDE, Tripwire, Samhain, osquery or OSSEC)")}
+				return []check.Result{check.MissingR("integrity", "No file integrity tool found (AIDE, Tripwire, Samhain, osquery or OSSEC)")}
 			}
 			var sched, idle []string
 			for _, name := range installed {
@@ -353,7 +354,7 @@ func init() {
 				}
 			}
 			if len(sched) == 0 {
-				return []check.Result{check.FailR("integrity", strings.Join(installed, ", ")+" installed but no scheduled check was found", idle...)}
+				return []check.Result{check.MissingR("integrity", strings.Join(installed, ", ")+" installed but no scheduled check was found", idle...)}
 			}
 			return []check.Result{check.PassR("integrity", strings.Join(installed, ", ")+" installed and scheduled", sched...)}
 		},

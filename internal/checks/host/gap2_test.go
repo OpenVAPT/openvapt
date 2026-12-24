@@ -43,6 +43,7 @@ func TestHostGap2Verdicts(t *testing.T) {
 		{"Alpine ships root in disk", "HOST-USR-011", with(accounts, "/etc/group", group+"disk:x:6:root\n"), check.Pass, ""},
 		{"already has everything without a password", "HOST-USR-011", with(accounts, "/etc/group", group+"lxd:x:6:deploy\n", "/etc/sudoers", "deploy ALL=(ALL) NOPASSWD:ALL\n"), check.Pass, ""},
 		{"sudo asks for a password, the group does not", "HOST-USR-011", with(accounts, "/etc/group", group+"lxd:x:6:deploy\n", "/etc/sudoers", "deploy ALL=(ALL) ALL\n"), check.Fail, "deploy"},
+		{"sudo as everybody but root is not root already", "HOST-USR-011", with(accounts, "/etc/group", group+"lxd:x:6:deploy\n", "/etc/sudoers", "deploy ALL=(ALL, !root) NOPASSWD:ALL\n"), check.Fail, "deploy"},
 		{"primary group lxd", "HOST-USR-011", with(accounts, "/etc/group", "root:x:0:\nlxd:x:1000:\n"), check.Fail, "deploy"},
 		{"sudo group is not reported", "HOST-USR-011", with(accounts, "/etc/group", group+"sudo:x:27:deploy\n"), check.Pass, ""},
 		{"group file missing", "HOST-USR-011", nil, check.Skip, ""},

@@ -48,7 +48,8 @@ func init() {
 				}
 				// The generator tag stands in the head of the page.
 				cut := st.Home.Truncated && !strings.Contains(strings.ToLower(st.Home.Body), "</head")
-				if r, err := st.Get(ctx, s, "/readme.html"); err == nil && r.Status == 200 {
+				r, err := st.Get(ctx, s, "/readme.html")
+				if err == nil && r.Status == 200 {
 					cut = cut || cutBody(r)
 					if v, ok := wpReadmeVersion(r.Body); ok {
 						ev = append(ev, "/readme.html is public and states WordPress "+v)
@@ -59,6 +60,9 @@ func init() {
 				}
 				if cut {
 					return check.IncompleteR(st.Name, cutBodyMsg)
+				}
+				if noAnswer(err) {
+					return check.IncompleteR(st.Name, noAnswerMsg, "/readme.html: no answer")
 				}
 				return check.PassR(st.Name, "No WordPress version disclosure found")
 			})
@@ -86,6 +90,9 @@ func init() {
 				}
 				if err == nil && r.Truncated && r.Status < 400 {
 					return check.IncompleteR(st.Name, cutBodyMsg)
+				}
+				if noAnswer(err) {
+					return check.IncompleteR(st.Name, noAnswerMsg, "/xmlrpc.php: no answer")
 				}
 				return check.PassR(st.Name, "xmlrpc.php is not reachable")
 			})

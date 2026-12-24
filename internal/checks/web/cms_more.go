@@ -41,6 +41,10 @@ func cmsCheck(ctx context.Context, s sys.System, cms string, judge func(collect.
 		if cms != "" && c.CMS != cms {
 			continue
 		}
+		if c.Unread {
+			out = append(out, check.IncompleteR(c.Path, unreadMsg))
+			continue
+		}
 		if bad := judge(c); len(bad) > 0 {
 			out = append(out, check.FailR(c.Path, failMsg, bad...))
 		} else {
@@ -52,9 +56,9 @@ func cmsCheck(ctx context.Context, s sys.System, cms string, judge func(collect.
 		if name == "" {
 			name = "WordPress, Joomla or Drupal"
 		}
-		return []check.Result{check.SkipR("web roots", "No "+name+" configuration found in the local web roots")}
+		return withUnread([]check.Result{check.SkipR("web roots", "No "+name+" configuration found in the local web roots")}, rootGaps(ctx, s))
 	}
-	return out
+	return append(out, rootGaps(ctx, s)...)
 }
 
 func modeCheck(s sys.System, c collect.CMSConfig, mask uint32, what string) []string {
@@ -227,6 +231,9 @@ func init() {
 						return check.IncompleteR(st.Name, cutBodyMsg)
 					}
 				}
+				if noAnswer(err) {
+					return check.IncompleteR(st.Name, noAnswerMsg, "/administrator/manifests/files/joomla.xml: no answer")
+				}
 				return check.PassR(st.Name, "No Joomla version manifest is served")
 			})
 		},
@@ -245,10 +252,13 @@ func init() {
 		Standards: check.Standards{CWE: []string{"CWE-497"}, OWASP: []string{"A02:2025", "A03:2025"}, WSTG: []string{"WSTG-INFO-08"}, NIST: []string{"SI-11"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			return ForEachSite(ctx, s, func(st Site) check.Result {
-				cut := false
+				cut, silent := false, []string(nil)
 				for _, p := range []string{"/CHANGELOG.txt", "/core/CHANGELOG.txt"} {
 					r, err := st.Get(ctx, s, p)
 					if err != nil {
+						if noAnswer(err) {
+							silent = append(silent, p+": no answer")
+						}
 						continue
 					}
 					if r.Status == 200 && strings.Contains(r.Body, "Drupal") && !HTML(r) {
@@ -259,6 +269,9 @@ func init() {
 				}
 				if cut {
 					return check.IncompleteR(st.Name, cutBodyMsg)
+				}
+				if len(silent) > 0 {
+					return check.IncompleteR(st.Name, noAnswerMsg, silent...)
 				}
 				return check.PassR(st.Name, "No Drupal changelog is served")
 			})

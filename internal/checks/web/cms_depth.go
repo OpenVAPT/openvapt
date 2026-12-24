@@ -37,21 +37,39 @@ var drupalEOL = map[int]string{7: "2025-01-05", 8: "2021-11-17", 9: "2023-11-01"
 var joomlaEOL = map[string]string{"1.5": "2012-09-27", "1.6": "2011-08-19", "1.7": "2012-02-24", "2.5": "2014-12-31", "3": "2023-08-17", "4": "2025-10-17"}
 
 // noFollowText reads a file under a web root without following a symlink.
-func noFollowText(ctx context.Context, s sys.System, p string) (string, bool) {
+// unread is true when the file is there, or may be, and was not read in full.
+func noFollowText(ctx context.Context, s sys.System, p string) (text string, ok, unread bool) {
 	r, err := sys.ReadFileNoFollow(ctx, s, p)
 	if err != nil || !r.Complete {
-		return "", false
+		return "", false, !collect.Absent(s, p)
 	}
-	return string(r.Data), true
+	return string(r.Data), true, false
 }
 
 // perRoot runs judge for every document root that has the CMS, or skips.
-// judge returns (result, true) when the CMS is present under root.
-func perRoot(ctx context.Context, s sys.System, judge func(root string) (check.Result, bool), skipMsg string) []check.Result {
+// judge returns (result, true) when the CMS is present under root. It reads
+// files with read, so that one that could not be read is reported.
+func perRoot(ctx context.Context, s sys.System, judge func(root string, read func(string) (string, bool)) (check.Result, bool), skipMsg string) []check.Result {
 	var out []check.Result
+	seen := map[string]bool{}
 	for _, root := range collect.DocRoots(ctx, s) {
-		if r, ok := judge(root); ok {
+		var unread []string
+		r, ok := judge(root, func(p string) (string, bool) {
+			t, ok, missed := noFollowText(ctx, s, p)
+			if missed {
+				unread = append(unread, p)
+			}
+			return t, ok
+		})
+		if ok {
 			out = append(out, r)
+			continue
+		}
+		for _, p := range unread {
+			if !seen[p] {
+				seen[p] = true
+				out = append(out, check.IncompleteR(p, unreadMsg))
+			}
 		}
 	}
 	if len(out) == 0 {
@@ -75,11 +93,11 @@ func init() {
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			d8 := regexp.MustCompile(`const VERSION = '(\d+)\.[\d.]+[^']*'`)
 			d7 := regexp.MustCompile(`define\('VERSION', '(\d+)\.[\d.]+[^']*'\)`)
-			return perRoot(ctx, s, func(root string) (check.Result, bool) {
+			return perRoot(ctx, s, func(root string, read func(string) (string, bool)) (check.Result, bool) {
 				var m []string
-				if t, ok := noFollowText(ctx, s, root+"/core/lib/Drupal.php"); ok {
+				if t, ok := read(root + "/core/lib/Drupal.php"); ok {
 					m = d8.FindStringSubmatch(t)
-				} else if t, ok := noFollowText(ctx, s, root+"/includes/bootstrap.inc"); ok {
+				} else if t, ok := read(root + "/includes/bootstrap.inc"); ok {
 					m = d7.FindStringSubmatch(t)
 				} else {
 					return check.Result{}, false
@@ -135,8 +153,8 @@ func init() {
 		Standards: check.Standards{CWE: []string{"CWE-1104"}, OWASP: []string{"A03:2025"}, ASVS: []string{"15.2.1"}, NIST: []string{"SI-2", "SA-22"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			ver := regexp.MustCompile(`<version>\s*(\d+)\.(\d+)[^<]*</version>`)
-			return perRoot(ctx, s, func(root string) (check.Result, bool) {
-				t, ok := noFollowText(ctx, s, root+"/administrator/manifests/files/joomla.xml")
+			return perRoot(ctx, s, func(root string, read func(string) (string, bool)) (check.Result, bool) {
+				t, ok := read(root + "/administrator/manifests/files/joomla.xml")
 				if !ok {
 					return check.Result{}, false
 				}
@@ -171,12 +189,12 @@ func init() {
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			mode := regexp.MustCompile(`['"]MAGE_MODE['"]\s*=>\s*['"]([a-z]+)['"]`)
 			seen := map[string]bool{}
-			return perRoot(ctx, s, func(root string) (check.Result, bool) {
+			return perRoot(ctx, s, func(root string, read func(string) (string, bool)) (check.Result, bool) {
 				for _, p := range []string{root + "/app/etc/env.php", strings.TrimSuffix(root, "/pub") + "/app/etc/env.php"} {
 					if seen[p] {
 						continue
 					}
-					t, ok := noFollowText(ctx, s, p)
+					t, ok := read(p)
 					if !ok {
 						continue
 					}
@@ -211,7 +229,10 @@ func init() {
 			paths, more := projectFiles(ctx, s, "config.production.json")
 			var out []check.Result
 			for _, p := range paths {
-				t, ok := noFollowText(ctx, s, p)
+				t, ok, unread := noFollowText(ctx, s, p)
+				if unread {
+					more = append(more, check.IncompleteR(p, unreadMsg))
+				}
 				if !ok || !strings.Contains(t, `"database"`) || !strings.Contains(t, `"server"`) {
 					continue
 				}
@@ -249,6 +270,9 @@ func init() {
 				if err == nil && r.Status == 200 && (strings.TrimSpace(r.Body) == "" || !HTML(r)) {
 					return check.FailR(st.Name, "wp-cron.php answers anonymous requests")
 				}
+				if noAnswer(err) {
+					return check.IncompleteR(st.Name, noAnswerMsg, "/wp-cron.php: no answer")
+				}
 				return check.PassR(st.Name, "wp-cron.php is not reachable")
 			})
 		},
@@ -270,6 +294,9 @@ func init() {
 				r, err := st.Get(ctx, s, "/?author=1")
 				if err == nil && (r.Status == 301 || r.Status == 302) && strings.Contains(r.Header.Get("Location"), "/author/") {
 					return check.FailR(st.Name, "/?author=1 redirects to the author archive", "Location: .../author/<login-name>/")
+				}
+				if noAnswer(err) {
+					return check.IncompleteR(st.Name, noAnswerMsg, "/?author=1: no answer")
 				}
 				return check.PassR(st.Name, "/?author=1 does not redirect to an archive")
 			})

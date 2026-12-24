@@ -13,10 +13,12 @@ import (
 	"fmt"
 	"os"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/openvapt/openvapt/internal/check"
 	"github.com/openvapt/openvapt/internal/checks/collect"
@@ -149,16 +151,19 @@ func Run(ctx context.Context, s sys.System, o Options) *report.Report {
 		Scan: report.Scan{
 			Started:  started,
 			Finished: time.Now().UTC(),
-			Host:     host,
-			OS:       osr["PRETTY_NAME"],
+			Host:     visible(host),
+			OS:       visible(osr["PRETTY_NAME"]),
 			AsRoot:   os.Geteuid() == 0,
 			Checks:   len(checks),
-			Sites:    collect.VHosts(s),
+			Sites:    slices.Clone(collect.VHosts(s)), // the original is shared
 		},
 		Findings:    findings,
 		Methodology: report.Methodology,
 		Limitations: limitations(ctr),
 		Disclaimer:  report.Disclaimer,
+	}
+	for i, site := range r.Scan.Sites {
+		r.Scan.Sites[i] = visible(site)
 	}
 	if o.Inventory {
 		r.Inventory = inventory(ctx, s, osr, o.Timeout)
@@ -306,13 +311,28 @@ func runOne(parent context.Context, s sys.System, c *check.Check, timeout time.D
 		grace.Stop()
 	}
 	for i := range res {
-		res[i].Target = redact.String(res[i].Target)
-		res[i].Message = redact.String(res[i].Message)
+		res[i].Target = visible(redact.String(res[i].Target))
+		res[i].Message = visible(redact.String(res[i].Message))
 		res[i].Evidence = redact.All(res[i].Evidence)
+		for j, e := range res[i].Evidence {
+			res[i].Evidence[j] = visible(e)
+		}
 	}
 	f.Results = res
 	f.Status = string(overall(res))
 	return f
+}
+
+// visible replaces control characters and invisible formatting characters, which
+// a file name on the scanned machine can hold: in a terminal they could rewrite
+// what is on the screen. Line ends and tabs stay.
+func visible(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r != '\n' && r != '\t' && (unicode.IsControl(r) || unicode.Is(unicode.Cf, r)) {
+			return unicode.ReplacementChar
+		}
+		return r
+	}, s)
 }
 
 // cutSearches counts the file searches that stopped at their limit so far, on

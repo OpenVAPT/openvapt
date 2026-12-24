@@ -463,6 +463,7 @@ func sshKeyword(raw string) (string, string, bool) {
 func parseKV(text string) map[string]string {
 	m := map[string]string{}
 	sc := bufio.NewScanner(strings.NewReader(text))
+	sc.Buffer(nil, len(text)+1) // no line is too long
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
 		if line == "" || strings.HasPrefix(line, "#") {
@@ -640,6 +641,7 @@ var (
 // it cannot see whether a local reverse proxy or port forward listening on
 // loopback relays a request onwards.
 func VHosts(s sys.System) []string {
+	s = sys.Base(s)
 	if v, ok := vhostOnce.Load(s); ok {
 		return v.([]string)
 	}
@@ -683,12 +685,8 @@ func safeConfigPattern(p string) bool {
 
 func parseVHostNames(conf string) []string {
 	var out []string
-	sc := bufio.NewScanner(strings.NewReader(conf))
-	for sc.Scan() {
-		line := strings.TrimSpace(strings.SplitN(sc.Text(), "#", 2)[0])
-		if strings.HasPrefix(line, "#") {
-			continue
-		}
+	for _, line := range strings.Split(conf, "\n") {
+		line = strings.TrimSpace(strings.SplitN(line, "#", 2)[0])
 		f := strings.Fields(strings.TrimSuffix(line, ";"))
 		if len(f) < 2 {
 			continue

@@ -98,6 +98,7 @@ const maxUnits = 400
 type unitSet struct {
 	units  []Unit
 	unread []string // unit names left unread because of maxUnits
+	denied []string // folders that may not be listed
 }
 
 // Units reads the service units (at most maxUnits, units from
@@ -120,14 +121,19 @@ func inUnitDir(p string) bool {
 }
 
 func loadUnits(ctx context.Context, s sys.System) unitSet {
+	s = sys.Base(s)
 	if v, ok := unitCache.Load(s); ok {
 		return v.(unitSet)
 	}
 	winner := map[string]string{}
 	cut := false // a search stopped early: not remembered, so the engine can tell every check
+	set := unitSet{}
 	for _, dir := range unitDirs {
 		files, err := s.Glob(dir + "/*.service")
 		cut = cut || errors.Is(err, sys.ErrTooMany)
+		if errors.Is(err, fs.ErrPermission) {
+			set.denied = append(set.denied, dir)
+		}
 		for _, f := range files {
 			name := filepath.Base(f)
 			st, err := s.Stat(f)
@@ -136,6 +142,8 @@ func loadUnits(ctx context.Context, s sys.System) unitSet {
 				continue
 			}
 			switch {
+			case st.Refused:
+				set.denied = append(set.denied, f)
 			case st.Target == nil:
 				// A broken link, or a system that cannot resolve it: the
 				// copy from a lower folder, if any, stays in effect.
@@ -161,7 +169,6 @@ func loadUnits(ctx context.Context, s sys.System) unitSet {
 		}
 		return names[i] < names[j]
 	})
-	set := unitSet{}
 	if len(names) > maxUnits {
 		set.unread = append(set.unread, names[maxUnits:]...)
 		names = names[:maxUnits]
@@ -179,6 +186,9 @@ func loadUnits(ctx context.Context, s sys.System) unitSet {
 		for _, dir := range unitDirs {
 			files, err := s.Glob(dir + "/" + n + ".d/*.conf")
 			cut = cut || errors.Is(err, sys.ErrTooMany)
+			if errors.Is(err, fs.ErrPermission) {
+				u.Complete = false
+			}
 			for _, d := range files {
 				drop[filepath.Base(d)] = d
 			}
@@ -280,6 +290,9 @@ func UnitsGap(ctx context.Context, s sys.System, customOnly bool) []string {
 		}
 	}
 	var out []string
+	if len(set.denied) > 0 {
+		out = append(out, "files or folders that the user running the scan may not open: "+strings.Join(set.denied, ", "))
+	}
 	if len(partial) > 0 {
 		out = append(out, fmt.Sprintf("%d unit file(s) or drop-ins were truncated or unreadable: %s", len(partial), listSome(partial)))
 	}

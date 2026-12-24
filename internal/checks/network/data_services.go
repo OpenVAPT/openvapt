@@ -3,8 +3,10 @@ package network
 import (
 	"context"
 	"fmt"
+	"maps"
 	"net"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -557,8 +559,8 @@ func packageVersion(ctx context.Context, s sys.System, name string) string {
 func memcachedEvaluate(fs []collect.ConfigFile) (bool, []string) {
 	var listen, udp, ev []string
 	for _, f := range fs {
-		for k, vals := range f.Values {
-			for _, v := range vals {
+		for _, k := range slices.Sorted(maps.Keys(f.Values)) {
+			for _, v := range f.Values[k] {
 				v = strings.Trim(strings.TrimSpace(v), `"'`)
 				switch k {
 				case "-l":

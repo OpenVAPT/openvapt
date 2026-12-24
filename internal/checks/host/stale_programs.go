@@ -17,27 +17,35 @@ func staleEvidence(stale []collect.StaleProcess) []string {
 	type group struct {
 		pids  []string
 		files []string
+		seen  map[string]bool
+		more  bool
 	}
 	groups := map[string]*group{}
 	var names []string
 	for _, p := range stale {
 		g := groups[p.Name()]
 		if g == nil {
-			g = &group{}
+			g = &group{seen: map[string]bool{}}
 			groups[p.Name()] = g
 			names = append(names, p.Name())
 		}
 		g.pids = append(g.pids, fmt.Sprint(p.PID))
 		for _, f := range p.Files {
-			if !slices.Contains(g.files, f) {
+			if !g.seen[f] {
+				g.seen[f] = true
 				g.files = append(g.files, f)
 			}
 		}
+		g.more = g.more || p.More
 	}
 	out := make([]string, 0, len(names))
 	for _, n := range names {
 		g := groups[n]
-		out = append(out, fmt.Sprintf("%s (process %s): %s", n, shortList(g.pids, 5), shortList(g.files, 4)))
+		line := fmt.Sprintf("%s (process %s): %s", n, shortList(g.pids, 5), shortList(g.files, 4))
+		if g.more {
+			line += ", and others that are not counted here"
+		}
+		out = append(out, line)
 	}
 	return capLines(out, 25)
 }

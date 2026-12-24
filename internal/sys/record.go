@@ -49,7 +49,7 @@ func (r *Recorder) Plan(kind, what, condition string) {
 // Plan tells a dry run about a conditional operation; on any other System
 // it does nothing.
 func Plan(s System, kind, what, condition string) {
-	if p, ok := s.(Planner); ok {
+	if p, ok := Base(s).(Planner); ok {
 		p.Plan(kind, what, condition)
 	}
 }

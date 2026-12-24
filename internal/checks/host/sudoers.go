@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -44,13 +45,19 @@ type sudoersView struct {
 	Found      bool     // at least one file was read
 }
 
+var sudoComment = regexp.MustCompile(`\s#(\D|$)`)
+
 // readSudoers reads /etc/sudoers and what it includes.
 func readSudoers(ctx context.Context, s sys.System) sudoersView {
 	var v sudoersView
 	seen := map[string]bool{}
 	var read func(p string, depth int)
 	read = func(p string, depth int) {
-		if depth > 8 || seen[p] {
+		if seen[p] {
+			return
+		}
+		if depth > 8 {
+			v.Unreadable = append(v.Unreadable, p)
 			return
 		}
 		seen[p] = true
@@ -78,13 +85,18 @@ func readSudoers(ctx context.Context, s sys.System) sudoersView {
 				}
 				target := strings.Trim(f[1], `"`)
 				if strings.Contains(target, "%") {
-					continue // host name escapes are not expanded
+					v.Unreadable = append(v.Unreadable, target) // host name escapes are not expanded
+					continue
 				}
 				if !strings.HasPrefix(target, "/") {
 					target = path.Join(path.Dir(p), target)
 				}
 				if strings.HasSuffix(f[0], "dir") {
-					for _, inc := range sudoersDirFiles(s, target) {
+					files, err := sudoersDirFiles(s, target)
+					if err != nil {
+						v.Unreadable = append(v.Unreadable, target)
+					}
+					for _, inc := range files {
 						read(inc, depth+1)
 					}
 				} else {
@@ -98,8 +110,9 @@ func readSudoers(ctx context.Context, s sys.System) sudoersView {
 					continue
 				}
 			}
-			if i := strings.Index(line, " #"); i > 0 && !strings.Contains(line[:i], `"`) {
-				line = strings.TrimSpace(line[:i])
+			// A # before a number names a user or group by its id.
+			if m := sudoComment.FindStringIndex(line); m != nil && m[0] > 0 && !strings.Contains(line[:m[0]], `"`) {
+				line = strings.TrimSpace(line[:m[0]])
 			}
 			v.Lines = append(v.Lines, sudoLine{File: p, Text: line})
 		}
@@ -110,8 +123,8 @@ func readSudoers(ctx context.Context, s sys.System) sudoersView {
 
 // sudoersDirFiles lists the files sudo reads from an include directory:
 // sorted, without names that end in ~ or contain a dot.
-func sudoersDirFiles(s sys.System, dir string) []string {
-	files, _ := s.Glob(strings.TrimSuffix(dir, "/") + "/*")
+func sudoersDirFiles(s sys.System, dir string) ([]string, error) {
+	files, err := s.Glob(strings.TrimSuffix(dir, "/") + "/*")
 	sort.Strings(files)
 	var out []string
 	for _, f := range files {
@@ -121,7 +134,7 @@ func sudoersDirFiles(s sys.System, dir string) []string {
 		}
 		out = append(out, f)
 	}
-	return out
+	return out, err
 }
 
 // defaults returns every Defaults parameter in file order.

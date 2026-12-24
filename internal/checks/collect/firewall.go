@@ -2,6 +2,8 @@ package collect
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"regexp"
 	"sort"
 	"strconv"
@@ -36,6 +38,12 @@ type Firewall struct {
 	Rules       []FWRule // allow rules for incoming traffic
 	Docker      []string // iptables DOCKER chain rules that accept published container ports
 	DockerUser  bool     // the DOCKER-USER chain drops or rejects something
+	// DockerUnread is true when Docker is on this machine and its iptables
+	// chains could not be read, so that an empty Docker list says nothing.
+	DockerUnread bool
+	// Unread is true when no engine answered and at least one could not be
+	// asked, as without root, so that an empty Engine says nothing.
+	Unread bool
 }
 
 // ReadFirewall runs the read-only status commands of ufw, nftables and
@@ -46,18 +54,24 @@ type Firewall struct {
 func ReadFirewall(ctx context.Context, s sys.System) Firewall {
 	var fw Firewall
 	ipt, iptErr := IPTablesList(ctx, s)
-	if out, err := UFWStatus(ctx, s); err == nil && strings.Contains(strings.ToLower(out), "status: active") {
+	ufw, ufwErr := UFWStatus(ctx, s)
+	nft, nftErr := "", error(nil)
+	if ufwErr != nil || !strings.Contains(strings.ToLower(ufw), "status: active") {
+		nft, nftErr = NFTRuleset(ctx, s)
+	}
+	if out, err := ufw, ufwErr; err == nil && strings.Contains(strings.ToLower(out), "status: active") {
 		fw.Engine = "ufw"
 		l := strings.ToLower(out)
 		fw.DefaultDeny = strings.Contains(l, "deny (incoming)") || strings.Contains(l, "reject (incoming)")
 		fw.Rules = parseUFW(out)
-	} else if out, err := NFTRuleset(ctx, s); err == nil && strings.Contains(out, "hook input") {
+	} else if out, err := nft, nftErr; err == nil && strings.Contains(out, "hook input") {
 		fw.Engine = "nftables"
 		fw.DefaultDeny, fw.Rules = parseNFT(out)
 	} else if iptErr == nil && (strings.Contains(ipt, "-P INPUT") || strings.Contains(ipt, "-A INPUT")) {
 		fw.Engine = "iptables"
 		fw.DefaultDeny, fw.Rules = parseIPTablesFull(ipt)
 	}
+	fw.Unread = fw.Engine == "" && (Unlisted(ufwErr) || Unlisted(nftErr) || Unlisted(iptErr))
 	if iptErr == nil {
 		for _, line := range strings.Split(ipt, "\n") {
 			line = strings.TrimSpace(line)
@@ -68,8 +82,19 @@ func ReadFirewall(ctx context.Context, s sys.System) Firewall {
 				fw.DockerUser = true
 			}
 		}
+	} else if dockerPresent(s) {
+		fw.DockerUnread = !errors.Is(iptErr, ErrNotLoaded) || NFTablesLoaded(ctx, s)
 	}
 	return fw
+}
+
+func dockerPresent(s sys.System) bool {
+	for _, p := range []string{"/var/run/docker.sock", "/var/lib/docker"} {
+		if _, err := s.Stat(p); err == nil || errors.Is(err, fs.ErrPermission) {
+			return true
+		}
+	}
+	return false
 }
 
 var multiSpace = regexp.MustCompile(`\s{2,}`)

@@ -243,3 +243,33 @@ func TestWalkBoundsWhatItHolds(t *testing.T) {
 		t.Errorf("got %+v %v", w, err)
 	}
 }
+
+// Folders inside folders can be deeper than any path the kernel takes.
+func TestWalkStopsAtTheLongestPath(t *testing.T) {
+	root := t.TempDir()
+	at, err := os.OpenRoot(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := strings.Repeat("d", 200)
+	for range 25 {
+		if err := at.Mkdir(name, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		next, err := at.OpenRoot(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = at.Close()
+		at = next
+	}
+	if f, err := at.Create("deep"); err != nil {
+		t.Fatal(err)
+	} else {
+		_ = f.Close()
+	}
+	_ = at.Close()
+	if w, err := NewLive().Walk(context.Background(), root, 10); err != nil || w.Complete || len(w.Files) != 0 {
+		t.Errorf("got %+v %v", w, err)
+	}
+}

@@ -219,6 +219,9 @@ func init() {
 			if unlock == 0 || unlock >= 900 {
 				return []check.Result{check.PassR(src, fmt.Sprintf("unlock_time=%d", unlock))}
 			}
+			if src == "pam_faillock default" {
+				return []check.Result{check.MissingR(src, "unlock_time=600 seconds, the default, because no value was found (need 900 or more, or 0 for manual unlock)")}
+			}
 			return []check.Result{check.FailR(src, fmt.Sprintf("unlock_time=%d seconds (need 900 or more, or 0 for manual unlock)", unlock))}
 		},
 	})
@@ -471,7 +474,7 @@ func init() {
 			}
 			switch {
 			case best < 0:
-				return []check.Result{check.FailR("TMOUT", "No TMOUT is set in the shell start-up files")}
+				return []check.Result{check.MissingR("TMOUT", "No TMOUT is set in the shell start-up files")}
 			case best == 0 || best > 900:
 				return []check.Result{check.FailR(src, fmt.Sprintf("TMOUT=%d (need 1 to 900 seconds)", best))}
 			}

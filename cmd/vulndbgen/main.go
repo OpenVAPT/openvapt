@@ -592,6 +592,14 @@ const (
 var suseOther = []string{"Installer Updates", "High Performance Computing", "Micro", "Point of Sale",
 	"Module for Confidential Computing Technical Preview", "Server for NVIDIA", "Server for Raspberry Pi"}
 
+// ubuntuPro opens the names under which Ubuntu files the flaws of a release
+// whose fix comes through Ubuntu Pro. Most packages of a release are filed only
+// there, so without them a vulnerable package would look clean. The FIPS and
+// Realtime archives of Ubuntu Pro have version lines of their own and stay out.
+const ubuntuPro = "Ubuntu:Pro:"
+
+func isPro(name string) bool { return strings.HasPrefix(name, ubuntuPro) }
+
 // inRelease reports whether records of the OSV ecosystem name belong to the
 // configured release. Red Hat and SUSE name one ecosystem per repository or
 // product module; a host does not record which it uses, and the repositories
@@ -607,6 +615,8 @@ func inRelease(name, release string) bool {
 	case strings.HasPrefix(release, redHatMain): // 9::baseos; Red Hat Enterprise Linux 10 has 10.1
 		rest, ok := strings.CutPrefix(name, release)
 		return ok && (rest[0] == '.' || strings.HasPrefix(rest, "::")) && !strings.HasSuffix(rest, "::fastdatapath")
+	case strings.HasPrefix(release, "Ubuntu:"):
+		return isPro(name) && strings.TrimPrefix(name, ubuntuPro) == strings.TrimPrefix(release, "Ubuntu:")
 	case strings.HasPrefix(release, "openSUSE:Leap "):
 		return name == release+" NonFree"
 	case strings.HasPrefix(release, suseMicro):
@@ -712,8 +722,8 @@ func noteRelease(releases map[string]vulndb.Release, eco string, raw osvRecord) 
 // add keeps the parts of a record that affect ecosystem eco, and reports
 // whether there were any.
 func add(raw osvRecord, eco string, allow map[string]bool, kev map[string]vulndb.Exploited, seen map[string]*vulndb.Advisory) bool {
-	if raw.Withdrawn != "" {
-		return false
+	if raw.Withdrawn != "" || strings.HasPrefix(raw.ID, "LSN-") {
+		return false // a live patch notice of Ubuntu: it gives no package version, and each flaw has its own record
 	}
 	entries := exploited(raw, kev)
 	sev, score, vector := rate(raw)
@@ -734,7 +744,8 @@ func add(raw osvRecord, eco string, allow map[string]bool, kev map[string]vulndb
 		if eco == "PyPI" {
 			name = vulndb.PyPIName(name) // lockfiles and advisories spell names differently
 		}
-		if (allow == nil || allow[a.Package.Name] || allow[name]) && a.Package.Ecosystem == eco {
+		if (allow == nil || allow[a.Package.Name] || allow[name]) && inRelease(a.Package.Ecosystem, eco) {
+			pro := isPro(a.Package.Ecosystem)
 			versions := a.Versions
 			if osEcosystem(eco) && slices.ContainsFunc(a.Ranges, func(r vulndb.Range) bool { return r.Type == "ECOSYSTEM" || r.Type == "SEMVER" }) {
 				versions = nil // distribution feeds repeat every version the ranges already cover
@@ -743,6 +754,9 @@ func add(raw osvRecord, eco string, allow map[string]bool, kev map[string]vulndb
 			// kernel packages for each kernel flaw.
 			if len(versions) == 0 {
 				key, _ := json.Marshal(a.Ranges)
+				if pro {
+					key = append(key, " pro"...)
+				}
 				if i, ok := at[string(key)]; ok {
 					if x := &affected[i]; x.Package != name && !slices.Contains(x.Also, name) {
 						x.Also = append(x.Also, name)
@@ -751,7 +765,7 @@ func add(raw osvRecord, eco string, allow map[string]bool, kev map[string]vulndb
 				}
 				at[string(key)] = len(affected)
 			}
-			affected = append(affected, vulndb.Affected{Ecosystem: eco, Package: name, Ranges: a.Ranges, Versions: versions})
+			affected = append(affected, vulndb.Affected{Ecosystem: eco, Package: name, Ranges: a.Ranges, Versions: versions, Pro: pro})
 		}
 	}
 	if len(affected) == 0 {

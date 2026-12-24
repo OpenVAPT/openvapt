@@ -64,7 +64,7 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
 		Summary:   "Lists accounts in groups whose members can become root without sudo: disk, kmem, shadow, lxd, incus-admin and libvirt.",
 		Rationale: "Some groups are as strong as root but do not look like it. A member of disk can read and change any file through the disk device, a member of lxd or libvirt can attach the host's disk to a container or virtual machine, and a member of shadow can take the password hashes away to guess them. None of this asks for a password or leaves a sudo log.",
-		Detection: "Reads /etc/group and /etc/passwd and lists every member of the groups disk, kmem, shadow, lxd, incus-admin and libvirt, including accounts that have one of them as their primary group. root is not counted, and neither is an account whose own sudo rule already gives it everything without a password, as on many cloud images, because the group adds nothing to that. The docker group is covered by HOST-CTR-008, and sudo and wheel are left out because they ask for a password and are logged.",
+		Detection: "Reads /etc/group and /etc/passwd and lists every member of the groups disk, kmem, shadow, lxd, incus-admin and libvirt, including accounts that have one of them as their primary group. root is not counted, and neither is an account whose own sudo rule already gives it everything without a password, as on many cloud images, because the group adds nothing to that; when the sudo rules cannot be read in full, such members are reported as Incomplete. The docker group is covered by HOST-CTR-008, and sudo and wheel are left out because they ask for a password and are logged.",
 		Fix:       "Remove each account that does not need it:  gpasswd -d <user> <group> . The change takes effect at the next login. Give the few people who manage disks, containers or virtual machines a named sudo rule instead.",
 		Verify:    "getent group disk kmem shadow lxd incus-admin libvirt  shows no names after the last colon, other than root.",
 		Refs: []check.Ref{{Title: "Debian Wiki, SystemGroups", URL: "https://wiki.debian.org/SystemGroups"},
@@ -72,24 +72,33 @@ func init() {
 		Standards: check.Standards{CWE: []string{"CWE-250", "CWE-266"}, NIST: []string{"AC-2", "AC-6"}, CISTopic: "Restrict administrator privileges (CIS Controls v8.1 5.4)"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			already := map[string]bool{}
-			for _, r := range readSudoers(ctx, s).sudoRules() {
+			sudo := readSudoers(ctx, s)
+			for _, r := range sudo.sudoRules() {
 				if r.Command == "ALL" && r.AsRoot && r.NoPasswd {
 					already[r.Who] = !r.Negated
 				}
 			}
 			var bad []string
+			if _, st := readState(ctx, s, "/etc/group"); st == fileMissing {
+				return []check.Result{check.SkipR("/etc/group", "The file does not exist")}
+			}
+			complete := true
 			for _, g := range rootEquivalentGroups {
-				members, ok := groupMembers(ctx, s, g.name)
-				if !ok {
-					return []check.Result{check.SkipR("/etc/group", "Not readable")}
-				}
+				members, all := groupMembers(ctx, s, g.name)
+				complete = complete && all
 				members = slices.DeleteFunc(members, func(m string) bool { return already[m] })
 				if len(members) > 0 {
 					bad = append(bad, fmt.Sprintf("%s: %s (%s)", g.name, strings.Join(members, ", "), g.why))
 				}
 			}
+			if len(bad) > 0 && len(sudo.Unreadable) > 0 { // a rule there may give them everything already
+				return []check.Result{check.IncompleteR("/etc/group", "Accounts are in groups that lead to root, but the sudo rules could not be read in full, so it is not known whether these accounts have full rights already", append(bad, sudo.Unreadable...)...)}
+			}
 			if len(bad) > 0 {
 				return []check.Result{check.FailR("/etc/group", "Accounts can become root through a group", bad...)}
+			}
+			if !complete {
+				return []check.Result{check.IncompleteR("/etc/group", "The groups or accounts could not be read in full")}
 			}
 			return []check.Result{check.PassR("/etc/group", "No account gains root through one of these groups")}
 		},

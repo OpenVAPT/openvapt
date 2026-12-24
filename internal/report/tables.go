@@ -6,6 +6,7 @@ import (
 	"encoding/xml"
 	"regexp"
 	"strings"
+	"unicode"
 
 	"github.com/openvapt/openvapt/internal/check"
 )
@@ -53,7 +54,7 @@ func (r *Report) CSV() ([]byte, error) {
 // would run as a formula: names on the machine can come from anyone.
 func csvCell(s string) string {
 	s = strings.Map(func(c rune) rune {
-		if c < ' ' && c != '\n' || c == 0x7f {
+		if c != '\n' && (unicode.IsControl(c) || unicode.Is(unicode.Cf, c)) {
 			return -1
 		}
 		return c

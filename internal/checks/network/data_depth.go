@@ -79,6 +79,9 @@ func registerDepth(r depthRule) {
 			} else {
 				bad, ev = r.evaluate(fs)
 			}
+			if bad && len(refused) > 0 {
+				return []check.Result{check.UnsetR(fs[0].Path, r.summary, ev...)}
+			}
 			if bad {
 				return []check.Result{check.FailR(fs[0].Path, r.summary, ev...)}
 			}

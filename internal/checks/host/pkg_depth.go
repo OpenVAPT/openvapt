@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -99,6 +101,26 @@ var (
 	yumRepoFiles   = []string{"/etc/yum.repos.d/*.repo", "/etc/dnf/dnf.conf", "/etc/yum.conf"}
 )
 
+var (
+	blankLine   = regexp.MustCompile(`\n[ \t\r]*\n`)
+	aptDisabled = regexp.MustCompile(`(?im)^enabled:\s*(no|false|without|off|disable|0)\s*$`)
+)
+
+// readAptSources reads the apt source lists without the entries of .sources files
+// that are switched off, because apt downloads nothing from those.
+func readAptSources(ctx context.Context, s sys.System) (files []textFile, unreadable []string) {
+	files, unreadable = readAll(ctx, s, aptSourceFiles...)
+	for i, f := range files {
+		if !strings.HasSuffix(f.Path, ".sources") {
+			continue
+		}
+		entries := blankLine.Split(f.Text, -1)
+		entries = slices.DeleteFunc(entries, aptDisabled.MatchString)
+		files[i].Text = strings.Join(entries, "\n\n")
+	}
+	return files, unreadable
+}
+
 // aptPresent reports whether this machine uses apt.
 func aptPresent(s sys.System) bool {
 	if exists(s, "/etc/apt") {
@@ -137,7 +159,7 @@ func init() {
 			var bad []string
 			seen := 0
 			var unreadable []string
-			src, u := readAll(ctx, s, aptSourceFiles...)
+			src, u := readAptSources(ctx, s)
 			unreadable = append(unreadable, u...)
 			for _, f := range src {
 				seen++
@@ -224,7 +246,7 @@ func init() {
 					hosts[h] = path
 				}
 			}
-			src, unreadable := readAll(ctx, s, aptSourceFiles...)
+			src, unreadable := readAptSources(ctx, s)
 			for _, f := range src {
 				for _, e := range aptSources(f.Text) {
 					add(f.Path, repoHost(e.URI))

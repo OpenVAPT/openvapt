@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -27,6 +28,13 @@ func DocRootGap(_ context.Context, s sys.System) string {
 	if n := len(allDocRoots(s)); n > maxDocRoots {
 		return fmt.Sprintf("%d of the %d web document roots were not checked: one check stops at %d", n-maxDocRoots, n, maxDocRoots)
 	}
+	if odd := webConfigOf(s).oddRoots; len(odd) > 0 {
+		more := ""
+		if len(odd) > 1 {
+			more = fmt.Sprintf(" (and %d more like it)", len(odd)-1)
+		}
+		return "The web document root " + odd[0] + more + " has a variable, is relative or is the whole file system, so its files were not checked"
+	}
 	return ""
 }
 
@@ -49,6 +57,8 @@ func (w *webConfig) addRoots(text string) {
 			p := strings.Trim(fields[1], `"';`)
 			if strings.HasPrefix(p, "/") && !strings.ContainsAny(p, "$*") && p != "/" {
 				w.roots[filepath.Clean(p)] = true
+			} else if p != "" && !slices.Contains(w.oddRoots, p) {
+				w.oddRoots = append(w.oddRoots, p)
 			}
 		}
 	}

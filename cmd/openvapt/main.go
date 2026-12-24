@@ -525,7 +525,7 @@ func cmdScan(ctx context.Context, args []string) error {
 		return errors.New("terms not accepted; nothing was scanned")
 	}
 	if os.Geteuid() != 0 && !f.quiet {
-		fmt.Println("Note: not running as root. Checks that need protected files will be skipped.")
+		fmt.Println("Note: not running as root. Checks that need protected files will be Incomplete or Skipped.")
 	}
 	fmt.Printf("Scanning this machine with %d checks (read-only, local only)...\n", len(engine.Select(opts)))
 	if left := len(check.All()) - len(engine.Select(opts)); f.profile != "" && left > 0 {

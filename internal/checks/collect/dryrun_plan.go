@@ -17,6 +17,7 @@ var conditionalOps = []sys.Planned{
 	{Kind: "run", When: "/etc/os-release names a SUSE Linux Enterprise, SUSE Linux Micro or openSUSE Leap release and a check compares installed packages with the vulnerability snapshot", What: []string{
 		"rpm -qa --qf %{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\n",
 	}},
+	{Kind: "stat", When: "the vulnerability snapshot in this build holds advisory data", What: appRoots},
 	{Kind: "glob", When: "the vulnerability snapshot in this build holds advisory data", What: []string{
 		layerBase + "/*/diff/var/lib/dpkg/status", layerBase + "/*/diff/lib/apk/db/installed",
 	}},

@@ -42,8 +42,11 @@ func registerTomcat(r tomcatRule) {
 			}
 			var out []check.Result
 			for _, t := range ts {
-				if bad := r.eval(ctx, s, t); len(bad) > 0 {
+				w := check.Watch(s)
+				if bad := r.eval(ctx, w, t); len(bad) > 0 {
 					out = append(out, check.FailR(t.Conf, r.msg, bad...))
+				} else if len(w.Unread()) > 0 {
+					out = append(out, check.IncompleteR(t.Conf, "The user running the scan may not open every file this check needs", w.Unread()...))
 				} else if open := undecided(ctx, s, r, t); len(open) > 0 {
 					out = append(out, check.IncompleteR(t.Conf, "Could not be decided from the files read", open...))
 				} else {

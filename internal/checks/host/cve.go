@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -51,11 +52,13 @@ func minorResults(items []collect.Installed, db vulndb.Snapshot, keep func(vulnd
 		version string
 		matcher string
 		unrated bool
+		pro     int
 		notes   []string
 	}
 	byName := map[string]*tally{}
 	seen := map[string]bool{}
-	for _, p := range items {
+	items, newer := newestFirst(items)
+	for i, p := range items {
 		group := p.Source
 		if group == "" {
 			group = p.Package
@@ -64,6 +67,9 @@ func minorResults(items []collect.Installed, db vulndb.Snapshot, keep func(vulnd
 			group = "layer " + p.Layer + ": " + group
 		}
 		once := onceGroup(p, group)
+		if newer[i] != "" {
+			group += " (older version)"
+		}
 		for _, nv := range p.Names() {
 			for _, m := range db.MatchStream(p.Ecosystem, nv[0], nv[1], p.Stream) {
 				a := m.Advisory
@@ -85,7 +91,13 @@ func minorResults(items []collect.Installed, db vulndb.Snapshot, keep func(vulnd
 				}
 				t.ids = append(t.ids, a.ID)
 				t.unrated = t.unrated || a.Severity == vulndb.Unrated
+				if _, pro := vulndb.FixedVersion(a, p.Ecosystem, nv[0], nv[1], p.Stream); pro {
+					t.pro++
+				}
 				t.notes = collect.CoverageNotes(p.Ecosystem)
+				if newer[i] != "" {
+					t.notes = append([]string{keptOlder(p.Package, p.Version, newer[i])}, t.notes...)
+				}
 			}
 		}
 	}
@@ -106,21 +118,128 @@ func minorResults(items []collect.Installed, db vulndb.Snapshot, keep func(vulnd
 		if t.unrated {
 			kind = "Medium, Low or unrated"
 		}
+		if t.pro > 0 {
+			t.notes = append([]string{fmt.Sprintf("Ubuntu fixes %d of them only through its Ubuntu Pro subscription.", t.pro)}, t.notes...)
+		}
 		out = append(out, check.FailR(n, fmt.Sprintf("%s %s: %d %s advisories, including %s", n, t.version, len(t.ids), kind, strings.Join(shown, ", ")), append(append([]string{"matcher: " + t.matcher}, t.notes...), db.Notice())...))
 	}
 	return out
 }
 
+// newestFirst puts the newest version of a package that is installed in several
+// versions before the others, and names it for each older item. Package managers
+// keep the previous kernel on purpose, so its flaws are told apart from those of
+// the current one.
+func newestFirst(items []collect.Installed) (sorted []collect.Installed, newer map[int]string) {
+	key := func(p collect.Installed) string {
+		name := p.Package
+		if m := debKernel.FindStringSubmatch(name); m != nil {
+			name = m[1] + " " + p.Source // the kernel version is a part of the name
+		}
+		return p.Layer + "\x00" + p.Ecosystem + "\x00" + name
+	}
+	newest := map[string]string{}
+	for _, p := range items {
+		if v, ok := newest[key(p)]; !ok || vulndb.Newer(p.Ecosystem, p.Version, v) {
+			newest[key(p)] = p.Version
+		}
+	}
+	older := func(p collect.Installed) bool { return vulndb.Newer(p.Ecosystem, newest[key(p)], p.Version) }
+	sorted = slices.Clone(items)
+	sort.SliceStable(sorted, func(i, j int) bool { return !older(sorted[i]) && older(sorted[j]) })
+	newer = map[int]string{}
+	for i, p := range sorted {
+		if older(p) {
+			newer[i] = newest[key(p)]
+		}
+	}
+	return sorted, newer
+}
+
+// idleKernels leaves out the older kernels a package manager keeps for a
+// restart, when the running kernel is the newest one installed: their flaws are
+// not in use. The note names them. When that is not certain, nothing is left out,
+// and a Debian or Ubuntu kernel of another series (source package) stays judged.
+func idleKernels(ctx context.Context, s sys.System, items []collect.Installed) ([]collect.Installed, string) {
+	out, err := s.Run(ctx, "uname", "-r")
+	running := strings.TrimSpace(out)
+	if err != nil || running == "" {
+		return items, ""
+	}
+	for _, suffix := range []string{".x86_64", ".aarch64", ".ppc64le", ".s390x", "-default"} { // of RPM kernels
+		running = strings.TrimSuffix(running, suffix)
+	}
+	// The package of the running kernel must be there, and no newer one of it.
+	sorted, newer := newestFirst(items)
+	found, series := false, ""
+	for i, p := range sorted {
+		m := kernelRelease.FindStringSubmatch(p.Package)
+		if m == nil {
+			continue
+		}
+		release := m[1]
+		if release == "" { // the RPM version, without its epoch
+			release = p.Version[strings.Index(p.Version, ":")+1:]
+		}
+		// SUSE adds a rebuild number to the package that uname does not show.
+		if release != running && !strings.HasPrefix(release, running+".") {
+			continue
+		}
+		if newer[i] != "" {
+			return items, ""
+		}
+		found, series = true, p.Source
+	}
+	if !found {
+		return items, ""
+	}
+	var rest []collect.Installed
+	var idle []string
+	for i, p := range sorted {
+		if newer[i] == "" || !rpmKernel.MatchString(p.Package) && (!debKernel.MatchString(p.Package) || p.Source != series) {
+			rest = append(rest, p)
+		} else if kernelRelease.MatchString(p.Package) {
+			idle = append(idle, p.Package+" "+p.Version)
+		}
+	}
+	if len(idle) == 0 {
+		return rest, ""
+	}
+	return rest, "Not judged, because the kernel that is running replaced them and no newer version of its package is installed: " + shortList(idle, 3) + ". Remove an older kernel once the current one has proved itself, because a restart into it would bring its flaws back."
+}
+
+// kernelRelease matches the package that holds a kernel, with its release when
+// the name carries it. rpmKernel matches the packages of an RPM kernel that are
+// installed in several versions; debKernel does so for Debian and Ubuntu.
+var (
+	kernelRelease = regexp.MustCompile(`^(?:linux-image-(?:unsigned-)?(\d.*)|kernel(?:-core|-default)?)$`)
+	rpmKernel     = regexp.MustCompile(`^kernel(?:-(?:core|modules|modules-core|modules-extra|devel|default|default-devel|default-base))?$`)
+)
+
+// debKernel matches a package whose name holds its kernel version, such as
+// linux-image-6.8.0-51-generic or linux-hwe-6.8-headers-6.8.0-51.
+var debKernel = regexp.MustCompile(`^(linux-.+?)-\d+\.\d+\.\d+[-+]`)
+
+// keptOlder explains an older version that is installed beside a newer one.
+func keptOlder(name, version, newer string) string {
+	return "The newer version " + newer + " of " + name + " is installed as well. Restart if the server still runs " + version + ", then remove the older version."
+}
+
 // dataEnded says why the advisories of a release give no full answer any more.
-// An Alpine branch still gets a stray record after its support ended, so there
-// the support date decides as well.
+// An Alpine branch still gets a stray record after its support ended, and an
+// Ubuntu release keeps getting records for some packages and none for others, so
+// there the support date decides as well.
 func dataEnded(h vulndb.Header, ecosystem string) string {
 	if why := h.ReleaseEnded(ecosystem); why != "" {
 		return why
 	}
-	branch, alpine := strings.CutPrefix(ecosystem, "Alpine:v")
-	if end := eol["alpine "+branch]; alpine && end != "" && end < h.Generated { // both are written year first
-		return "Support for Alpine " + branch + " ended on " + end + ", so its advisories are no longer complete"
+	name, release, _ := strings.Cut(ecosystem, ":")
+	release = strings.TrimSuffix(strings.TrimPrefix(release, "v"), ":LTS")
+	if name != "Alpine" && name != "Ubuntu" {
+		return ""
+	}
+	if end := eol[strings.ToLower(name)+" "+release]; end != "" && end < h.Generated { // both are written year first
+		return "Standard support for " + name + " " + release + " ended on " + end + ", so its advisories are no longer complete"
 	}
 	return ""
 }
@@ -143,16 +262,22 @@ const listed = 25
 // match.
 func condense(found []advisoryFinding, notice string, notes []string) []check.Result {
 	var names []string
-	fixable, waiting := map[string][]advisoryFinding{}, map[string][]advisoryFinding{}
+	fixable := map[string][]advisoryFinding{}
+	var waiting, pro, older = map[string][]advisoryFinding{}, map[string][]advisoryFinding{}, map[string][]advisoryFinding{}
 	for _, f := range found {
-		if fixable[f.name] == nil && waiting[f.name] == nil {
+		if !slices.Contains(names, f.name) {
 			names = append(names, f.name)
 		}
-		if f.fixed {
-			fixable[f.name] = append(fixable[f.name], f)
-		} else {
-			waiting[f.name] = append(waiting[f.name], f)
+		to := fixable
+		switch {
+		case f.newer != "":
+			to = older
+		case f.pro:
+			to = pro
+		case !f.fixed:
+			to = waiting
 		}
+		to[f.name] = append(to[f.name], f)
 	}
 	sum := func(object, text string, fs []advisoryFinding) check.Result {
 		var ids []string
@@ -171,7 +296,7 @@ func condense(found []advisoryFinding, notice string, notes []string) []check.Re
 	}
 	var out []check.Result
 	for _, n := range names {
-		for _, fs := range [][]advisoryFinding{fixable[n], waiting[n]} {
+		for _, fs := range [][]advisoryFinding{fixable[n], waiting[n], pro[n], older[n]} {
 			sort.SliceStable(fs, func(i, j int) bool { return fs[i].critical && !fs[j].critical })
 		}
 		fs := fixable[n]
@@ -180,6 +305,22 @@ func condense(found []advisoryFinding, notice string, notes []string) []check.Re
 		}
 		if len(fs) > listed {
 			out = append(out, sum(n+" (further advisories)", "further", fs[listed:]))
+		}
+		if w := older[n]; len(w) > 0 {
+			r := sum(n+" (older version)", "further", w)
+			r.Evidence = append([]string{keptOlder(n, w[0].version, w[0].newer)}, r.Evidence...)
+			out = append(out, r)
+		}
+		if w := pro[n]; len(w) > 0 {
+			r := sum(n+" (fix only in Ubuntu Pro)", "Pro-only", w)
+			last := w[0].fix
+			for _, f := range w {
+				if vulndb.Newer("Ubuntu:", f.fix, last) {
+					last = f.fix
+				}
+			}
+			r.Evidence = append([]string{"Ubuntu publishes the fix for this release only through its Ubuntu Pro subscription; version " + last + " has all of them. Without it, no normal update clears this: remove the package if it is not needed, or move to a release that has the fix."}, r.Evidence...)
+			out = append(out, r)
 		}
 		if w := waiting[n]; len(w) > 0 {
 			r := sum(n+" (no fix published)", "unfixed", w)
@@ -194,6 +335,9 @@ func condense(found []advisoryFinding, notice string, notes []string) []check.Re
 type advisoryFinding struct {
 	name, version, id string
 	critical, fixed   bool
+	pro               bool   // only Ubuntu Pro has the fix
+	fix               string // the fixed version, if any
+	newer             string // the newer version installed beside this one
 	result            check.Result
 }
 
@@ -224,12 +368,15 @@ func init() {
 			CVSS:      x.cvss,
 			Summary:   "Checks installed packages against an offline vulnerability snapshot. HOST-CVE-001 lists High and Critical advisories, HOST-CVE-002 known exploited ones, and HOST-CVE-004 sums up Medium, Low and unrated advisories per package.",
 			Rationale: "Known vulnerable package versions can expose a server to documented attacks.",
-			Detection: "Reads installed package versions and matches OSV ecosystem ranges; each match names its matcher (exact version or range) and the snapshot date. HOST-CVE-001 lists up to 25 advisories with a published fix for each package, Critical ones first, and gives the number of the others. Advisories without a published fix are one line for each package. Red Hat Enterprise Linux hosts are compared with the errata of the main release only, so a host on an extended support subscription can show a fix it already holds under another version, and other Red Hat products are not compared. SUSE Linux Enterprise, SUSE Linux Micro and openSUSE Leap hosts are compared with every module of their release; SUSE publishes no rating in this feed, so severity is the highest that other publishers in the snapshot give the same CVE, and an advisory nobody rates is counted by HOST-CVE-004. Known exploited findings show the dates and the ransomware flag of the CISA catalogue; its due date applies to US federal agencies. A release the snapshot does not cover, such as CentOS Stream or openSUSE Tumbleweed, is reported Incomplete, and so is a release whose advisories have ended, because flaws found later are not in the data. When the binary carries only the test fixture snapshot (a source build without 'make vulndb'), the check reports Incomplete rather than Pass, because no advisory data was available.",
+			Detection: "Reads installed package versions and matches OSV ecosystem ranges; each match names its matcher (exact version or range) and the snapshot date. HOST-CVE-001 lists up to 25 advisories with a published fix for each package, Critical ones first, and gives the number of the others. Advisories without a published fix are one line for each package, and so are those that Ubuntu fixes only through Ubuntu Pro and those that only an older version kept beside a newer one has. An older kernel is noted but not judged when uname -r shows that the running kernel replaced it and no newer version of that package is installed. Red Hat Enterprise Linux hosts are compared with the errata of the main release only, so a host on an extended support subscription can show a fix it already holds under another version, and other Red Hat products are not compared. SUSE Linux Enterprise, SUSE Linux Micro and openSUSE Leap hosts are compared with every module of their release; SUSE publishes no rating in this feed, so severity is the highest that other publishers in the snapshot give the same CVE, and an advisory nobody rates is counted by HOST-CVE-004. Known exploited findings show the dates and the ransomware flag of the CISA catalogue; its due date applies to US federal agencies. A release the snapshot does not cover, such as CentOS Stream or openSUSE Tumbleweed, is reported Incomplete, and so is a release whose advisories have ended, because flaws found later are not in the data. When the binary carries only the test fixture snapshot (a source build without 'make vulndb'), the check reports Incomplete rather than Pass, because no advisory data was available.",
 			Fix:       "Install the vendor security update, and restart the server after a kernel update. No update clears an advisory without a published fix: remove the package if it is not needed, or move to a supported release. For a source build, run 'make vulndb' to embed a snapshot generated from OSV and CISA KEV, then rebuild.",
 			Verify:    "Re-run OpenVAPT after patching and confirm the finding is absent.",
 			Refs:      cveRefs,
 			Standards: cveStandards,
 			Run: func(ctx context.Context, s sys.System) []check.Result {
+				if !x.age {
+					sys.Plan(s, "run", "uname -r", "the installed packages could be listed")
+				}
 				db, e := collect.VulnDB(ctx, s, collect.Ecosystem(collect.OSRelease(s)))
 				if e != nil {
 					return []check.Result{check.IncompleteR("vulnerability snapshot", "Snapshot could not be read")}
@@ -257,6 +404,10 @@ func init() {
 				if len(items) > 0 {
 					notes = collect.CoverageNotes(items[0].Ecosystem)
 				}
+				items, idle := idleKernels(ctx, s, items)
+				if idle != "" {
+					notes = append(slices.Clone(notes), idle)
+				}
 				clean := append(slices.Clone(notes), db.Notice())
 				// Versions the comparator cannot order exactly were compared by
 				// approximation: no match for them is not a clean result.
@@ -283,7 +434,8 @@ func init() {
 				var found []advisoryFinding  // one for each of out
 				seen := map[string]int{}     // binaries of one source share one advisory; its place in out, or -1
 				seenCVE := map[string]bool{} // and sources repeat one flaw under several ids
-				for _, p := range items {
+				items, newer := newestFirst(items)
+				for i, p := range items {
 					group := p.Source
 					if group == "" {
 						group = p.Package
@@ -291,7 +443,8 @@ func init() {
 					for _, nv := range p.Names() {
 						name, version := nv[0], nv[1]
 						fix := func(a vulndb.Advisory) string {
-							return vulndb.FixedVersion(a, p.Ecosystem, name, version, p.Stream)
+							v, _ := vulndb.FixedVersion(a, p.Ecosystem, name, version, p.Stream)
+							return v
 						}
 						for _, m := range fixedFirst(db.MatchStream(p.Ecosystem, name, version, p.Stream), fix) {
 							a := m.Advisory
@@ -319,8 +472,12 @@ func init() {
 								continue
 							}
 							seen[key] = len(out)
-							fixed := fix(a)
-							known := fixed != ""
+							fixed, pro := vulndb.FixedVersion(a, p.Ecosystem, name, version, p.Stream)
+							f := advisoryFinding{name: name, version: version, id: a.ID, critical: a.Severity == "critical", fixed: fixed != "", pro: pro, fix: fixed, newer: newer[i]}
+							known := f.fixed
+							if pro {
+								fixed += " (Ubuntu Pro)"
+							}
 							if !known {
 								fixed = "no version published yet"
 							}
@@ -328,9 +485,12 @@ func init() {
 							if x.kev {
 								ev = append(ev, a.ExploitNotes()...)
 							}
+							if f.newer != "" {
+								ev = append(ev, keptOlder(p.Package, p.Version, f.newer))
+							}
 							ev = append(append(ev, notes...), db.Notice())
 							out = append(out, check.FailR(name, fmt.Sprintf("%s %s: %s (%s), fixed in %s, severity %s", name, version, a.ID, strings.Join(a.Aliases, ", "), fixed, a.Severity), ev...).About(a.ID, a.Aliases))
-							found = append(found, advisoryFinding{name: name, version: version, id: a.ID, critical: a.Severity == "critical", fixed: known})
+							found = append(found, f)
 						}
 					}
 				}

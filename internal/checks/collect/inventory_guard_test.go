@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/openvapt/openvapt/internal/sys"
@@ -48,6 +49,30 @@ func TestWebInventoryKeepsNoAddress(t *testing.T) {
 		slices.Sort(got)
 		if fmt.Sprint(got) != c.want || complete != c.complete {
 			t.Errorf("%s: %v complete=%v, want %s complete=%v", name, got, complete, c.want, c.complete)
+		}
+	}
+}
+
+// The limit on libraries must not let an address through that holds a password.
+func TestLibraryLimitKeepsTheFilter(t *testing.T) {
+	defer func(n int) { maxLibraries = n }(maxLibraries)
+	maxLibraries = 3
+	files := map[string]string{
+		"/srv/a/composer.lock":    `{"packages":[{"name":"x/y","version":"https://bob:word` + "@" + `git.example.test/x"},{"name":"x/z","version":"1.0"}]}`,
+		"/srv/b/requirements.txt": "a==1\nb==1\nc==1\nd==1\n",
+		"/srv/c/requirements.txt": "late==1\n",
+	}
+	f := &sys.Fake{Files: files, Infos: map[string]sys.FileInfo{"/srv": {Path: "/srv", IsDir: true}}}
+	for p := range files {
+		f.Infos[p] = sys.FileInfo{Path: p}
+	}
+	items, complete := WebInventory(context.Background(), f)
+	if complete || len(items) != 5 {
+		t.Errorf("complete %v, %+v", complete, items)
+	}
+	for _, i := range items {
+		if strings.Contains(i.Version, "word") || i.Package == "late" {
+			t.Errorf("kept %+v", i)
 		}
 	}
 }

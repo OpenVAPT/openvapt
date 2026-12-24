@@ -214,7 +214,7 @@ func TestContainerDepthTable(t *testing.T) {
 		{"HOST-CTR-013", `{"ReadonlyRootfs": false}`, `{"Config": {"User": "0:0"}}`, check.Fail},
 		{"HOST-CTR-013", `{"ReadonlyRootfs": true}`, `{"Config": {"User": ""}}`, check.Pass},
 		{"HOST-CTR-013", `{"ReadonlyRootfs": false}`, `{"Config": {"User": "1000:1000"}}`, check.Pass},
-		{"HOST-CTR-013", `{"ReadonlyRootfs": false}`, "", check.Pass}, // user unknown: not judged
+		{"HOST-CTR-013", `{"ReadonlyRootfs": false}`, "", check.Incomplete}, // user unknown
 	} {
 		got := run(t, tc.id, dockerFake(`{}`, tc.hostcfg, tc.cfgv2))
 		if got.Status != tc.want {

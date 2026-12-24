@@ -3,7 +3,9 @@ package collect
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/openvapt/openvapt/internal/sys"
@@ -24,6 +26,12 @@ import (
 // whose kernel module is not loaded.
 var ErrNotLoaded = errors.New("not run: the kernel module this command reads is not loaded, and running it could load the module")
 
+// Unlisted reports whether a listing command gave no answer although there may
+// be rules: it is installed and its tables are loaded, or nobody could tell.
+func Unlisted(err error) bool {
+	return err != nil && !errors.Is(err, ErrNotLoaded) && !errors.Is(err, sys.ErrNotFound) && !errors.Is(err, fs.ErrNotExist)
+}
+
 // Paths read to decide whether a listing command may run.
 const (
 	procIPTablesNames  = "/proc/net/ip_tables_names"
@@ -36,17 +44,26 @@ const (
 // family behind a /proc/net/*_tables_names file is registered. iptables -S,
 // ip6tables -S and ufw ask for the filter table, and the kernel loads its
 // module on request when only another table (nat, mangle, raw) is there.
-func xtablesLoaded(ctx context.Context, s sys.System, namesFile string) bool {
+func xtablesLoaded(ctx context.Context, s sys.System, namesFile string) (bool, error) {
 	r, err := s.ReadFile(ctx, namesFile)
 	if err != nil {
-		return false
+		return false, err
 	}
-	for _, name := range strings.Fields(string(r.Data)) {
-		if name == "filter" {
-			return true
-		}
+	return slices.Contains(strings.Fields(string(r.Data)), "filter"), nil
+}
+
+// tablesReady returns nil when the listing command cmd may run, which reads
+// the tables named in namesFile. ErrNotLoaded means that there is nothing to
+// read, and fs.ErrPermission that an ordinary user cannot tell.
+func tablesReady(ctx context.Context, s sys.System, cmd, namesFile string) error {
+	loaded, err := xtablesLoaded(ctx, s, namesFile)
+	switch {
+	case loaded || xtablesIsNFT(s, cmd) && NFTablesLoaded(ctx, s):
+		return nil
+	case errors.Is(err, fs.ErrPermission):
+		return err
 	}
-	return false
+	return ErrNotLoaded
 }
 
 // NFTablesLoaded reports whether nf_tables is in the running kernel: loaded
@@ -93,12 +110,8 @@ func xtablesIsNFT(s sys.System, name string) bool {
 
 func runXtables(ctx context.Context, s sys.System, name, namesFile string) (string, error) {
 	sys.Plan(s, "run", name+" -S", namesFile+" lists the filter table, or "+name+" is the nf_tables variant and nf_tables is loaded")
-	loaded := xtablesLoaded(ctx, s, namesFile)
-	if !loaded && xtablesIsNFT(s, name) {
-		loaded = NFTablesLoaded(ctx, s)
-	}
-	if !loaded {
-		return "", ErrNotLoaded
+	if err := tablesReady(ctx, s, name, namesFile); err != nil {
+		return "", err
 	}
 	return s.Run(ctx, name, "-S")
 }
@@ -130,12 +143,8 @@ func NFTRuleset(ctx context.Context, s sys.System) (string, error) {
 // has its chains, and so its tables, loaded.
 func UFWStatus(ctx context.Context, s sys.System) (string, error) {
 	sys.Plan(s, "run", "ufw status verbose", procIPTablesNames+" lists the filter table, or iptables is the nf_tables variant and nf_tables is loaded")
-	loaded := xtablesLoaded(ctx, s, procIPTablesNames)
-	if !loaded && xtablesIsNFT(s, "iptables") {
-		loaded = NFTablesLoaded(ctx, s)
-	}
-	if !loaded {
-		return "", ErrNotLoaded
+	if err := tablesReady(ctx, s, "iptables", procIPTablesNames); err != nil {
+		return "", err
 	}
 	return s.Run(ctx, "ufw", "status", "verbose")
 }

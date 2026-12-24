@@ -271,7 +271,7 @@ func CoverageNotes(eco string) []string {
 	switch {
 	case strings.HasPrefix(eco, "Ubuntu:"):
 		return []string{
-			"Compared with the public Ubuntu archive. Fixes that Canonical publishes only through Ubuntu Pro are not in the snapshot, so a package that has one can be listed as unfixed.",
+			"Compared with the Ubuntu archive and with the fixes that Canonical publishes only through Ubuntu Pro. FIPS and Realtime packages of Ubuntu Pro have versions of their own, so a finding for one can be wrong: check the Ubuntu security notice.",
 		}
 	case strings.HasPrefix(eco, "Red Hat:"):
 		return []string{
@@ -416,6 +416,12 @@ var appRoots = []string{"/srv", "/opt"}
 var wpVersion = regexp.MustCompile(`\$wp_version\s*=\s*['"]([^'"]+)['"]`)
 var jqVersion = regexp.MustCompile(`(?i)jquery(?: javascript library)?[ -]+v?(\d+\.\d+\.\d+)`)
 
+// maxLibraries bounds the libraries one scan keeps in memory. A site user can
+// fill a folder with lock files; no real server comes near it.
+var maxLibraries = 200000
+
+// WebInventory lists the libraries of the web applications on this machine.
+// The second result is false when some could be missing.
 func WebInventory(ctx context.Context, s sys.System) ([]Installed, bool) {
 	roots := DocRoots(ctx, s)
 	docRoots := len(roots)
@@ -430,6 +436,7 @@ func WebInventory(ctx context.Context, s sys.System) ([]Installed, bool) {
 	var out []Installed
 	complete := DocRootGap(ctx, s) == "" && len(WebGaps(s)) == 0
 	seen := map[string]bool{}
+search:
 	for n, root := range roots {
 		limit := 5000
 		if n >= docRoots {
@@ -448,6 +455,10 @@ func WebInventory(ctx context.Context, s sys.System) ([]Installed, bool) {
 		}
 		for _, fi := range w.Files {
 			p := fi.Path
+			if len(out) > maxLibraries {
+				complete = false
+				break search
+			}
 			if seen[p] {
 				continue
 			}
@@ -499,9 +510,9 @@ func WebInventory(ctx context.Context, s sys.System) ([]Installed, bool) {
 			case "composer.lock":
 				var x struct {
 					Packages    []struct{ Name, Version string }
-					PackagesDev []struct{ Name, Version string }
+					PackagesDev []struct{ Name, Version string } `json:"packages-dev"`
 				}
-				if json.Unmarshal(r.Data, &x) != nil {
+				if json.Unmarshal(r.Data, &x) != nil || x.Packages == nil {
 					complete = false
 					continue
 				}

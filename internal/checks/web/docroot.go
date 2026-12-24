@@ -132,6 +132,7 @@ var rootScans sync.Map // sys.System -> *rootScan, for the duration of one scan
 // check asks first. A check that runs out of time leaves the finished roots
 // for the next one, which carries on from there.
 func webRoots(ctx context.Context, s sys.System, roots []string) []rootFiles {
+	s = sys.Base(s)
 	v, _ := rootScans.LoadOrStore(s, &rootScan{turn: make(chan struct{}, 1), done: map[string]rootFiles{}})
 	sc := v.(*rootScan)
 	select {
@@ -349,6 +350,9 @@ func init() {
 				}
 				if err == nil && cutBody(r) {
 					return check.IncompleteR(st.Name, cutBodyMsg)
+				}
+				if noAnswer(err) {
+					return check.IncompleteR(st.Name, noAnswerMsg, "/.well-known/security.txt: no answer")
 				}
 				return check.FailR(st.Name, "No /.well-known/security.txt with a Contact field")
 			})

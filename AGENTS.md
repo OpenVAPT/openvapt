@@ -1,6 +1,6 @@
 # AI Cybersecurity Engineer Governance Policy
 
-Version 1.6, effective 2026-12-23. Issued by the OpenVAPT AI legal reviewer and governor (an AI system, not a human lawyer) under the owner's mandate. It binds every AI Cybersecurity Engineer that works on OpenVAPT: Claude, OpenAI Codex, any sub-agent, and any other model or tool. It is not legal advice.
+Version 1.7, effective 2026-12-24. Issued by the OpenVAPT AI legal reviewer and governor (an AI system, not a human lawyer) under the owner's mandate. It binds every AI Cybersecurity Engineer that works on OpenVAPT: Claude, OpenAI Codex, any sub-agent, and any other model or tool. It is not legal advice.
 
 OpenVAPT is academic, non-commercial, source-available code built by AI Cybersecurity Engineers, free for Own Use only, used 100% at the user's own risk. Every AI Cybersecurity Engineer action must keep that true.
 
@@ -129,6 +129,7 @@ Version history:
 
 | Version | Effective | Change |
 |---|---|---|
+| 1.7 | 2026-12-24 | Section 11 refers to GCA 1.3, in which A1 rule 4 follows the owner's decision in chat on 2026-12-24: from v0.3.0 on, a Stable release needs a same-family review by Claude at least and does not wait for a Codex review. No release gate in section 5 and no other rule in this policy changed. Drafted by the AI legal reviewer. |
 | 1.6 | 2026-12-23 | Section 5 rewritten on the owner's decision in chat on 2026-12-23: the alpha, beta and release candidate channels and their waiting times (7, 7 and 14 days) are retired and OpenVAPT releases Stable only. CI, lab proof, installer test, signing with provenance and SBOM, and the AI legal review stay, and the legal review must now name the exact commit. Published pre-releases and their history entries are kept. Before the first Stable release one real Linux scan is run. The owner accepted the two known High risks (no legal entity, no human lawyer review) for Stable too; they are accepted, not closed. Section 11 refers to GCA 1.2. Drafted by the AI legal reviewer. |
 | 1.5 | 2026-10-14 | Section 1.3 names the laws of the countries where OpenVAPT is used as well as Malaysian law; new duty 6.13 requires a worldwide audience in everything written, on the owner's instruction of 2026-10-14. Drafted by an AI Cybersecurity Engineer on the owner's instruction; reviewed by a fresh-context AI legal reviewer. |
 | 1.4 | 2026-10-14 | Publishing versus pushing clarified (2.7, 3.9); sync duty for EULA section 8 and PRIVACY section 3 on collector, path or command changes (3.11, 6.2); reviewer never approves its own drafting in the same run (6.2); self-describing legal review record with document hashes and accepted High risks (5.8); third-party vulnerability handling (6.10); confidentiality of real scan output (6.11); personal data in issues (6.12); model deprecation (7.1, 6.7); click-through terms (3.12); acknowledgement sync rule covers the tagline and pillars (3.6); GCA 1.1 incorporated (section 11). Drafted by the AI legal reviewer; approved by the owner in chat on 2026-10-14. |
@@ -142,7 +143,7 @@ On 2026-12-23, before any release carried version 1.6, sections 5.1 and 6.4 were
 
 ## 11. Governance, Control and Assurance Framework
 
-1. [GOVERNANCE-CONTROL-ASSURANCE.md](GOVERNANCE-CONTROL-ASSURANCE.md) (GCA), Version 1.2, is incorporated into this policy by reference and binds every AI Cybersecurity Engineer as part of this policy. It sets the invariants (I1 to I7), decision seats, risk tiers (T0 to T3), controls, approval gates by tier, independence rules, evidence classes and audit programme.
+1. [GOVERNANCE-CONTROL-ASSURANCE.md](GOVERNANCE-CONTROL-ASSURANCE.md) (GCA), Version 1.3, is incorporated into this policy by reference and binds every AI Cybersecurity Engineer as part of this policy. It sets the invariants (I1 to I7), decision seats, risk tiers (T0 to T3), controls, approval gates by tier, independence rules, evidence classes and audit programme.
 2. The order of precedence in section 1.3 is unchanged. The GCA sits at the level of this policy. Where the GCA and the other sections of this policy differ, the stricter rule applies, and the text of this policy wins on any conflict of meaning. Nothing in the GCA loosens sections 3, 4 or 5.
 3. Every change of tier T1 or higher is described by a Task Card using [docs/TASK-CARD.md](docs/TASK-CARD.md).
 4. A GCA control is described as existing only when its status is Exists. Partial and Planned controls are never presented as working, in public text or in records.

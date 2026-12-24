@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -16,7 +17,9 @@ import (
 // with very many files makes a scan slow and uses a lot of memory. Here a
 // wildcard folder level keeps folders only, and a level with no wildcard is
 // looked up directly instead of being listed. More than maxGlob matches at one
-// level return ErrTooMany with the ones found so far.
+// level return ErrTooMany with the ones found so far. A folder that the user
+// running the scan may not list gives a ClosedError, which is an
+// fs.ErrPermission, with what was found elsewhere.
 func (l *Live) Glob(pattern string) ([]string, error) {
 	if !strings.HasPrefix(pattern, "/") || strings.HasSuffix(pattern, "/") {
 		return filepath.Glob(pattern)
@@ -26,6 +29,7 @@ func (l *Live) Glob(pattern string) ([]string, error) {
 	}
 	paths := []string{"/"}
 	var cut error
+	var closed []string
 	parts := strings.FieldsFunc(pattern, func(r rune) bool { return r == '/' })
 	for i, part := range parts {
 		last := i == len(parts)-1
@@ -39,11 +43,15 @@ func (l *Live) Glob(pattern string) ([]string, error) {
 				p := strings.TrimSuffix(dir, "/") + "/" + part
 				if _, err := os.Lstat(p); err == nil {
 					next = append(next, p)
+				} else if errors.Is(err, fs.ErrPermission) {
+					closed = append(closed, dir)
 				}
 				continue
 			}
 			names, err := l.names(dir, part, last, maxGlob-len(next))
-			if err != nil {
+			if errors.Is(err, fs.ErrPermission) {
+				closed = append(closed, ClosedFolders(err, dir)...)
+			} else if err != nil {
 				cut = err
 			}
 			for _, name := range names {
@@ -54,8 +62,33 @@ func (l *Live) Glob(pattern string) ([]string, error) {
 	}
 	if cut != nil {
 		l.cut.Add(1)
+		return paths, cut
 	}
-	return paths, cut
+	if len(closed) > 0 {
+		sort.Strings(closed)
+		return paths, &ClosedError{slices.Compact(closed)}
+	}
+	return paths, nil
+}
+
+// ClosedError says that a search met folders which may not be opened.
+type ClosedError struct{ Folders []string }
+
+func (e *ClosedError) Error() string {
+	return "permission denied: " + strings.Join(e.Folders, ", ")
+}
+
+// Unwrap makes errors.Is(err, fs.ErrPermission) true.
+func (e *ClosedError) Unwrap() error { return fs.ErrPermission }
+
+// ClosedFolders returns the folders that a refused search names, or other
+// when it names none.
+func ClosedFolders(err error, other string) []string {
+	var c *ClosedError
+	if errors.As(err, &c) {
+		return c.Folders
+	}
+	return []string{other}
 }
 
 // CutSearches counts the searches that stopped early, so that a scan can say
@@ -83,8 +116,7 @@ func (f folderList) current(dir string) bool {
 }
 
 // names returns the sorted names in dir that match pattern, at most limit. Unless files is
-// set only folders, and links to folders, are returned. An unreadable folder
-// has no names, as in filepath.Glob. A folder's subfolders are remembered
+// set only folders, and links to folders, are returned. A folder's subfolders are remembered
 // until the folder changes.
 func (l *Live) names(dir, pattern string, files bool, limit int) ([]string, error) {
 	var out []string
@@ -109,7 +141,7 @@ func (l *Live) names(dir, pattern string, files bool, limit int) ([]string, erro
 	if files {
 		_, err := eachEntry(dir, func(e fs.DirEntry) bool { return keep(e.Name()) })
 		sort.Strings(out)
-		return out, tooMany(err)
+		return out, reported(err)
 	}
 	if v, ok := l.folders.Load(dir); ok {
 		if f := v.(folderList); f.current(dir) {
@@ -118,11 +150,23 @@ func (l *Live) names(dir, pattern string, files bool, limit int) ([]string, erro
 		}
 	}
 	var sub []string
+	// A link whose target may not be looked at could be a folder. The listing is
+	// not remembered then, because a search for another name must say so too.
+	var refused []string
+	unsure := false
 	folder, err := eachEntry(dir, func(e fs.DirEntry) bool {
 		isDir := e.IsDir()
 		if e.Type()&fs.ModeSymlink != 0 {
 			st, err := os.Stat(filepath.Join(dir, e.Name()))
 			isDir = err == nil && st.IsDir()
+			closed := errors.Is(err, fs.ErrPermission)
+			unsure = unsure || closed
+			if ok, _ := filepath.Match(pattern, e.Name()); ok && closed {
+				if len(refused) >= maxGlob {
+					return false
+				}
+				refused = append(refused, strings.TrimSuffix(dir, "/")+"/"+e.Name())
+			}
 		}
 		if isDir && len(sub) >= maxGlob {
 			return false
@@ -135,18 +179,22 @@ func (l *Live) names(dir, pattern string, files bool, limit int) ([]string, erro
 	sort.Strings(sub)
 	// Kernel and runtime folders change without a new modification time. What
 	// is remembered for all folders together stays bounded.
-	if err == nil && !volatile(dir) && l.remembered.Add(int64(len(sub)+1)) <= int64(maxGlob) {
+	if err == nil && !unsure && !volatile(dir) && l.remembered.Add(int64(len(sub)+1)) <= int64(maxGlob) {
 		l.folders.Store(dir, folderList{folder, sub})
 	}
 	if e := keepAll(sub); e != nil {
 		return out, e
 	}
-	return out, tooMany(err)
+	if err == nil && len(refused) > 0 {
+		err = &ClosedError{refused}
+	}
+	return out, reported(err)
 }
 
-// tooMany keeps only the error that means a listing was cut short.
-func tooMany(err error) error {
-	if errors.Is(err, ErrTooMany) {
+// reported keeps only the errors that mean a listing lacks something: it was
+// cut short, or not allowed.
+func reported(err error) error {
+	if errors.Is(err, ErrTooMany) || errors.Is(err, fs.ErrPermission) {
 		return err
 	}
 	return nil

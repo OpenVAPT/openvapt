@@ -208,3 +208,7 @@ func versionKey(v uint16) string {
 		return "1.3"
 	}
 }
+
+// LabFile returns the content of a lab's own file, such as its vulnerability
+// snapshot, which no real system has.
+func (f *Fake) LabFile(path string) string { return f.Files[path] }

@@ -227,3 +227,24 @@ func TestCutAnswersAreIncomplete(t *testing.T) {
 		}
 	}
 }
+
+// Every check gets its own wrapped system, and all of them still share one
+// visit to the home page.
+func TestChecksShareOneHomePageRequest(t *testing.T) {
+	f := homePage("<html></html>")
+	for _, id := range []string{"WEB-HDR-001", "WEB-HDR-005", "WEB-PHP-001", "WEB-EXP-007"} {
+		check.Get(id).Run(t.Context(), f)
+	}
+	seen := map[sys.HTTPRequest]int{}
+	for _, r := range f.Requests {
+		seen[r]++
+	}
+	if len(seen) == 0 {
+		t.Fatal("no request was made")
+	}
+	for r, n := range seen {
+		if n > 1 {
+			t.Errorf("%+v was requested %d times", r, n)
+		}
+	}
+}

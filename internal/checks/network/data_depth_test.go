@@ -66,6 +66,18 @@ func TestDepthSkipIncompleteAndMetadata(t *testing.T) {
 	}
 }
 
+// A weak value that was seen is a finding although another file is closed; a
+// value that was not seen is not.
+func TestWeakValueBesideAClosedFile(t *testing.T) {
+	for body, want := range map[string]check.Status{"skip-name-resolve=OFF\n": check.Fail, "": check.Incomplete} {
+		f := &sys.Fake{Files: map[string]string{"/etc/mysql/my.cnf": "[mysqld]\n" + body, "/etc/mysql/conf.d/x.cnf": ""},
+			Denied: map[string]bool{"/etc/mysql/conf.d/x.cnf": true}}
+		if r := runDepth(t, "NET-DB-018", f); r.Status != want {
+			t.Errorf("%q: %s %q", body, r.Status, r.Evidence)
+		}
+	}
+}
+
 func TestMySQLDepthTable(t *testing.T) {
 	my := func(body string) *sys.Fake {
 		return &sys.Fake{Files: map[string]string{"/etc/my.cnf": "[mysqld]\n" + body}}

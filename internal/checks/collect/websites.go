@@ -90,6 +90,7 @@ type webConfig struct {
 	nameless []siteBlock
 	targets  []WebTarget
 	roots    map[string]bool // document roots, see DocRoots
+	oddRoots []string        // document roots that name no fixed folder
 	gaps     []string
 	sslOn    bool            // the old nginx "ssl on" outside every block
 	tls      map[string]bool // nginx addresses where some listen line says ssl
@@ -291,6 +292,7 @@ func WebGaps(s sys.System) []string { return webConfigOf(s).gaps }
 func WebTargets(s sys.System) []WebTarget { return webConfigOf(s).targets }
 
 func webConfigOf(s sys.System) *webConfig {
+	s = sys.Base(s)
 	if v, ok := webConfigs.Load(s); ok {
 		return v.(*webConfig)
 	}
@@ -365,6 +367,9 @@ func (w *webConfig) glob(s sys.System, pattern string) []string {
 	if errors.Is(err, sys.ErrTooMany) {
 		w.gap(pattern + " matches too many files, so the websites in some of them were not assessed")
 	}
+	if errors.Is(err, fs.ErrPermission) {
+		w.gap("A folder in " + pattern + " could not be listed, so the websites in it were not assessed")
+	}
 	sort.Strings(files)
 	return files
 }
@@ -419,6 +424,9 @@ func (w *webConfig) inline(s sys.System, file, line string, nginx bool) []string
 		}
 		if len(files) == 0 {
 			out = append(out, line)
+			if !followed(p) && !noWebsites.MatchString(p) {
+				w.gap(file + " includes " + p + " in a website, which this scan does not read, so the website was not fully assessed")
+			}
 		}
 		for _, f := range files {
 			w.inBlock[f] = true

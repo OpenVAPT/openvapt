@@ -40,7 +40,7 @@ func auditRules(ctx context.Context, s sys.System) ([]string, auditState) {
 		return nil, auditAbsent
 	}
 	files, unreadable := readAll(ctx, s, "/etc/audit/rules.d/*.rules", "/etc/audit/audit.rules")
-	if len(files) == 0 && len(unreadable) > 0 {
+	if len(unreadable) > 0 { // a rule in it could be the missing one, or the one that weakens the others
 		return nil, auditUnreadble
 	}
 	var lines []string

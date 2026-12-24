@@ -2,6 +2,9 @@ package web
 
 import (
 	"context"
+	"errors"
+	"io"
+	"io/fs"
 	"regexp"
 	"strings"
 	"sync"
@@ -98,25 +101,41 @@ type baselineKey struct {
 	site string
 }
 
-var baselineCache sync.Map // baselineKey -> sys.HTTPResponse
+var baselineCache sync.Map // baselineKey -> baselineAnswer
+
+type baselineAnswer struct {
+	resp sys.HTTPResponse
+	err  error
+}
 
 // softBaseline returns the site's response for baselinePath, fetched once
 // per site and scan. ok is false when the request failed.
 func softBaseline(ctx context.Context, s sys.System, st Site) (sys.HTTPResponse, bool) {
-	k := baselineKey{s, st.Label()}
+	r, err := baseline(ctx, s, st)
+	return r, err == nil
+}
+
+func baseline(ctx context.Context, s sys.System, st Site) (sys.HTTPResponse, error) {
+	k := baselineKey{sys.Base(s), st.Label()}
 	if v, hit := baselineCache.Load(k); hit {
-		r := v.(sys.HTTPResponse)
-		return r, r.Status != 0
+		a := v.(baselineAnswer)
+		return a.resp, a.err
 	}
 	r, err := st.Get(ctx, s, baselinePath)
-	if err != nil {
-		r = sys.HTTPResponse{}
-	}
 	if ctx.Err() == nil { // a stopped check says nothing about the site
-		baselineCache.Store(k, r)
+		baselineCache.Store(k, baselineAnswer{r, err})
 	}
-	return r, r.Status != 0
+	return r, err
 }
+
+// noAnswer reports whether a request failed in a way that leaves open what
+// the site serves there. A server that closes the connection without a word
+// (nginx: return 444) has refused the path.
+func noAnswer(err error) bool {
+	return err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, io.EOF)
+}
+
+const noAnswerMsg = "The site did not answer every request of this check, so it was not fully assessed"
 
 // softHit reports whether a probe response says nothing about the probed
 // path, because the site gives the same answer for a path that cannot
@@ -132,7 +151,7 @@ const cutBodyMsg = "The answer was longer than the 64 KiB the scan reads or brok
 
 // cutDetection closes the Detection texts of checks that look for a mark in
 // an answer.
-const cutDetection = " An answer without the mark that broke off, or that is longer than the 64 KiB the scan reads and could still hold it, makes the result Incomplete."
+const cutDetection = " An answer without the mark that broke off, or that is longer than the 64 KiB the scan reads and could still hold it, makes the result Incomplete, and so does a request that gets no answer."
 
 // cutBody reports a 200 answer that was not read to its end and whose kind
 // does not already rule it out. The marks of an HTML page stand in its head,
@@ -274,7 +293,7 @@ func exposureCheck(r exposureRule) *check.Check {
 			Refs: r.refs, Standards: r.std,
 			Run: func(ctx context.Context, s sys.System) []check.Result {
 				return ForEachSite(ctx, s, func(st Site) check.Result {
-					var hits, paths, cut []string
+					var hits, paths, cut, silent []string
 					for _, p := range r.probes {
 						fetch := st.Get
 						if headOnlyPaths[p.path] {
@@ -282,12 +301,14 @@ func exposureCheck(r exposureRule) *check.Check {
 						}
 						if p.path == baselinePath { // the one answer every check shares
 							fetch = func(ctx context.Context, s sys.System, _ string) (sys.HTTPResponse, error) {
-								r, _ := softBaseline(ctx, s, st)
-								return r, nil
+								return baseline(ctx, s, st)
 							}
 						}
 						resp, err := fetch(ctx, s, p.path)
 						if err != nil {
+							if noAnswer(err) {
+								silent = append(silent, p.path+": no answer")
+							}
 							continue
 						}
 						if !p.marker(resp) {
@@ -321,7 +342,10 @@ func exposureCheck(r exposureRule) *check.Check {
 						return check.FailR(st.Name, "Exposed: "+strings.Join(hits, ", "), hits...)
 					}
 					if len(cut) > 0 {
-						return check.IncompleteR(st.Name, cutBodyMsg, cut...)
+						return check.IncompleteR(st.Name, cutBodyMsg, append(cut, silent...)...)
+					}
+					if len(silent) > 0 {
+						return check.IncompleteR(st.Name, noAnswerMsg, silent...)
 					}
 					return check.PassR(st.Name, "Not exposed")
 				})

@@ -57,6 +57,10 @@ func TestInRelease(t *testing.T) {
 		{"SUSE:Linux Enterprise Server 16.1", sle16, false},
 		{"SUSE:Linux Enterprise Server for NVIDIA 16.1", "SUSE:Linux Enterprise 16.1", false},
 		{"SUSE:Linux Enterprise Micro 5.5", "SUSE:Linux Enterprise Micro 5.5", true},
+		{"Ubuntu:Pro:22.04:LTS", "Ubuntu:22.04:LTS", true},
+		{"Ubuntu:Pro:20.04:LTS", "Ubuntu:22.04:LTS", false},
+		{"Ubuntu:Pro:FIPS-updates:22.04:LTS", "Ubuntu:22.04:LTS", false},
+		{"Ubuntu:Pro:Realtime:22.04:LTS", "Ubuntu:22.04:LTS", false},
 		{"SUSE:Linux Micro Extras 6.2", "SUSE:Linux Micro 6.2", true},
 		{"openSUSE:Leap 15.6 NonFree", "openSUSE:Leap 15.6", true},
 		{"openSUSE:Leap Micro 5.5", "openSUSE:Leap 15.5", false},
@@ -168,5 +172,42 @@ func TestKEVMatchesUbuntuIdentifier(t *testing.T) {
 	}
 	if x := exploited(osvRecord{ID: "UBUNTU-CVE-2023-49110"}, kev); x != nil {
 		t.Errorf("%+v", x)
+	}
+}
+
+// Ubuntu files most flaws of a package under Ubuntu Pro only.
+func TestKeepsUbuntuProRows(t *testing.T) {
+	row := func(eco, fixed string) map[string]any {
+		return map[string]any{"package": map[string]string{"name": "tomcat9", "ecosystem": eco}, "ranges": []any{map[string]any{"type": "ECOSYSTEM", "events": []any{map[string]string{"introduced": "0"}, map[string]string{"fixed": fixed}}}}}
+	}
+	seen := map[string]*vulndb.Advisory{}
+	var r osvRecord
+	b, _ := json.Marshal(map[string]any{"id": "UBUNTU-CVE-2025-24813", "severity": []any{map[string]string{"type": "Ubuntu", "score": "high"}},
+		"affected": []any{row("Ubuntu:Pro:FIPS:22.04:LTS", "1"), row("Ubuntu:Pro:22.04:LTS", "9.0.58-1ubuntu0.2+esm2"), row("Ubuntu:22.04:LTS", "9.0.58-1ubuntu0.2+esm2")}})
+	if err := json.Unmarshal(b, &r); err != nil {
+		t.Fatal(err)
+	}
+	if !add(r, "Ubuntu:22.04:LTS", nil, nil, seen) {
+		t.Fatal("a flaw fixed in Ubuntu Pro was dropped")
+	}
+	got := seen["UBUNTU-CVE-2025-24813"].Affected
+	if len(got) != 2 || !got[0].Pro || got[1].Pro || got[0].Ecosystem != "Ubuntu:22.04:LTS" {
+		t.Fatalf("%+v", got)
+	}
+}
+
+// A live patch notice names no package version, and its flaws have records of
+// their own, so it must not become a finding for every kernel.
+func TestLeavesOutLivePatchNotices(t *testing.T) {
+	r := osvRecord{ID: "LSN-0073-1", Upstream: []string{"CVE-2020-12351"}}
+	r.Affected = make([]osvAffected, 1)
+	r.Affected[0].Package.Name, r.Affected[0].Package.Ecosystem = "linux-aws", "Ubuntu:Pro:20.04:LTS"
+	r.Affected[0].Ranges = []vulndb.Range{{Type: "ECOSYSTEM", Events: []vulndb.Event{{Introduced: "0"}}}}
+	if add(r, "Ubuntu:20.04:LTS", nil, nil, map[string]*vulndb.Advisory{}) {
+		t.Error("a live patch notice was kept")
+	}
+	r.ID = "UBUNTU-CVE-2020-12351"
+	if !add(r, "Ubuntu:20.04:LTS", nil, nil, map[string]*vulndb.Advisory{}) {
+		t.Error("the record of the flaw itself was dropped")
 	}
 }

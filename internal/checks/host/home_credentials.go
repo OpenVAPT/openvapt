@@ -57,6 +57,57 @@ func homes(passwd string) []*home {
 	return out
 }
 
+// closedGroups returns a function that reports whether a group has no member
+// other than the given accounts and root, as with the group of the same name that
+// most distributions create for each account. A group it does not know is open.
+func closedGroups(passwd, group string) func(gid int, uids []int) bool {
+	uidOf, members := map[string]int{}, map[int][]int{}
+	known := map[int]bool{}
+	for _, l := range activeLines(group) {
+		if f := strings.Split(l, ":"); len(f) >= 4 {
+			if gid, err := strconv.Atoi(f[2]); err == nil {
+				known[gid] = true
+			}
+		}
+	}
+	for _, l := range activeLines(passwd) {
+		f := strings.Split(l, ":")
+		if len(f) < 7 {
+			continue
+		}
+		uid, err := strconv.Atoi(f[2])
+		gid, err2 := strconv.Atoi(f[3])
+		if err != nil || err2 != nil {
+			continue
+		}
+		uidOf[f[0]] = uid
+		members[gid] = append(members[gid], uid)
+	}
+	for _, l := range activeLines(group) {
+		f := strings.Split(l, ":")
+		if len(f) < 4 {
+			continue
+		}
+		gid, err := strconv.Atoi(f[2])
+		if err != nil {
+			continue
+		}
+		for _, name := range strings.Split(f[3], ",") {
+			if name = strings.TrimSpace(name); name == "" {
+				continue
+			}
+			uid, ok := uidOf[name]
+			if !ok {
+				uid = -1 // from a directory service
+			}
+			members[gid] = append(members[gid], uid)
+		}
+	}
+	return func(gid int, uids []int) bool {
+		return known[gid] && !slices.ContainsFunc(members[gid], func(uid int) bool { return uid != 0 && !slices.Contains(uids, uid) })
+	}
+}
+
 // maxHomes bounds the home folders one scan looks into.
 var maxHomes = 20000
 
@@ -67,7 +118,7 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N",
 		Summary:   "Checks who may read the files in which command line tools keep passwords, tokens and typed commands.",
 		Rationale: "Cloud, container, Git and database tools store their keys in small files in the home folder, and shells and database clients store what was typed, often with a password in it. If another account can read such a file, one hacked website or service account is enough to reach the cloud account, the cluster or the database.",
-		Detection: "Looks at the owner and permissions, never the contents, of these files in the home folder of each account in /etc/passwd: " + strings.Join(homeSecretFiles, ", ") + ". Fails when the group or others may read or write one, or when it belongs to neither the account nor root. A file in a home folder that lets only its owner in cannot be reached by others, so its permissions are noted and do not fail; folders between the two, such as .aws, are not judged. A link that has an absolute path or leads out of the home folder is not followed and is noted. Accounts from a directory service are not covered.",
+		Detection: "Looks at the owner and permissions, never the contents, of these files in the home folder of each account in /etc/passwd: " + strings.Join(homeSecretFiles, ", ") + ". Fails when the group or others may read or write one, or when it belongs to neither the account nor root. A group counts only when /etc/group and /etc/passwd show another member. POSIX access lists are not read, so an account that only such a list lets in is missed; a file or home folder where that is possible is noted. A file in a home folder that lets only its owner in cannot be reached by others, so its permissions are noted and do not fail; folders between the two, such as .aws, are not judged. A link that has an absolute path or leads out of the home folder is not followed and is noted. Accounts from a directory service are not covered.",
 		Fix:       "chmod 600 <file>  and, when the owner is wrong,  chown <account>: <file>  for each listed file. If others could read a credential, treat it as copied: create a new key, token or password and revoke the old one. Remove passwords from a history file, and pass them to tools through a prompt or a protected file from now on.",
 		Verify:    "stat -c '%a %U %n' <file>  shows 600 and the name of the account.",
 		Refs: []check.Ref{
@@ -82,6 +133,11 @@ func init() {
 			if st != fileRead {
 				return []check.Result{check.IncompleteR("/etc/passwd", "The list of accounts could not be read in full, so the home folders are unknown")}
 			}
+			group, st := readState(ctx, s, "/etc/group")
+			if st != fileRead {
+				group = "" // then every group counts as open
+			}
+			closed := closedGroups(text, group)
 			var bad, notes, unread []string
 			seen := 0
 			all := homes(text)
@@ -105,6 +161,10 @@ func init() {
 				if !dir.IsDir {
 					continue // such as /dev/null, which some systems give to service accounts
 				}
+				reach := dir.Mode.Perm() & 0o011
+				if closed(dir.GID, h.uids) {
+					reach &^= 0o010
+				}
 				partly := false
 				for _, rel := range homeSecretFiles {
 					f, err := s.StatIn(h.dir, rel)
@@ -126,11 +186,22 @@ func init() {
 						bad = append(bad, fmt.Sprintf("%s belongs to uid %d, not to %s or root", p, f.UID, h.name))
 						continue
 					}
-					if f.Mode.Perm()&0o066 == 0 {
+					open := f.Mode.Perm() & 0o066
+					if closed(f.GID, h.uids) {
+						open &^= 0o060
+					}
+					if open == 0 {
+						if f.Mode.Perm()&0o060 != 0 {
+							notes = append(notes, fmt.Sprintf("%s %s: its group has no other member (an access list, see getfacl, can still let one in and is not read)", perm(f.Mode), p))
+						}
 						continue
 					}
-					if dir.Mode.Perm()&0o011 == 0 {
-						notes = append(notes, fmt.Sprintf("%s %s: only the home folder (%s) keeps other accounts out", perm(f.Mode), p, perm(dir.Mode)))
+					if reach == 0 {
+						why := ""
+						if dir.Mode.Perm()&0o010 != 0 {
+							why = ", whose group has no other member; an access list, see getfacl, can still let one in and is not read"
+						}
+						notes = append(notes, fmt.Sprintf("%s %s: only the home folder (%s) keeps other accounts out%s", perm(f.Mode), p, perm(dir.Mode), why))
 						continue
 					}
 					bad = append(bad, fmt.Sprintf("%s %s is open to the group or to others", perm(f.Mode), p))

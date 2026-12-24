@@ -131,7 +131,7 @@ func init() {
 				}
 				return []check.Result{check.FailR("/etc", "World-writable files found", bad...)}
 			}
-			if !walk.Complete {
+			if !walk.Complete || walk.Linked {
 				return []check.Result{check.IncompleteR("/etc", fmt.Sprintf("Filesystem walk was partial after %d files", len(files)))}
 			}
 			return []check.Result{check.PassR("/etc", fmt.Sprintf("No world-writable files among %d checked", len(files)))}
@@ -146,7 +146,7 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
 		Summary:   "Looks for set-user-ID or set-group-ID programs in places where packages do not normally install them.",
 		Rationale: "A SUID program runs with its owner's rights (usually root). One placed in /tmp, /home, /var/www or /opt is a common persistence and privilege-escalation trick.",
-		Detection: "Walks /tmp, /var/tmp, /dev/shm, /home, /var/www, /srv, /opt and /usr/local (metadata only) and lists files with the SUID or SGID bit.",
+		Detection: "Walks /tmp, /var/tmp, /dev/shm, /home, /var/www, /srv, /opt and /usr/local (metadata only) and lists files with the SUID or SGID bit. One of these folders that is a symbolic link to another place is not followed, which is Incomplete.",
 		Fix:       "Confirm whether each program is needed. Remove the bit with chmod u-s,g-s <file>, or delete the file if you did not put it there and investigate how it arrived.",
 		Verify:    "find /tmp /home /var/www /opt /usr/local -xdev -perm /6000 -type f  should print nothing unexpected.",
 		Refs:      []check.Ref{{Title: "MITRE ATT&CK T1548.001, Setuid and Setgid", URL: "https://attack.mitre.org/techniques/T1548/001/"}},
@@ -154,9 +154,12 @@ func init() {
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			var bad []string
 			complete := true
-			for _, root := range []string{"/tmp", "/var/tmp", "/dev/shm", "/home", "/var/www", "/srv", "/opt", "/usr/local"} {
+			var links []string
+			roots := []string{"/tmp", "/var/tmp", "/dev/shm", "/home", "/var/www", "/srv", "/opt", "/usr/local"}
+			for _, root := range roots {
 				walk, err := s.Walk(ctx, root, 20000)
-				if err != nil || !walk.Complete {
+				links = append(links, linkedAway(s, walk, root, roots)...)
+				if (err != nil || !walk.Complete) && !noFolder(s, walk, root) {
 					complete = false
 				}
 				for _, f := range walk.Files {
@@ -168,8 +171,8 @@ func init() {
 			if len(bad) > 0 {
 				return []check.Result{check.FailR("filesystem", "SUID/SGID programs outside standard system paths", bad...)}
 			}
-			if !complete {
-				return []check.Result{check.IncompleteR("filesystem", "One or more filesystem walks were partial or unreadable")}
+			if !complete || len(links) > 0 {
+				return []check.Result{check.IncompleteR("filesystem", "One or more filesystem walks were partial or unreadable", links...)}
 			}
 			return []check.Result{check.PassR("filesystem", "No SUID/SGID programs in unusual locations")}
 		},

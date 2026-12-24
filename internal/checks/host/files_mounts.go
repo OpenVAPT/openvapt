@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/openvapt/openvapt/internal/check"
+	"github.com/openvapt/openvapt/internal/checks/collect"
 	"github.com/openvapt/openvapt/internal/sys"
 )
 
@@ -164,7 +165,7 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:N/I:H/A:N",
 		Summary:   "Looks for files that any user can modify in program, service and home locations other than /etc (which HOST-FS-003 covers).",
 		Rationale: "A world-writable script, binary or data file lets any local account, including a compromised web application, change what other users and services run or read.",
-		Detection: "Walks /usr/local, /opt, /srv, /var/www, /home, /root, /usr/bin and /usr/sbin (metadata only, up to 20000 files per tree, symlinks not followed) and lists regular files with the 'other write' bit set.",
+		Detection: "Walks /usr/local, /opt, /srv, /var/www, /home, /root, /usr/bin and /usr/sbin (metadata only, up to 20000 files per tree, symlinks not followed) and lists regular files with the 'other write' bit set. One of these folders that is a symbolic link to another place is not followed, which is Incomplete.",
 		Fix:       "For each listed file: chmod o-w <path>. Then find the deployment step or chmod 777 habit that created it.",
 		Verify:    "find /usr/local /opt /srv /var/www /home /usr/bin /usr/sbin -xdev -type f -perm -0002  should print nothing.",
 		Refs:      []check.Ref{refNIST800123, refNIST80053},
@@ -172,8 +173,14 @@ func init() {
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			var bad []string
 			total, complete, seen := 0, true, false
-			for _, root := range []string{"/usr/local", "/opt", "/srv", "/var/www", "/home", "/root", "/usr/bin", "/usr/sbin"} {
+			var links []string
+			roots := []string{"/usr/local", "/opt", "/srv", "/var/www", "/home", "/root", "/usr/bin", "/usr/sbin"}
+			for _, root := range roots {
 				w, err := s.Walk(ctx, root, 20000)
+				links = append(links, linkedAway(s, w, root, roots)...)
+				if noFolder(s, w, root) {
+					continue
+				}
 				if err != nil {
 					if !errors.Is(err, fs.ErrNotExist) {
 						complete = false
@@ -198,8 +205,8 @@ func init() {
 				}
 				return []check.Result{check.FailR("filesystem", fmt.Sprintf("%d world-writable file(s) found", len(bad)), bad...)}
 			}
-			if !seen || !complete {
-				return []check.Result{check.IncompleteR("filesystem", fmt.Sprintf("Filesystem walk was partial after %d files", total))}
+			if !seen || !complete || len(links) > 0 {
+				return []check.Result{check.IncompleteR("filesystem", fmt.Sprintf("Filesystem walk was partial after %d files", total), links...)}
 			}
 			return []check.Result{check.PassR("filesystem", fmt.Sprintf("No world-writable files among %d checked", total))}
 		},
@@ -211,7 +218,7 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:L/AC:H/PR:L/UI:N/S:U/C:L/I:L/A:N",
 		Summary:   "Looks for files whose owner or group id no longer appears in /etc/passwd or /etc/group.",
 		Rationale: "When an account is deleted, its files keep the numeric id. The next account created with that id silently inherits them, which can hand a new user old keys, scripts or cron jobs.",
-		Detection: "Reads the numeric ids from /etc/passwd and /etc/group, then walks /etc, /usr/local, /opt, /srv, /var/www, /home and /root (metadata only, up to 20000 files per tree, symlinks not followed) and lists files whose uid or gid is unknown. When /etc/nsswitch.conf names another source for passwd or group (sss, ldap, winbind, systemd, nis), ids not found locally may belong to accounts there, so such files make the result incomplete, not a failure. Unreadable account files make the check incomplete.",
+		Detection: "Reads the numeric ids from /etc/passwd and /etc/group, then walks /etc, /usr/local, /opt, /srv, /var/www, /home and /root (metadata only, up to 20000 files per tree, symlinks not followed) and lists files whose uid or gid is unknown. When /etc/nsswitch.conf names another source for passwd or group (sss, ldap, winbind, systemd, nis), ids not found locally may belong to accounts there, so such files make the result incomplete, not a failure. Unreadable account files make the check incomplete. One of these folders that is a symbolic link to another place is not followed, which is Incomplete.",
 		Fix:       "Decide who should own each listed file and apply  chown <user>:<group> <path>, or remove files that belonged to a deleted account after checking their contents.",
 		Verify:    "find /etc /usr/local /opt /srv /var/www /home -xdev \\( -nouser -o -nogroup \\)  should print nothing.",
 		Refs:      []check.Ref{refNIST800123, {Title: "passwd(5), Linux man-pages", URL: "https://man7.org/linux/man-pages/man5/passwd.5.html"}},
@@ -228,8 +235,14 @@ func init() {
 			remote := nssRemoteSources(ctx, s)
 			var bad []string
 			total, complete, seen := 0, true, false
-			for _, root := range []string{"/etc", "/usr/local", "/opt", "/srv", "/var/www", "/home", "/root"} {
+			var links []string
+			roots := []string{"/etc", "/usr/local", "/opt", "/srv", "/var/www", "/home", "/root"}
+			for _, root := range roots {
 				w, err := s.Walk(ctx, root, 20000)
+				links = append(links, linkedAway(s, w, root, roots)...)
+				if noFolder(s, w, root) {
+					continue
+				}
 				if err != nil {
 					if !errors.Is(err, fs.ErrNotExist) {
 						complete = false
@@ -263,8 +276,8 @@ func init() {
 				}
 				return []check.Result{check.FailR("filesystem", fmt.Sprintf("%d file(s) have an unknown owner or group", len(bad)), bad...)}
 			}
-			if !seen || !complete {
-				return []check.Result{check.IncompleteR("filesystem", fmt.Sprintf("Filesystem walk was partial after %d files", total))}
+			if !seen || !complete || len(links) > 0 {
+				return []check.Result{check.IncompleteR("filesystem", fmt.Sprintf("Filesystem walk was partial after %d files", total), links...)}
 			}
 			return []check.Result{check.PassR("filesystem", fmt.Sprintf("Every one of %d files has a known owner and group", total))}
 		},
@@ -633,6 +646,28 @@ func mountOptsText(opts []string) string {
 	return " carrying the options " + strings.Join(opts, ", ")
 }
 
+// noFolder reports whether a walk is empty because the folder does not exist,
+// as /var/www on a server without websites.
+func noFolder(s sys.System, w sys.WalkResult, root string) bool {
+	return !w.Complete && len(w.Files) == 0 && collect.Absent(s, root)
+}
+
+// linkedAway names root when it is a symbolic link that leads outside every
+// folder in roots. Links are not followed, so nothing in it was looked at.
+func linkedAway(s sys.System, w sys.WalkResult, root string, roots []string) []string {
+	if !w.Linked {
+		return nil
+	}
+	if st, err := s.Stat(root); err == nil && st.Target != nil {
+		for _, r := range roots {
+			if r != root && (st.Target.Path == r || strings.HasPrefix(st.Target.Path, r+"/")) {
+				return nil
+			}
+		}
+	}
+	return []string{root + " is a symbolic link, which this check does not follow"}
+}
+
 // programRoots are the system program folders.
 var programRoots = []string{"/bin", "/sbin", "/usr/bin", "/usr/sbin", "/usr/libexec", "/usr/lib"}
 
@@ -647,7 +682,7 @@ func walkPrograms(ctx context.Context, s sys.System) (files []sys.FileInfo, comp
 			continue
 		}
 		// A folder that this distribution does not have is not a gap.
-		complete = complete && (w.Complete || len(w.Files) == 0 && !exists(s, root))
+		complete = complete && (w.Complete || noFolder(s, w, root)) && len(linkedAway(s, w, root, programRoots)) == 0
 		for _, f := range w.Files {
 			if f.Mode.IsRegular() {
 				files = append(files, f)
