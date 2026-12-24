@@ -60,7 +60,8 @@ func init() {
 				return []check.Result{check.IncompleteR("firewall", "firewalld is running, but its rules could not be read to confirm that unmatched input traffic is dropped")}
 			case nftInput:
 				return []check.Result{check.FailR("firewall", "nftables has an input chain but it does not drop unmatched traffic")}
-			case collect.Unlisted(ufwErr) || collect.Unlisted(nftErr) || collect.Unlisted(iptErr):
+			case collect.Unlisted(ufwErr) && iptErr != nil || // ufw only writes iptables rules
+				collect.Unlisted(nftErr) || collect.Unlisted(iptErr):
 				return []check.Result{check.IncompleteR("firewall", "The firewall rules could not be read, so it is not known whether a firewall is active (run as root)")}
 			case iptErr == nil:
 				return []check.Result{check.FailR("firewall", "iptables does not drop unmatched input traffic (policy ACCEPT and no final drop or reject rule)")}

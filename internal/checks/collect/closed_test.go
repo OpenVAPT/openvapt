@@ -76,3 +76,12 @@ func TestProjectGapNamesTheClosedFolder(t *testing.T) {
 		t.Error("a plain refusal is not named")
 	}
 }
+
+// A unit that is a link into a closed folder is named as not read.
+func TestUnitLinkIntoAClosedFolder(t *testing.T) {
+	p := "/etc/systemd/system/shop.service"
+	f := &sys.Fake{Files: map[string]string{p: ""}, Infos: map[string]sys.FileInfo{p: {Path: p, Mode: fs.ModeSymlink, Refused: true}}}
+	if g := UnitsGap(t.Context(), f, true); !strings.Contains(strings.Join(g, " "), p) {
+		t.Errorf("%q", g)
+	}
+}

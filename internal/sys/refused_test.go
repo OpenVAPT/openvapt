@@ -51,3 +51,34 @@ func TestLinkIntoAClosedFolder(t *testing.T) {
 		t.Errorf("Glob that does not meet it: %v", err)
 	}
 }
+
+// Links into a closed folder are bounded like every other match.
+func TestRefusedLinksAreBounded(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root may enter every folder")
+	}
+	old := maxGlob
+	maxGlob = 5
+	t.Cleanup(func() { maxGlob = old })
+	dir := t.TempDir()
+	closed := filepath.Join(dir, "closed")
+	if err := os.MkdirAll(filepath.Join(closed, "x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "links"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"a", "b", "c", "d", "e", "f", "g"} {
+		if err := os.Symlink(filepath.Join(closed, "x"), filepath.Join(dir, "links", n)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chmod(closed, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(closed, 0o700) }) // #nosec G302 -- the test folder must be removable again
+	l := NewLive()
+	if _, err := l.Glob(dir + "/links/*/key"); !errors.Is(err, ErrTooMany) || l.CutSearches() != 1 {
+		t.Errorf("%v, %d cut searches", err, l.CutSearches())
+	}
+}

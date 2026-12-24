@@ -327,7 +327,7 @@ func registerHardening() {
 				if set {
 					ev = "apply_updates = " + v + " (" + src + ")"
 				}
-				return []check.Result{check.FailR(u, u+" is active but only downloads or reports updates; it does not install them", ev)}
+				return []check.Result{check.UnsetR(u, u+" is active but only downloads or reports updates; it does not install them", ev)}
 			}
 			return []check.Result{check.MissingR("updates", "No automatic security update mechanism is enabled")}
 		},

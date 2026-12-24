@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io/fs"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -233,6 +234,8 @@ func TestSudoCommandsThatOpenAPrompt(t *testing.T) {
 		"sudoedit /etc/[!a]asswd": check.Fail, "sudoedit /etc/sudoers.?/app": check.Fail, "sudoedit /srv/a.conf /???/x": check.Fail,
 		"sudoedit /roo?/.ssh/authorized_keys": check.Fail, "sudoedit /etc/shado[[:alpha:]]": check.Fail,
 		`sudoedit /etc/shado[[\:alpha\:]]`: check.Fail, `sudoedit /etc/shado[![\:digit\:]]`: check.Fail, `sudoedit /srv/app/shop[[\:digit\:]].conf`: check.Pass,
+		`sudoedit /etc/shado[a[\:alpha\:]]`: check.Fail, "sudoedit /etc/shado[[=w=]]": check.Fail, "sudoedit /etc/shado[[.w.]]": check.Fail,
+		"sudoedit /etc//shado?": check.Fail, "sudoedit /etc/./shadow": check.Fail, "sudoedit /etc/nginx/../shadow": check.Fail,
 		"sudoedit /srv/jail?/etc/passwd": check.Fail, "sudoedit /srv/jail[12]/etc/passwd": check.Pass, "sudoedit /etc/nginx/??/shadow": check.Fail,
 		"sudoedit /srv/a.conf /srv/jail?/etc/passwd": check.Fail, "sudoedit /srv/a?/b.conf": check.Pass, "sudoedit /srv/[]a]/x": check.Pass,
 		"/usr/bin/git branch --no-contains main": check.Fail, "/usr/bin/git branch --edit-description": check.Fail, "/usr/bin/git config -e": check.Fail,
@@ -263,6 +266,10 @@ func TestAptListsInAPager(t *testing.T) {
 		{"2.8.3", "/usr/bin/apt list --upgradable", check.Pass},
 		{"3.0.3", "/usr/bin/apt -o Pager=0 list --upgradable", check.Pass},
 		{"3.0.3", "/usr/bin/apt -o Binary\\:\\:apt\\:\\:Pager=false list", check.Pass},
+		{"3.0.3", "/usr/bin/apt -oPager=0 list", check.Pass},
+		{"3.0.3", "/usr/bin/apt -y remove list", check.Pass},
+		{"3.0.3", "/usr/bin/apt -o APT\\:\\:Color=0 list", check.Fail},
+		{"\nX: ", "/usr/bin/apt list", check.Fail}, // version not found
 		{"3.0.3", "/usr/bin/apt-cache policy bash", check.Pass},
 		{"3.0.3", "/usr/bin/apt update", check.Pass},
 		{"3.0.3", "NOEXEC: /usr/bin/apt list", check.Pass},
@@ -290,6 +297,54 @@ func TestRootGroupWithUnreadSudoRules(t *testing.T) {
 	f.Denied = map[string]bool{"/etc/sudoers": true}
 	if r := run(t, "HOST-USR-011", f); r.Status != check.Incomplete || !strings.Contains(strings.Join(r.Evidence, " "), "deploy") {
 		t.Errorf("rules not read: %s %q", r.Status, r.Evidence)
+	}
+}
+
+// closedPaths is a system that refuses some files and folders by name.
+type closedPaths struct {
+	*sys.Fake
+	paths []string
+}
+
+func (c closedPaths) refused(p string) bool {
+	return slices.ContainsFunc(c.paths, func(x string) bool { return p == x || strings.HasPrefix(p, x+"/") })
+}
+
+func (c closedPaths) ReadFile(ctx context.Context, p string) (sys.ReadResult, error) {
+	if c.refused(p) {
+		return sys.ReadResult{}, fs.ErrPermission
+	}
+	return c.Fake.ReadFile(ctx, p)
+}
+
+func (c closedPaths) Stat(p string) (sys.FileInfo, error) {
+	if c.refused(p) {
+		return sys.FileInfo{}, fs.ErrPermission
+	}
+	return c.Fake.Stat(p)
+}
+
+func (c closedPaths) Glob(p string) ([]string, error) {
+	if c.refused(p) {
+		return nil, fs.ErrPermission
+	}
+	return c.Fake.Glob(p)
+}
+
+// Something that was not found is no finding while a place to look is closed.
+func TestNotFoundWithAClosedPath(t *testing.T) {
+	files := map[string]string{"/etc/profile": "umask 027\n"}
+	for id, closed := range map[string]string{
+		"HOST-BOOT-006": "/etc/aide", "HOST-UPD-001": "/etc/apt/apt.conf.d", "HOST-LOG-004": "/etc/systemd/journald.conf",
+		"HOST-PAM-009": "/etc/profile.d", "HOST-PWD-003": "/etc/security",
+	} {
+		c := check.Get(id)
+		if r := c.Run(t.Context(), &sys.Fake{Files: files}); r[0].Status != check.Fail {
+			t.Errorf("%s with nothing closed: %s %s", id, r[0].Status, r[0].Message)
+		}
+		if r := c.Run(t.Context(), &closedPaths{&sys.Fake{Files: files}, []string{closed}}); r[0].Status != check.Incomplete {
+			t.Errorf("%s with %s closed: %s %s", id, closed, r[0].Status, r[0].Message)
+		}
 	}
 }
 

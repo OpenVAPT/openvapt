@@ -45,3 +45,29 @@ func TestNoFirewallAtAll(t *testing.T) {
 		t.Errorf("got %s %s", r[0].Status, r[0].Message)
 	}
 }
+
+// iptables answers and accepts everything: that decides, whatever ufw says, and
+// tools that are not installed are no reason for doubt.
+func TestOpenPolicyIsAFinding(t *testing.T) {
+	for name, ufw := range map[string]error{"ufw fails": errors.New("exit status 1"), "no ufw": sys.ErrNotFound} {
+		s := &openPolicy{&sys.Fake{Files: map[string]string{"/proc/net/ip_tables_names": "filter\n"}}, ufw}
+		if r := check.Get("NET-FW-001").Run(t.Context(), s); r[0].Status != check.Fail {
+			t.Errorf("%s: %s %s", name, r[0].Status, r[0].Message)
+		}
+	}
+}
+
+type openPolicy struct {
+	*sys.Fake
+	ufw error
+}
+
+func (o *openPolicy) Run(_ context.Context, name string, _ ...string) (string, error) {
+	switch name {
+	case "iptables":
+		return "-P INPUT ACCEPT\n", nil
+	case "ufw":
+		return "", o.ufw
+	}
+	return "", sys.ErrNotFound
+}

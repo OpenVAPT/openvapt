@@ -58,3 +58,38 @@ func TestUnreadPathsChangeTheResult(t *testing.T) {
 		t.Error("the results of the check were changed in place")
 	}
 }
+
+// lookups is a system with a link into a closed folder and a closed folder.
+type lookups struct{ *sys.Fake }
+
+func (lookups) Stat(p string) (sys.FileInfo, error) {
+	return sys.FileInfo{Path: p, Refused: p == "/link"}, nil
+}
+
+func (lookups) Glob(string) ([]string, error) {
+	return nil, &sys.ClosedError{Folders: []string{"/opt/shut"}}
+}
+
+func TestLinksAndFoldersThatAreClosed(t *testing.T) {
+	s := lookups{&sys.Fake{}}
+	link := careful(func(_ context.Context, s sys.System) []Result {
+		_, _ = s.Stat("/link")
+		return []Result{PassR("x", "ok")}
+	})(t.Context(), s)
+	if link[0].Status != Incomplete || !slices.Contains(link[0].Evidence, "/link") {
+		t.Errorf("link into a closed folder: %+v", link)
+	}
+	look := func(r Result) Result {
+		return careful(func(_ context.Context, s sys.System) []Result {
+			_, _ = s.Glob("/opt/*/.env")
+			return []Result{r}
+		})(t.Context(), s)[0]
+	}
+	if r := look(PassR("x", "ok")); r.Status != Incomplete || !slices.Contains(r.Evidence, "/opt/shut") {
+		t.Errorf("a search does not name the closed folder: %+v", r)
+	}
+	// The folder exists, but nothing says that it holds what the check looks for.
+	if r := look(SkipR("x", "Nothing found")); r.Status != Skip || !strings.HasSuffix(r.Message, notSeen) {
+		t.Errorf("a Skip after a search: %+v", r)
+	}
+}

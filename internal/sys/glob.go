@@ -162,6 +162,9 @@ func (l *Live) names(dir, pattern string, files bool, limit int) ([]string, erro
 			closed := errors.Is(err, fs.ErrPermission)
 			unsure = unsure || closed
 			if ok, _ := filepath.Match(pattern, e.Name()); ok && closed {
+				if len(refused) >= maxGlob {
+					return false
+				}
 				refused = append(refused, strings.TrimSuffix(dir, "/")+"/"+e.Name())
 			}
 		}

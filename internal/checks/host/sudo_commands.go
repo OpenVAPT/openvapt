@@ -314,7 +314,7 @@ func sudoCommandWeakness(r sudoRule) string {
 		return "git opens an editor for this, which can start a shell"
 	case aptNames[name] && !r.NoExec && aptPages.MatchString(args) && !strings.Contains(args, "--no-pager"):
 		return name + " shows this in a pager, which can start a shell"
-	case name == "apt" && r.AptPager && !r.NoExec && aptLists.MatchString(args) && !aptPagerOff.MatchString(args):
+	case name == "apt" && r.AptPager && !r.NoExec && aptLists[aptSubcommand(args)] && !aptPagerOff.MatchString(args):
 		return "this version of apt shows its lists in a pager, which can start a shell (use apt-get, apt-cache or dpkg-query, or add -o Pager=0)"
 	case aptNames[name] && !r.NoExec && aptAsks.MatchString(args) && !aptQuiet.MatchString(args):
 		return name + " can stop at a question about a changed configuration file, which offers a shell"
@@ -333,15 +333,15 @@ func sudoCommandWeakness(r sudoRule) string {
 var (
 	gitShows   = nameSet("log diff range-diff show blame annotate shortlog reflog grep help whatchanged")
 	gitLists   = regexp.MustCompile(`^(branch|tag)\s(.*\s)?(-l|--(list|contains|no-contains|merged|no-merged|points-at))\b|^tag\s(.*\s)?-n\d*(\s|$)|^config\s(.*\s)?(-l|--list|--get-(all|regexp|urlmatch))(\s|$)|^config\s+(list|get)\b|^stash\s+(list|show)\b|^format-patch\s(.*\s)?--stdout\b`)
-	gitChanges = regexp.MustCompile(`^(-[a-z]*[dDmMcCu]|--(delete|move|copy|show-current|unset-upstream|set-upstream-to|edit-description)(=.*)?)$`)
+	gitChanges = regexp.MustCompile(`^(-[a-z]*[dDmMcCu]|--(delete|move|copy|show-current|unset-upstream|set-upstream-to|edit-description|file|message)(=.*)?)$`)
 	// These open an editor, which can start a shell.
 	gitEdits   = regexp.MustCompile(`^config\s(.*\s)?(-e|--edit)(\s|$)|^config\s+edit\b|^branch\s(.*\s)?--edit-description\b|^rebase\s(.*\s)?(-i|--interactive)(\s|$)|^(commit|notes\s+(add|edit)|tag\s(.*\s)?(-[as]|--annotate|--sign))(\s|$)`)
 	gitMessage = regexp.MustCompile(`(^|\s)(-[a-zA-Z]*[mFC]|--(message|file|reuse-message|fixup|no-edit)(=\S*)?)(\s|$)`)
 	aptNames   = nameSet("apt apt-get aptitude dpkg dpkg-query")
 	aptPages   = regexp.MustCompile(`(^|\s)(changelog|-l|--list)(\s|$)`)
 	// apt 2.9.18 and later show these in a pager too (private-output.cc).
-	aptLists    = regexp.MustCompile(`(^|\s)(list|search|show|showsrc|policy)(\s|$)`)
-	aptPagerOff = regexp.MustCompile(`(?i)(^|[\s:=])Pager=(0|no|false|off|without|disable)(\s|$)`)
+	aptLists    = nameSet("list search show showsrc policy")
+	aptPagerOff = regexp.MustCompile(`(?i)(^|[\s:=]|-o)Pager=(0|no|false|off|without|disable)(\s|$)`)
 	aptVersion  = regexp.MustCompile(`(?m)^Package: apt\n(?:.+\n)*?Version: (\S+)`)
 	// Options that only simulate or download, or that answer the question.
 	aptQuiet = regexp.MustCompile(`--force-conf(old|new)\b|(^|\s)(-s|-d|--simulate|--just-print|--dry-run|--recon|--no-act|--download-only)(\s|$)`)
@@ -398,6 +398,13 @@ func gitNamesNothing(args []string) bool {
 
 // sudoeditWeakness judges the files a rule lets a user edit with sudoedit.
 func sudoeditWeakness(files string) string {
+	if !strings.HasPrefix(files, "^") {
+		f := strings.Fields(files)
+		for i := range f {
+			f[i] = path.Clean(f[i]) // /etc//shadow and /etc/x/../shadow are /etc/shadow
+		}
+		files = strings.Join(f, " ")
+	}
 	switch {
 	case files == "":
 		return "sudoedit can change any file, because the rule names none"
@@ -525,6 +532,22 @@ func sudoRegexRules(rules []sudoRule) []string {
 		}
 	}
 	return out
+}
+
+// aptSubcommand returns the first word that is no option or value of one.
+func aptSubcommand(args string) string {
+	value := false
+	for _, f := range strings.Fields(args) {
+		switch {
+		case value:
+			value = false
+		case strings.HasPrefix(f, "-"):
+			value = slices.Contains([]string{"-o", "--option", "-c", "--config-file", "-t", "--target-release", "--default-release", "-a", "--host-architecture"}, f)
+		default:
+			return f
+		}
+	}
+	return ""
 }
 
 // aptPager reports whether the installed apt is one that opens a pager for its

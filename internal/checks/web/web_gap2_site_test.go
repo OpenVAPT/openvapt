@@ -232,7 +232,7 @@ func TestCutAnswersAreIncomplete(t *testing.T) {
 // visit to the home page.
 func TestChecksShareOneHomePageRequest(t *testing.T) {
 	f := homePage("<html></html>")
-	for _, id := range []string{"WEB-HDR-001", "WEB-HDR-005"} {
+	for _, id := range []string{"WEB-HDR-001", "WEB-HDR-005", "WEB-PHP-001", "WEB-EXP-007"} {
 		check.Get(id).Run(t.Context(), f)
 	}
 	seen := map[sys.HTTPRequest]int{}
