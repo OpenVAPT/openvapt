@@ -242,6 +242,8 @@ func TestSudoCommandsThatOpenAPrompt(t *testing.T) {
 		"/usr/bin/git commit --amend --no-edit": check.Pass, "/usr/bin/git commit --message=x": check.Pass, "/usr/bin/git commit -F /srv/m": check.Pass,
 		"/usr/bin/git commit --file /srv/m": check.Pass, "/usr/bin/git commit -C HEAD": check.Pass, "/usr/bin/git rebase -i main": check.Fail,
 		"/usr/bin/git config edit": check.Fail, "/usr/bin/git notes add": check.Fail, "/usr/bin/git tag -s v1": check.Fail, "/usr/bin/git tag --annotate v1": check.Fail,
+		"sudoedit /srv/app[-_]main.conf": check.Pass, "sudoedit /srv/app[a-z0-9_-].conf": check.Pass, "sudoedit /etc/shado[a-z_-]": check.Fail,
+		"sudoedit /etc/a/b/??/??/shadow": check.Fail, "/usr/bin/git tag -a -fm x v1": check.Pass,
 		"/usr/bin/git commit -mUpdate": check.Pass, "/usr/bin/git commit -am\"auto\"": check.Pass, "/usr/bin/git commit --dry-run": check.Pass,
 		"/usr/bin/git config edit.x": check.Pass, "/usr/bin/git commit -a": check.Fail, "/usr/bin/git commit -tFoo": check.Fail,
 		"sudoedit /srv/jail?/etc/passwd": check.Fail, "sudoedit /srv/jail[12]/etc/passwd": check.Pass, "sudoedit /etc/nginx/??/shadow": check.Fail,
