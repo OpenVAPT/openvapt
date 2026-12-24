@@ -418,7 +418,7 @@ var jqVersion = regexp.MustCompile(`(?i)jquery(?: javascript library)?[ -]+v?(\d
 
 // maxLibraries bounds the libraries one scan keeps in memory. A site user can
 // fill a folder with lock files; no real server comes near it.
-const maxLibraries = 200000
+var maxLibraries = 200000
 
 // WebInventory lists the libraries of the web applications on this machine.
 // The second result is false when some could be missing.
@@ -436,6 +436,7 @@ func WebInventory(ctx context.Context, s sys.System) ([]Installed, bool) {
 	var out []Installed
 	complete := DocRootGap(ctx, s) == "" && len(WebGaps(s)) == 0
 	seen := map[string]bool{}
+search:
 	for n, root := range roots {
 		limit := 5000
 		if n >= docRoots {
@@ -455,7 +456,8 @@ func WebInventory(ctx context.Context, s sys.System) ([]Installed, bool) {
 		for _, fi := range w.Files {
 			p := fi.Path
 			if len(out) > maxLibraries {
-				return out, false
+				complete = false
+				break search
 			}
 			if seen[p] {
 				continue

@@ -304,9 +304,9 @@ func sudoCommandWeakness(r sudoRule) string {
 		return name + " can run any command through its arguments, which the rule leaves open"
 	case (free || wild) && sudoWriters[name]:
 		return name + " can change any file through its arguments, which the rule leaves open"
-	case name == "git" && !r.NoExec && gitPages.MatchString(args) && !gitNoPager.MatchString(args):
+	case name == "git" && !r.NoExec && gitPages(args):
 		return "git shows this in a pager, which can start a shell (add --no-pager)"
-	case aptNames[name] && !r.NoExec && aptAsks.MatchString(args) && !strings.Contains(args, "--force-conf"):
+	case aptNames[name] && !r.NoExec && aptAsks.MatchString(args) && !aptQuiet.MatchString(args):
 		return name + " can stop at a question about a changed configuration file, which offers a shell"
 	case free && sudoReaders[name]:
 		return name + " can print any file through its arguments, which the rule leaves open"
@@ -321,13 +321,32 @@ func sudoCommandWeakness(r sudoRule) string {
 // Subcommands that show their result in a pager, or that ask questions, even
 // when the rule fixes every argument.
 var (
-	gitPages   = regexp.MustCompile(`(^|\s)(log|diff|show|blame|shortlog|reflog|grep|help|config|branch|tag)(\s|$)`)
-	gitNoPager = regexp.MustCompile(`(^|\s)(--no-pager|-P)(\s|$)`)
-	aptNames   = nameSet("apt apt-get aptitude dpkg")
-	aptAsks    = regexp.MustCompile(`(^|\s)(upgrade|dist-upgrade|full-upgrade|safe-upgrade|install|reinstall|-i|--install|--configure)(\s|$)`)
+	gitShows = nameSet("log diff show blame annotate shortlog reflog grep help whatchanged")
+	gitLists = regexp.MustCompile(`^(branch|tag)(\s+(-l|--list|-a|-r|-v|-vv)\b.*)?$|^config\s.*(-l|--list|--get-regexp)\b|^config\s+list\b`)
+	aptNames = nameSet("apt apt-get aptitude dpkg")
+	// Options that only simulate or download, or that answer the question.
+	aptQuiet = regexp.MustCompile(`--force-conf(old|new)\b|(^|\s)(-s|-d|--simulate|--just-print|--dry-run|--recon|--no-act|--download-only)(\s|$)`)
+	aptAsks  = regexp.MustCompile(`(^|\s)(upgrade|dist-upgrade|full-upgrade|safe-upgrade|install|reinstall|-i|--install|--configure)(\s|$)`)
 	// Whoever edits one of these is root soon after.
 	rootFiles = regexp.MustCompile(`(^|\s)/(root|boot|bin|sbin|lib|lib64|usr/(bin|sbin|lib|lib64|libexec|local/s?bin)|etc/(sudoers|sudoers\.d|passwd|shadow|group|gshadow|crontab|cron\.[a-z]+|profile|profile\.d|environment|ld\.so\.[a-z.]+|pam\.d|systemd|init\.d))(/|\s|$)`)
 )
+
+// gitPages reports whether a git command shows its result in a pager.
+func gitPages(args string) bool {
+	f := strings.Fields(args)
+	for len(f) > 0 && strings.HasPrefix(f[0], "-") {
+		switch f[0] {
+		case "--no-pager", "-P":
+			return false
+		case "-C", "-c", "--git-dir", "--work-tree", "--namespace": // with a value
+			f = f[1:]
+		}
+		if len(f) > 0 {
+			f = f[1:]
+		}
+	}
+	return len(f) > 0 && (gitShows[f[0]] || gitLists.MatchString(strings.Join(f, " ")))
+}
 
 // sudoeditWeakness judges the files a rule lets a user edit with sudoedit.
 func sudoeditWeakness(files string) string {

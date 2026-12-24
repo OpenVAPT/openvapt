@@ -1,13 +1,17 @@
 package host
 
 import (
+	"context"
+	"encoding/json"
 	"io/fs"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/openvapt/openvapt/internal/check"
 	"github.com/openvapt/openvapt/internal/checks/collect"
 	"github.com/openvapt/openvapt/internal/sys"
+	"github.com/openvapt/openvapt/internal/vulndb"
 )
 
 func linkTo(p, target string) sys.FileInfo {
@@ -127,6 +131,32 @@ func TestOlderKernelThatIsNotRunning(t *testing.T) {
 	}
 }
 
+// The running kernel is never left out, whatever the form of its version.
+func TestRunningKernelIsAlwaysJudged(t *testing.T) {
+	for _, c := range []struct{ eco, older, newer, uname string }{
+		{"AlmaLinux:8", "4.18.0-553.el8_10", "4.18.0-553.16.1.el8_10", "4.18.0-553.el8_10.x86_64"},
+		{"Debian:13", "6.12.94+deb13-amd64", "6.12.100+deb13-amd64", "6.12.94+deb13-amd64"},
+		{"Debian:12", "6.12.9+bpo-amd64", "6.12.12+bpo-amd64", "6.12.9+bpo-amd64"},
+	} {
+		item := func(release string) collect.Installed {
+			if strings.HasPrefix(c.eco, "Debian") {
+				return collect.Installed{Ecosystem: c.eco, Package: "linux-image-" + release, Version: strings.TrimSuffix(release, "-amd64") + "-1", Source: "linux"}
+			}
+			return collect.Installed{Ecosystem: c.eco, Package: "kernel-core", Version: "0:" + release, Source: "kernel"}
+		}
+		items := []collect.Installed{item(c.newer), item(c.older)}
+		if rest, note := idleKernels(t.Context(), &sys.Fake{Commands: map[string]string{"uname -r": c.uname}}, items); len(rest) != 2 || note != "" {
+			t.Errorf("%s running: left out, %q", c.uname, note)
+		}
+		if rest, _ := idleKernels(t.Context(), &sys.Fake{Commands: map[string]string{"uname -r": c.newer}}, items); len(rest) != 1 {
+			t.Errorf("%s running: %+v", c.newer, rest)
+		}
+		if !kernelLess(c.older, c.newer) || kernelLess(c.newer, c.older) {
+			t.Errorf("%s is older than %s", c.older, c.newer)
+		}
+	}
+}
+
 func TestContainerWithUnknownUser(t *testing.T) {
 	const dir = "/var/lib/docker/containers/abc/"
 	for config, want := range map[string]check.Status{`{"ReadonlyRootfs":false}`: check.Incomplete, `{"ReadonlyRootfs":true}`: check.Pass} {
@@ -156,8 +186,11 @@ func TestGroupFileNotReadInFull(t *testing.T) {
 
 func TestSudoCommandsThatOpenAPrompt(t *testing.T) {
 	for command, want := range map[string]check.Status{
-		"/usr/bin/git -C /srv/app log":                                        check.Fail,
-		"/usr/bin/git --no-pager -C /srv/app log":                             check.Pass,
+		"/usr/bin/git -C /srv/app log":                         check.Fail,
+		"/usr/bin/git --no-pager -C /srv/app log":              check.Pass,
+		"/usr/bin/git config --system safe.directory /srv/app": check.Pass, "/usr/bin/git tag v1": check.Pass, "/usr/bin/git -C /srv/app fetch origin branch": check.Pass,
+		"/usr/bin/git -C /srv/app branch": check.Fail, "/usr/bin/git config --list": check.Fail, "/usr/bin/git --git-dir /srv/app/.git show HEAD": check.Fail,
+		"/usr/bin/apt-get -s upgrade": check.Pass, "/usr/bin/apt-get --download-only upgrade": check.Pass, "/usr/bin/apt-get -o Dpkg\\:\\:Options\\:\\:=--force-confask upgrade": check.Fail,
 		"/usr/bin/git -C /srv/app fetch":                                      check.Pass,
 		"/usr/bin/apt-get upgrade":                                            check.Fail,
 		"/usr/bin/apt-get -o Dpkg\\:\\:Options\\:\\:=--force-confold upgrade": check.Pass,
@@ -207,11 +240,17 @@ func TestSyslogInputsBroughtFromElsewhere(t *testing.T) {
 	if got := syslogReceivers("syslog-ng", "source s_net { default-network-drivers(); };"); len(got) != 2 || got[514] {
 		t.Errorf("default-network-drivers: %v", got)
 	}
+	if got := syslogReceivers("syslog-ng", "source s_net { default-network-drivers(udp-port(5514) tcp-port(5515)); };"); len(got) != 3 || got[514] {
+		t.Errorf("default-network-drivers with ports: %v", got)
+	} else if _, ok := got[5514]; !ok {
+		t.Errorf("default-network-drivers with ports: %v", got)
+	}
 }
 
 func TestSwitchedOffAptEntry(t *testing.T) {
 	const off = "Types: deb\nURIs: http://a.test/\nEnabled: no\nCheck-Valid-Until: no\n"
-	for text, want := range map[string]check.Status{off: check.Pass, off + "\nTypes: deb\nURIs: http://b.test/\nCheck-Date: no\n": check.Fail} {
+	for text, want := range map[string]check.Status{off: check.Pass, off + "\nTypes: deb\nURIs: http://b.test/\nCheck-Date: no\n": check.Fail,
+		strings.ReplaceAll(off+"\nTypes: deb\nURIs: http://b.test/\nCheck-Date: no\n", "\n", "\r\n"): check.Fail} {
 		if r := run(t, "HOST-PKG-007", &sys.Fake{Files: map[string]string{"/etc/apt/sources.list.d/a.sources": text}}); r.Status != want {
 			t.Errorf("%q: %s %q", text, r.Status, r.Evidence)
 		}
@@ -239,5 +278,85 @@ func TestPrivateGroupOfAnAccount(t *testing.T) {
 		if r := run(t, "HOST-SEC-002", f); r.Status != c.want {
 			t.Errorf("%s: %s %q", c.name, r.Status, r.Evidence)
 		}
+	}
+}
+
+func ubuntuHost(t *testing.T, advisories []vulndb.Advisory, status string) *sys.Fake {
+	t.Helper()
+	b, err := json.Marshal(vulndb.Snapshot{Header: vulndb.Header{Schema: 1, Generated: time.Now().UTC().Format("2006-01-02")}, Advisories: advisories})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &sys.Fake{Files: map[string]string{"/etc/os-release": "ID=ubuntu\nVERSION_ID=\"24.04\"\nPRETTY_NAME=\"Ubuntu 24.04 LTS\"\n", collect.LabSnapshotPath: string(b), "/var/lib/dpkg/status": status}}
+}
+
+func ubuntuFix(id, severity, pkg, fixed string, pro bool) vulndb.Advisory {
+	return vulndb.Advisory{ID: id, Severity: severity, Affected: []vulndb.Affected{{Ecosystem: "Ubuntu:24.04:LTS", Package: pkg, Pro: pro,
+		Ranges: []vulndb.Range{{Type: "ECOSYSTEM", Events: []vulndb.Event{{Introduced: "0"}, {Fixed: fixed}}}}}}}
+}
+
+func TestProOnlyFixIsSaid(t *testing.T) {
+	const status = "Package: tomcat9\nStatus: install ok installed\nVersion: 9.0-1\n"
+	f := ubuntuHost(t, []vulndb.Advisory{
+		ubuntuFix("U-1", "high", "tomcat9", "9.0-1ubuntu0.1~esm2", true), ubuntuFix("U-2", "high", "tomcat9", "9.0-1ubuntu0.1~esm10", true),
+		ubuntuFix("U-3", "high", "tomcat9", "9.0-1ubuntu0.1~esm1", true), ubuntuFix("U-4", "low", "tomcat9", "9.0-1ubuntu0.1~esm1", true),
+	}, status)
+	if rs := runCVE("HOST-CVE-001", f); len(rs) != 1 || !strings.Contains(rs[0].Target, "Ubuntu Pro") || !strings.Contains(rs[0].Evidence[0], "~esm10 has all") {
+		t.Errorf("%+v", rs)
+	}
+	if rs := runCVE("HOST-CVE-004", f); len(rs) != 1 || !strings.Contains(rs[0].Evidence[1], "fixes 1 of them only through its Ubuntu Pro") {
+		t.Errorf("%+v", rs)
+	}
+}
+
+// The packages of an HWE or cloud kernel carry its version in the middle or at
+// the end of their name.
+func TestOlderKernelOfEveryFlavour(t *testing.T) {
+	pkg := func(name, version string) string {
+		return "Package: " + name + "\nStatus: install ok installed\nSource: linux-hwe-6.8\nVersion: " + version + "\n\n"
+	}
+	for _, name := range []string{"linux-image-%s-generic", "linux-image-unsigned-%s-generic", "linux-hwe-6.8-headers-%s", "linux-aws-headers-%s", "linux-cloud-tools-%s-generic", "linux-modules-extra-%s-aws"} {
+		at := func(v string) string { return strings.Replace(name, "%s", v, 1) }
+		f := ubuntuHost(t, []vulndb.Advisory{ubuntuFix("U-1", "high", "linux-hwe-6.8", "6.8.0-50.1", false), ubuntuFix("U-2", "low", "linux-hwe-6.8", "6.8.0-50.1", false)},
+			pkg(at("6.8.0-40"), "6.8.0-40.1")+pkg(at("6.8.0-60"), "6.8.0-60.1"))
+		for _, id := range []string{"HOST-CVE-001", "HOST-CVE-004"} {
+			if rs := runCVE(id, f); len(rs) != 1 || !strings.Contains(rs[0].Target, "(older version)") {
+				t.Errorf("%s %s: %+v", id, name, rs)
+			}
+		}
+	}
+}
+
+// liveWalk answers for a missing folder as the real system does.
+type liveWalk struct {
+	*sys.Fake
+	missing string
+}
+
+func (l liveWalk) Walk(ctx context.Context, root string, n int) (sys.WalkResult, error) {
+	if root == l.missing {
+		return sys.WalkResult{}, nil
+	}
+	return l.Fake.Walk(ctx, root, n)
+}
+
+func (l liveWalk) Stat(p string) (sys.FileInfo, error) {
+	if p == l.missing {
+		return sys.FileInfo{}, fs.ErrNotExist
+	}
+	return sys.FileInfo{Path: p, IsDir: true, Mode: fs.ModeDir | 0o755}, nil
+}
+
+func TestFolderThatDoesNotExist(t *testing.T) {
+	f := &sys.Fake{Files: map[string]string{"/etc/passwd": "root:x:0:0::/root:/bin/sh\n", "/etc/group": "root:x:0:\n"},
+		Infos: map[string]sys.FileInfo{"/opt/x": {Path: "/opt/x", Mode: 0o755}}}
+	for _, id := range []string{"HOST-FS-004", "HOST-FS-014", "HOST-FS-015"} {
+		if r := check.Get(id).Run(t.Context(), liveWalk{f, "/var/www"})[0]; r.Status != check.Pass {
+			t.Errorf("%s without /var/www: %s %s", id, r.Status, r.Message)
+		}
+	}
+	linked := &sys.Fake{Infos: map[string]sys.FileInfo{"/etc": linkTo("/etc", "/data/etc")}}
+	if r := run(t, "HOST-FS-003", linked); r.Status != check.Incomplete {
+		t.Errorf("HOST-FS-003 with a linked /etc: %s", r.Status)
 	}
 }

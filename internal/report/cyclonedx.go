@@ -112,6 +112,7 @@ func (r *Report) CycloneDX() ([]byte, error) {
 		}
 	}
 	for _, p := range inv.Packages {
+		p.Name, p.Version = termText(p.Name), termText(p.Version)
 		c := cdxComponent{Type: "library", Name: p.Name, Version: p.Version, PURL: p.purl(inv)}
 		if c.Ref = c.PURL; c.PURL == "" {
 			c.Ref = p.Ecosystem + "/" + p.Name + "@" + p.Version

@@ -102,7 +102,7 @@ var (
 )
 
 var (
-	blankLine   = regexp.MustCompile(`\n[ \t]*\n`)
+	blankLine   = regexp.MustCompile(`\n[ \t\r]*\n`)
 	aptDisabled = regexp.MustCompile(`(?im)^enabled:\s*(no|false|without|off|disable|0)\s*$`)
 )
 

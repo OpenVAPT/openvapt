@@ -52,6 +52,7 @@ func minorResults(items []collect.Installed, db vulndb.Snapshot, keep func(vulnd
 		version string
 		matcher string
 		unrated bool
+		pro     int
 		notes   []string
 	}
 	byName := map[string]*tally{}
@@ -90,6 +91,9 @@ func minorResults(items []collect.Installed, db vulndb.Snapshot, keep func(vulnd
 				}
 				t.ids = append(t.ids, a.ID)
 				t.unrated = t.unrated || a.Severity == vulndb.Unrated
+				if _, pro := vulndb.FixedVersion(a, p.Ecosystem, nv[0], nv[1], p.Stream); pro {
+					t.pro++
+				}
 				t.notes = collect.CoverageNotes(p.Ecosystem)
 				if newer[i] != "" {
 					t.notes = append([]string{keptOlder(p.Package, p.Version, newer[i])}, t.notes...)
@@ -113,6 +117,9 @@ func minorResults(items []collect.Installed, db vulndb.Snapshot, keep func(vulnd
 		kind := label
 		if t.unrated {
 			kind = "Medium, Low or unrated"
+		}
+		if t.pro > 0 {
+			t.notes = append([]string{fmt.Sprintf("Ubuntu fixes %d of them only through its Ubuntu Pro subscription.", t.pro)}, t.notes...)
 		}
 		out = append(out, check.FailR(n, fmt.Sprintf("%s %s: %d %s advisories, including %s", n, t.version, len(t.ids), kind, strings.Join(shown, ", ")), append(append([]string{"matcher: " + t.matcher}, t.notes...), db.Notice())...))
 	}
@@ -161,27 +168,34 @@ func idleKernels(ctx context.Context, s sys.System, items []collect.Installed) (
 	for _, suffix := range []string{".x86_64", ".aarch64", ".ppc64le", ".s390x", "-default"} { // of RPM kernels
 		running = strings.TrimSuffix(running, suffix)
 	}
-	newest := ""
-	for _, p := range items {
-		if m := kernelRelease.FindStringSubmatch(p.Package); m != nil {
-			release := m[1]
-			if release == "" { // the RPM version, without its epoch
-				release = p.Version[strings.Index(p.Version, ":")+1:]
-			}
-			if newest == "" || kernelLess(newest, release) {
-				newest = release
-			}
+	// The package of the running kernel must be there, and no newer one of it.
+	sorted, newer := newestFirst(items)
+	found := false
+	for i, p := range sorted {
+		m := kernelRelease.FindStringSubmatch(p.Package)
+		if m == nil {
+			continue
 		}
+		release := m[1]
+		if release == "" { // the RPM version, without its epoch
+			release = p.Version[strings.Index(p.Version, ":")+1:]
+		}
+		// SUSE adds a rebuild number to the package that uname does not show.
+		if release != running && !strings.HasPrefix(release, running+".") {
+			continue
+		}
+		if newer[i] != "" {
+			return items, ""
+		}
+		found = true
 	}
-	// SUSE adds a rebuild number to the package that uname does not show.
-	if newest == "" || newest != running && !strings.HasPrefix(newest, running+".") {
+	if !found {
 		return items, ""
 	}
-	sorted, newer := newestFirst(items)
 	var rest []collect.Installed
 	var idle []string
 	for i, p := range sorted {
-		if newer[i] == "" || !kernelPart.MatchString(p.Package) {
+		if newer[i] == "" || !rpmKernel.MatchString(p.Package) && !debKernel.MatchString(p.Package) {
 			rest = append(rest, p)
 		} else if kernelRelease.MatchString(p.Package) {
 			idle = append(idle, p.Package+" "+p.Version)
@@ -194,13 +208,16 @@ func idleKernels(ctx context.Context, s sys.System, items []collect.Installed) (
 }
 
 // kernelRelease matches the package that holds a kernel, with its release when
-// the name carries it, and kernelPart every package that belongs to one.
+// the name carries it. rpmKernel matches the packages of an RPM kernel that are
+// installed in several versions; debKernel does so for Debian and Ubuntu.
 var (
 	kernelRelease = regexp.MustCompile(`^(?:linux-image-(?:unsigned-)?(\d.*)|kernel(?:-core|-default)?)$`)
-	kernelPart    = regexp.MustCompile(`^(?:linux-(?:image|modules|modules-extra|headers|tools)-(?:unsigned-)?\d.*|kernel(?:-(?:core|modules|modules-core|modules-extra|devel|default|default-devel|default-base))?)$`)
+	rpmKernel     = regexp.MustCompile(`^kernel(?:-(?:core|modules|modules-core|modules-extra|devel|default|default-devel|default-base))?$`)
 )
 
-var debKernel = regexp.MustCompile(`^(linux-(?:image|modules|modules-extra|headers|tools))-(?:unsigned-)?\d`)
+// debKernel matches a package whose name holds its kernel version, such as
+// linux-image-6.8.0-51-generic or linux-hwe-6.8-headers-6.8.0-51.
+var debKernel = regexp.MustCompile(`^(linux-.+?)-\d+\.\d+\.\d+[-+]`)
 
 // keptOlder explains an older version that is installed beside a newer one.
 func keptOlder(name, version, newer string) string {
@@ -295,7 +312,13 @@ func condense(found []advisoryFinding, notice string, notes []string) []check.Re
 		}
 		if w := pro[n]; len(w) > 0 {
 			r := sum(n+" (fix only in Ubuntu Pro)", "Pro-only", w)
-			r.Evidence = append([]string{"Ubuntu publishes the fix for this release only through its Ubuntu Pro subscription, first in " + w[0].fix + ". Without it, no normal update clears this: remove the package if it is not needed, or move to a release that has the fix."}, r.Evidence...)
+			last := w[0].fix
+			for _, f := range w {
+				if vulndb.Newer("Ubuntu:", f.fix, last) {
+					last = f.fix
+				}
+			}
+			r.Evidence = append([]string{"Ubuntu publishes the fix for this release only through its Ubuntu Pro subscription; version " + last + " has all of them. Without it, no normal update clears this: remove the package if it is not needed, or move to a release that has the fix."}, r.Evidence...)
 			out = append(out, r)
 		}
 		if w := waiting[n]; len(w) > 0 {
@@ -350,6 +373,9 @@ func init() {
 			Refs:      cveRefs,
 			Standards: cveStandards,
 			Run: func(ctx context.Context, s sys.System) []check.Result {
+				if !x.age {
+					sys.Plan(s, "run", "uname -r", "the installed packages could be listed")
+				}
 				db, e := collect.VulnDB(ctx, s, collect.Ecosystem(collect.OSRelease(s)))
 				if e != nil {
 					return []check.Result{check.IncompleteR("vulnerability snapshot", "Snapshot could not be read")}

@@ -159,7 +159,7 @@ func init() {
 			for _, root := range roots {
 				walk, err := s.Walk(ctx, root, 20000)
 				links = append(links, linkedAway(s, walk, root, roots)...)
-				if err != nil || !walk.Complete {
+				if (err != nil || !walk.Complete) && !noFolder(s, walk, root) {
 					complete = false
 				}
 				for _, f := range walk.Files {

@@ -36,9 +36,10 @@ var (
 	syslogNGUDP     = regexp.MustCompile(`(?i)\btransport\s*\(\s*"?udp`)
 	syslogNGTLS     = regexp.MustCompile(`(?i)\btls\s*\(`)
 	// These two bring the inputs of another file into the configuration.
-	syslogInclude   = regexp.MustCompile(`(?im)^\s*(?:\$IncludeConfig\s+|@include\s+"?|include\s*\([^)]*?\bfile\s*=\s*")([^"\s)]+)`)
-	syslogNGDefault = regexp.MustCompile(`(?i)\bdefault-network-drivers\s*\(`)
-	syslogNGNoVerfy = regexp.MustCompile(`(?i)peer-verify\s*\(\s*"?(no|optional|required-untrusted)`)
+	syslogInclude       = regexp.MustCompile(`(?im)^\s*(?:\$IncludeConfig\s+|@include\s+"?|include\s*\([^)]*?\bfile\s*=\s*")([^"\s)]+)`)
+	syslogNGDefault     = regexp.MustCompile(`(?i)\bdefault-network-drivers\s*\(`)
+	syslogNGDefaultPort = regexp.MustCompile(`(?i)(?:^|[\s(])(udp|tcp|rfc5424-tcp)-port\s*\(\s*"?(\d+)`)
+	syslogNGNoVerfy     = regexp.MustCompile(`(?i)peer-verify\s*\(\s*"?(no|optional|required-untrusted)`)
 )
 
 // firstValue returns the first non-empty group after the whole match and the
@@ -96,9 +97,14 @@ func syslogReceivers(path, text string) map[int]bool {
 	}
 	if strings.Contains(path, "syslog-ng") {
 		for _, src := range syslogNGSource.FindAllStringSubmatch(text, -1) {
-			if syslogNGDefault.MatchString(src[1]) { // plain UDP and TCP on both, besides TLS
-				add("514", false)
-				add("601", false)
+			for _, at := range syslogNGDefault.FindAllStringIndex(src[1], -1) {
+				ports := map[string]string{"udp": "514", "tcp": "514", "rfc5424-tcp": "601"} // besides one for TLS
+				for _, m := range syslogNGDefaultPort.FindAllStringSubmatch(balanced(src[1][at[1]:]), -1) {
+					ports[strings.ToLower(m[1])] = m[2]
+				}
+				for _, p := range ports {
+					add(p, false)
+				}
 			}
 			for _, at := range syslogNGNetwork.FindAllStringSubmatchIndex(src[1], -1) {
 				driver := strings.ToLower(src[1][at[2]:at[3]])

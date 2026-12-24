@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/openvapt/openvapt/internal/check"
+	"github.com/openvapt/openvapt/internal/checks/collect"
 	"github.com/openvapt/openvapt/internal/sys"
 )
 
@@ -177,6 +178,9 @@ func init() {
 			for _, root := range roots {
 				w, err := s.Walk(ctx, root, 20000)
 				links = append(links, linkedAway(s, w, root, roots)...)
+				if noFolder(s, w, root) {
+					continue
+				}
 				if err != nil {
 					if !errors.Is(err, fs.ErrNotExist) {
 						complete = false
@@ -236,6 +240,9 @@ func init() {
 			for _, root := range roots {
 				w, err := s.Walk(ctx, root, 20000)
 				links = append(links, linkedAway(s, w, root, roots)...)
+				if noFolder(s, w, root) {
+					continue
+				}
 				if err != nil {
 					if !errors.Is(err, fs.ErrNotExist) {
 						complete = false
@@ -639,6 +646,12 @@ func mountOptsText(opts []string) string {
 	return " carrying the options " + strings.Join(opts, ", ")
 }
 
+// noFolder reports whether a walk is empty because the folder does not exist,
+// as /var/www on a server without websites.
+func noFolder(s sys.System, w sys.WalkResult, root string) bool {
+	return !w.Complete && len(w.Files) == 0 && collect.Absent(s, root)
+}
+
 // linkedAway names root when it is a symbolic link that leads outside every
 // folder in roots. Links are not followed, so nothing in it was looked at.
 func linkedAway(s sys.System, w sys.WalkResult, root string, roots []string) []string {
@@ -669,7 +682,7 @@ func walkPrograms(ctx context.Context, s sys.System) (files []sys.FileInfo, comp
 			continue
 		}
 		// A folder that this distribution does not have is not a gap.
-		complete = complete && (w.Complete || len(w.Files) == 0 && !exists(s, root)) && len(linkedAway(s, w, root, programRoots)) == 0
+		complete = complete && (w.Complete || noFolder(s, w, root)) && len(linkedAway(s, w, root, programRoots)) == 0
 		for _, f := range w.Files {
 			if f.Mode.IsRegular() {
 				files = append(files, f)

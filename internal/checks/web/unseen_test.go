@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -135,5 +136,23 @@ func TestCommentEndsLikeInABrowser(t *testing.T) {
 	}
 	if noAnswer(nil) || noAnswer(fs.ErrNotExist) || !noAnswer(errors.New("reset")) {
 		t.Error("noAnswer")
+	}
+}
+
+type deniedGlob struct{ *sys.Fake }
+
+func (deniedGlob) Glob(string) ([]string, error) { return nil, fs.ErrPermission }
+
+// A line of any length is read, and a folder that cannot be listed is a gap.
+func TestServerConfigurationIsReadInFull(t *testing.T) {
+	long := "# " + strings.Repeat("x", 3<<20) + "\nserver_tokens off;\n"
+	f := &sys.Fake{Files: map[string]string{"/etc/nginx/nginx.conf": "http {\n" + long + "}\n"}}
+	k := nginxKind
+	if c := readServerConf(context.Background(), f, k); !c.Complete || !slices.ContainsFunc(c.Lines, func(l confLine) bool { return strings.Contains(l.Raw, "server_tokens") }) {
+		t.Errorf("long line: complete %v, %d lines", c.Complete, len(c.Lines))
+	}
+	f = &sys.Fake{Files: map[string]string{"/etc/nginx/nginx.conf": "http {\n include /etc/nginx/conf.d/*.conf;\n}\n"}}
+	if c := readServerConf(context.Background(), deniedGlob{f}, k); c.Complete {
+		t.Error("a folder that cannot be listed counts as read")
 	}
 }
