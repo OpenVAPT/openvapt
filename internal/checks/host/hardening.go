@@ -329,7 +329,7 @@ func registerHardening() {
 				}
 				return []check.Result{check.FailR(u, u+" is active but only downloads or reports updates; it does not install them", ev)}
 			}
-			return []check.Result{check.FailR("updates", "No automatic security update mechanism is enabled")}
+			return []check.Result{check.MissingR("updates", "No automatic security update mechanism is enabled")}
 		},
 	})
 
@@ -509,7 +509,7 @@ func registerHardening() {
 			if v, _, ok := collect.First(cfg, "systemmaxuse"); ok && v != "" {
 				return []check.Result{check.PassR("journald.conf", "SystemMaxUse="+v)}
 			}
-			return []check.Result{check.FailR("logs", "No log rotation or journal size limit configured")}
+			return []check.Result{check.MissingR("logs", "No log rotation or journal size limit configured")}
 		},
 	})
 }

@@ -124,7 +124,7 @@ func init() {
 				}
 			}
 			if !ok {
-				return []check.Result{check.FailR("pwquality", "No minimum password length is configured (pwquality minlen)")}
+				return []check.Result{check.MissingR("pwquality", "No minimum password length is configured (pwquality minlen)")}
 			}
 			n, err := strconv.Atoi(strings.TrimSpace(v))
 			if err != nil || n < 15 {

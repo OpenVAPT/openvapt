@@ -25,7 +25,8 @@ func init() {
 			{Title: "nftables wiki", URL: "https://wiki.nftables.org/wiki-nftables/index.php/Main_Page"}},
 		Standards: check.Standards{CWE: []string{"CWE-923"}, NIST: []string{"SC-7"}, CISTopic: "Host-based firewall configured"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
-			if out, err := collect.UFWStatus(ctx, s); err == nil && strings.Contains(strings.ToLower(out), "status: active") {
+			out, ufwErr := collect.UFWStatus(ctx, s)
+			if ufwErr == nil && strings.Contains(strings.ToLower(out), "status: active") {
 				l := strings.ToLower(out)
 				if strings.Contains(l, "default: deny (incoming)") || strings.Contains(l, "default: reject (incoming)") {
 					return []check.Result{check.PassR("firewall", "ufw has a default-deny incoming policy")}
@@ -41,7 +42,8 @@ func init() {
 				by = "firewalld (nftables rules)"
 			}
 			nftInput := false
-			if out, err := collect.NFTRuleset(ctx, s); err == nil {
+			out, nftErr := collect.NFTRuleset(ctx, s)
+			if nftErr == nil {
 				nftInput = strings.Contains(out, "hook input")
 				if v4, _ := collect.NFTInputDeny(out); v4 {
 					return []check.Result{check.PassR("firewall", by+" drops unmatched input traffic")}
@@ -58,6 +60,8 @@ func init() {
 				return []check.Result{check.IncompleteR("firewall", "firewalld is running, but its rules could not be read to confirm that unmatched input traffic is dropped")}
 			case nftInput:
 				return []check.Result{check.FailR("firewall", "nftables has an input chain but it does not drop unmatched traffic")}
+			case collect.Unlisted(ufwErr) || collect.Unlisted(nftErr) || collect.Unlisted(iptErr):
+				return []check.Result{check.IncompleteR("firewall", "The firewall rules could not be read, so it is not known whether a firewall is active (run as root)")}
 			case iptErr == nil:
 				return []check.Result{check.FailR("firewall", "iptables does not drop unmatched input traffic (policy ACCEPT and no final drop or reject rule)")}
 			}

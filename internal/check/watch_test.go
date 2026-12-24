@@ -27,6 +27,7 @@ func TestUnreadPathsChangeTheResult(t *testing.T) {
 		want []Status
 	}{
 		{"a Pass", hidden, []Result{PassR("x", "ok")}, []Status{Incomplete}},
+		{"a setting that was not found", hidden, []Result{MissingR("x", "not set")}, []Status{Incomplete}},
 		{"a Fail", hidden, []Result{FailR("x", "bad")}, []Status{Fail}},
 		{"a Skip, the file is there", there, skip, []Status{Incomplete}},
 		{"a Skip, nothing visible", hidden, skip, []Status{Skip}},
@@ -45,6 +46,9 @@ func TestUnreadPathsChangeTheResult(t *testing.T) {
 		}
 		if !slices.Equal(st, c.want) {
 			t.Errorf("%s: %v, want %v", c.name, st, c.want)
+		}
+		if c.name == "a Fail" && !slices.Contains(got[0].Evidence, notOpened+"/a") {
+			t.Errorf("the Fail does not name the path: %q", got[0].Evidence)
 		}
 		if c.name == "a Skip, nothing visible" && !strings.HasSuffix(got[0].Message, notSeen) {
 			t.Errorf("the Skip does not say that not all was visible: %s", got[0].Message)

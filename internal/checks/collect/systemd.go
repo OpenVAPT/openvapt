@@ -142,6 +142,8 @@ func loadUnits(ctx context.Context, s sys.System) unitSet {
 				continue
 			}
 			switch {
+			case st.Refused:
+				set.denied = append(set.denied, f)
 			case st.Target == nil:
 				// A broken link, or a system that cannot resolve it: the
 				// copy from a lower folder, if any, stays in effect.
@@ -289,7 +291,7 @@ func UnitsGap(ctx context.Context, s sys.System, customOnly bool) []string {
 	}
 	var out []string
 	if len(set.denied) > 0 {
-		out = append(out, "folders that the user running the scan may not list: "+strings.Join(set.denied, ", "))
+		out = append(out, "files or folders that the user running the scan may not open: "+strings.Join(set.denied, ", "))
 	}
 	if len(partial) > 0 {
 		out = append(out, fmt.Sprintf("%d unit file(s) or drop-ins were truncated or unreadable: %s", len(partial), listSome(partial)))

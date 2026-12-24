@@ -257,7 +257,7 @@ var (
 	// Consoles do too, unless the rule fixes the statement they run.
 	sudoConsoles = nameSet("gdb ftp sftp mysql mariadb psql sqlite script irb")
 	// These run a command, script or program that their arguments name.
-	sudoRunners = nameSet("sh bash dash ash zsh ksh csh tcsh fish busybox python perl ruby lua node nodejs php tclsh expect java jshell R julia awk gawk mawk nawk sed env xargs find nmap strace ltrace watch time timeout nice nohup ionice setsid stdbuf taskset chroot unshare nsenter setpriv capsh flock socat nc ncat ssh scp rsync tar zip make cmake gcc cc git docker podman nerdctl ctr lxc lxd incus kubectl helm ansible ansible-playbook apt apt-get aptitude dpkg dnf yum rpm zypper apk pacman snap flatpak pip npm gem cargo crontab at batch run-parts start-stop-daemon systemd-run systemctl journalctl service pkexec su sudo doas runuser tcpdump ip openssl modprobe insmod ldconfig logrotate update-alternatives")
+	sudoRunners = nameSet("sh bash dash ash zsh ksh csh tcsh fish busybox python perl ruby lua node nodejs php tclsh expect java jshell R julia awk gawk mawk nawk sed env xargs find nmap strace ltrace watch time timeout nice nohup ionice setsid stdbuf taskset chroot unshare nsenter setpriv capsh flock socat nc ncat ssh scp rsync tar zip make cmake gcc cc git docker podman nerdctl ctr lxc lxd incus kubectl helm ansible ansible-playbook apt apt-get aptitude dpkg dpkg-query dnf yum rpm zypper apk pacman snap flatpak pip npm gem cargo crontab at batch run-parts start-stop-daemon systemd-run systemctl journalctl service pkexec su sudo doas runuser tcpdump ip openssl modprobe insmod ldconfig logrotate update-alternatives")
 	// These write any file, or change who may, when the arguments are free.
 	sudoWriters = nameSet("cp mv dd tee install ln chmod chown chgrp setfacl setcap mount useradd usermod groupadd groupmod gpasswd adduser addgroup passwd chpasswd curl wget truncate patch cpio unzip")
 	// These print any file, such as the password hashes.
@@ -323,10 +323,11 @@ func sudoCommandWeakness(r sudoRule) string {
 // Subcommands that show their result in a pager, or that ask questions, even
 // when the rule fixes every argument.
 var (
-	gitShows = nameSet("log diff range-diff show blame annotate shortlog reflog grep help whatchanged")
-	gitLists = regexp.MustCompile(`^(branch|tag)$|^branch\s+(-[arv]+|-l|--(all|remotes|verbose))$|^(branch|tag)\s(.*\s)?(-l|--(list|contains|merged|no-merged|points-at))\b|^tag\s(.*\s)?-n\d*(\s|$)|^config\s(.*\s)?(-l|--list|--get-(all|regexp|urlmatch))(\s|$)|^config\s+(list|get)\b|^stash\s+(list|show)\b|^format-patch\s(.*\s)?--stdout\b`)
-	aptNames = nameSet("apt apt-get aptitude dpkg dpkg-query")
-	aptPages = regexp.MustCompile(`(^|\s)(changelog|-l|--list)(\s|$)`)
+	gitShows   = nameSet("log diff range-diff show blame annotate shortlog reflog grep help whatchanged")
+	gitLists   = regexp.MustCompile(`^(branch|tag)\s(.*\s)?(-l|--(list|contains|merged|no-merged|points-at))\b|^tag\s(.*\s)?-n\d*(\s|$)|^config\s(.*\s)?(-l|--list|--get-(all|regexp|urlmatch))(\s|$)|^config\s+(list|get)\b|^stash\s+(list|show)\b|^format-patch\s(.*\s)?--stdout\b`)
+	gitChanges = regexp.MustCompile(`^(-[a-z]*[dDmMcCu]|--(delete|move|copy|show-current|unset-upstream|set-upstream-to|edit-description)(=.*)?)$`)
+	aptNames   = nameSet("apt apt-get aptitude dpkg dpkg-query")
+	aptPages   = regexp.MustCompile(`(^|\s)(changelog|-l|--list)(\s|$)`)
 	// Options that only simulate or download, or that answer the question.
 	aptQuiet = regexp.MustCompile(`--force-conf(old|new)\b|(^|\s)(-s|-d|--simulate|--just-print|--dry-run|--recon|--no-act|--download-only)(\s|$)`)
 	aptAsks  = regexp.MustCompile(`(^|\s)(upgrade|dist-upgrade|full-upgrade|safe-upgrade|install|reinstall|-i|--install|--configure)(\s|$)`)
@@ -350,7 +351,19 @@ func gitPages(args string) bool {
 			f = f[1:]
 		}
 	}
-	return len(f) > 0 && (gitShows[f[0]] || gitLists.MatchString(strings.Join(f, " ")))
+	return len(f) > 0 && (gitShows[f[0]] || gitLists.MatchString(strings.Join(f, " ")) ||
+		(f[0] == "branch" || f[0] == "tag") && gitNamesNothing(f[1:]))
+}
+
+// gitNamesNothing reports whether git branch or git tag gets options only, and
+// none that does something else, so that it lists what there is.
+func gitNamesNothing(args []string) bool {
+	for i, a := range args {
+		if !strings.HasPrefix(a, "-") && (i == 0 || args[i-1] != "--sort" && args[i-1] != "--format") || gitChanges.MatchString(a) {
+			return false
+		}
+	}
+	return true
 }
 
 // sudoeditWeakness judges the files a rule lets a user edit with sudoedit.

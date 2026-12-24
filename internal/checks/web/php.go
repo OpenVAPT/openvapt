@@ -150,7 +150,7 @@ func init() {
 			if strings.TrimSpace(m["session.cookie_samesite"]) == "" {
 				bad = append(bad, "session.cookie_samesite is empty")
 			}
-			var notes []string
+			var notes, gaps []string
 			if !on(m["session.cookie_secure"]) {
 				https := false
 				for _, t := range collect.WebTargets(s) {
@@ -162,11 +162,15 @@ func init() {
 				case https:
 					bad = append(bad, "session.cookie_secure = "+orOff(m["session.cookie_secure"])+" while a site is served over HTTPS")
 				default:
+					gaps = collect.WebGaps(s)
 					notes = append(notes, "session.cookie_secure is off; no HTTPS site was found in the local web server configuration, so this is noted only")
 				}
 			}
 			if len(bad) > 0 {
 				return []check.Result{check.FailR("php", "PHP session cookies are not hardened", bad...)}
+			}
+			if len(gaps) > 0 {
+				return []check.Result{check.IncompleteR("php", "session.cookie_secure is off, and whether a site is served over HTTPS could not be seen in full", gaps...)}
 			}
 			return []check.Result{check.PassR("php", "PHP session cookies are hardened", notes...)}
 		},

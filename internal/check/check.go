@@ -123,6 +123,8 @@ type Result struct {
 	// Further names the advisories that a result sums up in one line, so that
 	// two reports can be compared.
 	Further []string `json:"further_advisories,omitempty"`
+
+	missing bool // see MissingR
 }
 
 // Advisory is the id of the advisory this result is about, or "".
@@ -222,6 +224,14 @@ func PassR(target, msg string, ev ...string) Result {
 }
 func FailR(target, msg string, ev ...string) Result {
 	return Result{Status: Fail, Target: target, Message: msg, Evidence: ev}
+}
+
+// MissingR is FailR for a setting or a tool that was not found anywhere. It
+// becomes Incomplete when the check met a file or folder it may not open.
+func MissingR(target, msg string, ev ...string) Result {
+	r := FailR(target, msg, ev...)
+	r.missing = true
+	return r
 }
 func SkipR(target, msg string) Result { return Result{Status: Skip, Target: target, Message: msg} }
 func ErrR(target string, err error) Result {

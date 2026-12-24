@@ -50,6 +50,9 @@ type FileInfo struct {
 	// when the link is broken. A link's own mode is always 0777, so
 	// permission checks must judge Target, never the link itself.
 	Target *FileInfo
+	// Refused is set when Path is a symbolic link whose target the user
+	// running the scan may not look at. Target is nil then, as for a broken link.
+	Refused bool
 }
 
 // Effective returns the metadata permission checks should judge: the
@@ -499,12 +502,15 @@ func (l *Live) Stat(path string) (FileInfo, error) {
 	}
 	fi := toInfo(path, st)
 	if st.Mode()&fs.ModeSymlink != 0 {
-		if real, err := filepath.EvalSymlinks(path); err == nil {
-			if ts, err := os.Lstat(real); err == nil {
+		real, err := filepath.EvalSymlinks(path)
+		if err == nil {
+			var ts fs.FileInfo
+			if ts, err = os.Lstat(real); err == nil {
 				t := toInfo(real, ts)
 				fi.Target = &t
 			}
 		}
+		fi.Refused = errors.Is(err, fs.ErrPermission)
 	}
 	return fi, nil
 }

@@ -124,11 +124,15 @@ func (l *Live) names(dir, pattern string, files bool, limit int) ([]string, erro
 		}
 	}
 	var sub []string
+	refused := false // a link whose target may not be looked at could be a folder
 	folder, err := eachEntry(dir, func(e fs.DirEntry) bool {
 		isDir := e.IsDir()
 		if e.Type()&fs.ModeSymlink != 0 {
 			st, err := os.Stat(filepath.Join(dir, e.Name()))
 			isDir = err == nil && st.IsDir()
+			if ok, _ := filepath.Match(pattern, e.Name()); ok && errors.Is(err, fs.ErrPermission) {
+				refused = true
+			}
 		}
 		if isDir && len(sub) >= maxGlob {
 			return false
@@ -141,11 +145,14 @@ func (l *Live) names(dir, pattern string, files bool, limit int) ([]string, erro
 	sort.Strings(sub)
 	// Kernel and runtime folders change without a new modification time. What
 	// is remembered for all folders together stays bounded.
-	if err == nil && !volatile(dir) && l.remembered.Add(int64(len(sub)+1)) <= int64(maxGlob) {
+	if err == nil && !refused && !volatile(dir) && l.remembered.Add(int64(len(sub)+1)) <= int64(maxGlob) {
 		l.folders.Store(dir, folderList{folder, sub})
 	}
 	if e := keepAll(sub); e != nil {
 		return out, e
+	}
+	if err == nil && refused {
+		err = fs.ErrPermission
 	}
 	return out, reported(err)
 }

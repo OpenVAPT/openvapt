@@ -116,7 +116,7 @@ func softBaseline(ctx context.Context, s sys.System, st Site) (sys.HTTPResponse,
 }
 
 func baseline(ctx context.Context, s sys.System, st Site) (sys.HTTPResponse, error) {
-	k := baselineKey{s, st.Label()}
+	k := baselineKey{sys.Base(s), st.Label()}
 	if v, hit := baselineCache.Load(k); hit {
 		a := v.(baselineAnswer)
 		return a.resp, a.err

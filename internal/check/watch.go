@@ -45,12 +45,15 @@ func careful(run func(context.Context, sys.System) []Result) func(context.Contex
 const (
 	// mayNotOpen is the message for unread paths.
 	mayNotOpen = "The user running the scan may not open every file or folder this check looks at, so the result is not confirmed. Run the scan as root for a full answer"
+	// notOpened starts the evidence line of a Fail that did not see everything.
+	notOpened = "Not opened, because the user running the scan may not: "
 	// notSeen follows the reason of a Skip that rests on a closed folder.
 	notSeen = " (or not visible without root)"
 )
 
-// judge adds the unread paths to the results of a check. A single Pass becomes
-// Incomplete and a Fail stands. Among results for several targets, the paths
+// judge adds the unread paths to the results of a check. A single Pass, or
+// a setting that was not found, becomes Incomplete. Any other Fail stands and
+// names the paths. Among results for several targets, the paths
 // that no Incomplete names yet are one more result. A Skip becomes Incomplete
 // when an unread path does exist, and otherwise says that not all was visible.
 func (w *Watched) judge(rs []Result) []Result {
@@ -61,8 +64,11 @@ func (w *Watched) judge(rs []Result) []Result {
 	if len(rs) == 1 {
 		r := rs[0]
 		switch {
-		case r.Status == Pass:
+		case r.Status == Pass || r.missing:
 			return []Result{IncompleteR(r.Target, mayNotOpen, append(few(paths), r.Evidence...)...)}
+		case r.Status == Fail:
+			r.Evidence = append(slices.Clone(r.Evidence), notOpened+strings.Join(few(paths), ", "))
+			return []Result{r}
 		case r.Status != Skip:
 			return rs
 		case slices.ContainsFunc(paths, func(p string) bool { _, err := w.System.Stat(p); return err == nil }):
@@ -121,6 +127,9 @@ func (w *Watched) ReadFileNoFollow(ctx context.Context, path string) (sys.ReadRe
 func (w *Watched) Stat(path string) (sys.FileInfo, error) {
 	st, err := w.System.Stat(path)
 	w.note(path, err)
+	if st.Refused {
+		w.note(path, fs.ErrPermission)
+	}
 	return st, err
 }
 

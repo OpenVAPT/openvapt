@@ -471,7 +471,7 @@ func init() {
 			}
 			switch {
 			case best < 0:
-				return []check.Result{check.FailR("TMOUT", "No TMOUT is set in the shell start-up files")}
+				return []check.Result{check.MissingR("TMOUT", "No TMOUT is set in the shell start-up files")}
 			case best == 0 || best > 900:
 				return []check.Result{check.FailR(src, fmt.Sprintf("TMOUT=%d (need 1 to 900 seconds)", best))}
 			}

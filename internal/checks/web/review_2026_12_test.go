@@ -805,3 +805,19 @@ func TestApplicationUnitChecksIncompleteOnPartialUnits(t *testing.T) {
 		t.Error("an exposed inspector in a truncated unit must still fail")
 	}
 }
+
+// A site file that is closed leaves open whether a site uses HTTPS.
+func TestSessionCookieWithAClosedSiteFile(t *testing.T) {
+	const site = "/etc/apache2/sites-enabled/shop.conf"
+	key := "php -r echo ini_get('session.cookie_httponly'),\"\\n\";echo ini_get('session.use_strict_mode'),\"\\n\";echo ini_get('session.cookie_samesite'),\"\\n\";echo ini_get('session.cookie_secure'),\"\\n\";"
+	for denied, want := range map[bool]check.Status{false: check.Fail, true: check.Incomplete} {
+		f := &sys.Fake{
+			Commands: map[string]string{key: "1\n1\nLax\n0\n"},
+			Files:    map[string]string{site: "<VirtualHost *:443>\nServerName shop.example\nSSLEngine on\n</VirtualHost>\n"},
+			Denied:   map[string]bool{site: denied},
+		}
+		if r := check.Get("WEB-PHP-005").Run(t.Context(), f); r[0].Status != want {
+			t.Errorf("closed %v: %s %s, want %s", denied, r[0].Status, r[0].Message, want)
+		}
+	}
+}

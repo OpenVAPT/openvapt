@@ -77,6 +77,9 @@ func init() {
 		Standards: check.Standards{CWE: []string{"CWE-923", "CWE-1327"}, OWASP: []string{"A02:2025"}, NIST: []string{"SC-7", "AC-4", "CM-7"}, CISTopic: "Restrict firewall rules to required sources"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			fw := collect.ReadFirewall(ctx, s)
+			if fw.Unread {
+				return []check.Result{check.IncompleteR("firewall", "The firewall rules could not be read (run as root)")}
+			}
 			if len(fw.Rules) == 0 {
 				return []check.Result{check.SkipR("firewall", "No firewall allow rules found (see NET-FW-001 for whether a firewall is active)")}
 			}
@@ -117,6 +120,9 @@ func init() {
 		Standards: check.Standards{CWE: []string{"CWE-1188"}, NIST: []string{"SC-7", "CM-7", "CM-3"}, CISTopic: "Review firewall rules periodically"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			fw := collect.ReadFirewall(ctx, s)
+			if fw.Unread {
+				return []check.Result{check.IncompleteR("firewall", "The firewall rules could not be read (run as root)")}
+			}
 			if len(fw.Rules) == 0 {
 				return []check.Result{check.SkipR("firewall", "No firewall allow rules found")}
 			}
@@ -194,6 +200,9 @@ func init() {
 				return inc
 			}
 			fw := collect.ReadFirewall(ctx, s)
+			if fw.Unread {
+				return []check.Result{check.IncompleteR("firewall", "The firewall rules could not be read (run as root)")}
+			}
 			engine := fw.Engine
 			if engine == "" {
 				engine = "none detected"

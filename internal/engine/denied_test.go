@@ -69,6 +69,9 @@ func (d *denying) Stat(p string) (sys.FileInfo, error) {
 	if err != nil && p == d.folder { // a folder the lab knows only by the files in it
 		return sys.FileInfo{Path: p, IsDir: true, Mode: fs.ModeDir | 0o700}, nil
 	}
+	if st.Target != nil && d.under(st.Target.Path) {
+		st.Target, st.Refused = nil, true
+	}
 	return st, err
 }
 

@@ -403,6 +403,9 @@ func registerServerRule(r serverRule) {
 				bad, ev = r.evaluate(c)
 			}
 			if bad {
+				if c.unread() {
+					ev = append(ev, "Part of the configuration was not read, so a setting in it was not seen")
+				}
 				return []check.Result{check.FailR(target, r.summary, ev...)}
 			}
 			if c.unread() {

@@ -320,7 +320,7 @@ func init() {
 				}
 			}
 			if len(installed) == 0 {
-				return []check.Result{check.FailR("integrity", "No file integrity tool found (AIDE, Tripwire, Samhain, osquery or OSSEC)")}
+				return []check.Result{check.MissingR("integrity", "No file integrity tool found (AIDE, Tripwire, Samhain, osquery or OSSEC)")}
 			}
 			var sched, idle []string
 			for _, name := range installed {
@@ -353,7 +353,7 @@ func init() {
 				}
 			}
 			if len(sched) == 0 {
-				return []check.Result{check.FailR("integrity", strings.Join(installed, ", ")+" installed but no scheduled check was found", idle...)}
+				return []check.Result{check.MissingR("integrity", strings.Join(installed, ", ")+" installed but no scheduled check was found", idle...)}
 			}
 			return []check.Result{check.PassR("integrity", strings.Join(installed, ", ")+" installed and scheduled", sched...)}
 		},
