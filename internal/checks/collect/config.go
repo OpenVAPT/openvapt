@@ -90,7 +90,7 @@ func ParseKV(text string) map[string][]string {
 	m := map[string][]string{}
 	section := ""
 	sc := bufio.NewScanner(strings.NewReader(text))
-	sc.Buffer(make([]byte, 64*1024), 1024*1024)
+	sc.Buffer(nil, len(text)+1) // no line is too long
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
 		if line == "" || line[0] == '#' || line[0] == ';' {

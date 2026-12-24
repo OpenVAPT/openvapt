@@ -100,7 +100,7 @@ func readServerConf(ctx context.Context, s sys.System, k serverKind) serverConf 
 	} else {
 		seen := map[string]bool{}
 		for _, root := range k.roots {
-			for _, p := range expand(s, root) {
+			for _, p := range c.expand(s, root) {
 				readConfTree(ctx, s, &c, p, seen, 0)
 			}
 		}
@@ -126,6 +126,16 @@ func expand(s sys.System, pattern string) []string {
 	return m
 }
 
+// expand is expand that notes a search which did not see every file.
+func (c *serverConf) expand(s sys.System, pattern string) []string {
+	if strings.ContainsAny(pattern, "*?[") {
+		if _, err := s.Glob(pattern); err != nil {
+			c.Complete = false
+		}
+	}
+	return expand(s, pattern)
+}
+
 func readConfTree(ctx context.Context, s sys.System, c *serverConf, path string, seen map[string]bool, depth int) {
 	if seen[path] {
 		return
@@ -145,7 +155,7 @@ func readConfTree(ctx context.Context, s sys.System, c *serverConf, path string,
 	c.Paths = append(c.Paths, path)
 	c.Complete = c.Complete && r.Complete
 	sc := bufio.NewScanner(strings.NewReader(string(r.Data)))
-	sc.Buffer(make([]byte, 64*1024), 1024*1024)
+	sc.Buffer(nil, len(r.Data)+1) // no line is too long
 	for sc.Scan() {
 		text := sc.Text()
 		// A line that ends in one backslash continues on the next line, as
@@ -214,14 +224,14 @@ func (c *serverConf) addLine(ctx context.Context, s sys.System, file, raw string
 // recorded in Outside, because what it sets is unknown.
 func (c *serverConf) includeFiles(s sys.System, pat string) []string {
 	if underPrefixes(pat, c.kind.prefixes) {
-		return expand(s, pat)
+		return c.expand(s, pat)
 	}
 	if !c.extraFile(pat) {
 		c.Outside = true
 		return nil
 	}
 	var out []string
-	for _, file := range expand(s, pat) {
+	for _, file := range c.expand(s, pat) {
 		if c.extraFile(file) {
 			out = append(out, file)
 		} else {

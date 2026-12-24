@@ -463,6 +463,7 @@ func sshKeyword(raw string) (string, string, bool) {
 func parseKV(text string) map[string]string {
 	m := map[string]string{}
 	sc := bufio.NewScanner(strings.NewReader(text))
+	sc.Buffer(nil, len(text)+1) // no line is too long
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
 		if line == "" || strings.HasPrefix(line, "#") {

@@ -376,7 +376,7 @@ func readNginxTree(ctx context.Context, s sys.System, c *serverConf) {
 	root := &ngxNode{Name: "(main)", Block: true}
 	p := &ngxParser{ctx: ctx, s: s, c: c, stack: map[string]bool{}}
 	for _, r := range c.kind.roots {
-		for _, path := range expand(s, r) {
+		for _, path := range c.expand(s, r) {
 			p.parseFile(path, root, 0)
 		}
 	}
