@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"io/fs"
 	"sort"
 	"strings"
 
@@ -17,11 +18,6 @@ type ConfigFile struct {
 	Complete bool
 }
 
-// ReadConfigs reads every file matching the glob patterns and parses simple
-// "key value", "key = value" or "key: value" lines. Comments starting with
-// '#' or ';' are ignored. It is a deliberately small parser for the many
-// daemons whose configuration follows this shape (redis, mongod YAML top
-// level keys, mysqld, postfix, login.defs, sysctl.d, php.ini, smb.conf).
 // ReadOwnerAware reads a configuration file. Files in home folders belong to
 // user accounts and files under /var/lib (for example the PostgreSQL data
 // folder /var/lib/pgsql, owned by the postgres account) belong to service
@@ -37,19 +33,25 @@ func ReadOwnerAware(ctx context.Context, s sys.System, path string) (sys.ReadRes
 	return s.ReadFile(ctx, path)
 }
 
+// ReadConfigs reads every file matching the glob patterns and parses simple
+// "key value", "key = value" or "key: value" lines. Comments starting with
+// '#' or ';' are ignored. It is a deliberately small parser for the many
+// daemons whose configuration follows this shape (redis, mongod YAML top
+// level keys, mysqld, postfix, login.defs, sysctl.d, php.ini, smb.conf).
 func ReadConfigs(ctx context.Context, s sys.System, patterns ...string) []ConfigFile {
 	out, _ := ReadConfigsGap(ctx, s, patterns...)
 	return out
 }
 
 // LinkGapMessage is the Incomplete message of a check whose configuration
-// file was refused by ReadOwnerAware.
-const LinkGapMessage = "A configuration file is, or is reached through, a symbolic link in a folder that a user or service account owns (for example a data folder moved to another disk, such as a relocated /var/lib/pgsql/data), or is not a regular file. It was not read, so the setting could not be judged. Check it by hand"
+// file was refused by ReadOwnerAware or may not be opened.
+const LinkGapMessage = "A configuration file or folder may not be opened by the user running the scan, or a file is, or is reached through, a symbolic link in a folder that a user or service account owns (for example a data folder moved to another disk, such as a relocated /var/lib/pgsql/data), or is not a regular file. It was not read, so the setting could not be judged. Check it by hand"
 
 // ReadConfigsGap is ReadConfigs that also returns, in refused, every path
 // that exists but was not read because ReadOwnerAware refuses it: a
 // symbolic link (or a path through one) in a folder a user or service
-// account owns, or something that is not a regular file. A check must
+// account owns, or something that is not a regular file. The same goes for a
+// path that the user running the scan may not open. A check must
 // report Incomplete for those instead of treating the file as absent.
 func ReadConfigsGap(ctx context.Context, s sys.System, patterns ...string) (out []ConfigFile, refused []string) {
 	seen := map[string]bool{}
@@ -62,7 +64,10 @@ func ReadConfigsGap(ctx context.Context, s sys.System, patterns ...string) (out 
 			}
 			continue
 		}
-		m, _ := s.Glob(p)
+		m, err := s.Glob(p)
+		if errors.Is(err, fs.ErrPermission) {
+			refused = append(refused, p)
+		}
 		sort.Strings(m)
 		for _, x := range m {
 			if !seen[x] {
@@ -74,7 +79,7 @@ func ReadConfigsGap(ctx context.Context, s sys.System, patterns ...string) (out 
 	for _, p := range paths {
 		r, err := ReadOwnerAware(ctx, s, p)
 		if err != nil {
-			if errors.Is(err, sys.ErrNotRegular) {
+			if errors.Is(err, sys.ErrNotRegular) || errors.Is(err, fs.ErrPermission) {
 				refused = append(refused, p)
 			}
 			continue

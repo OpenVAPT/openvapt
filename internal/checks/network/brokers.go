@@ -196,7 +196,7 @@ func init() {
 			{Title: "RabbitMQ Documentation, Authentication, Authorisation, Access Control", URL: "https://www.rabbitmq.com/docs/access-control"},
 		},
 		Standards: check.Standards{CWE: []string{"CWE-306", "CWE-1392"}, OWASP: []string{"A07:2025", "A02:2025"}, NIST: []string{"IA-2", "AC-3", "SC-7"}, CISTopic: "Require authentication for message brokers"},
-		Run: func(ctx context.Context, s sys.System) []check.Result {
+		Run: check.Careful(func(ctx context.Context, s sys.System) []check.Result {
 			var res []check.Result
 			for _, b := range brokers {
 				files, complete := readTexts(ctx, s, b.patterns...)
@@ -218,6 +218,6 @@ func init() {
 				return []check.Result{check.SkipR("message brokers", "No Mosquitto, Kafka, NATS or RabbitMQ configuration was found")}
 			}
 			return res
-		},
+		}),
 	})
 }

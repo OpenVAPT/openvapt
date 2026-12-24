@@ -19,7 +19,7 @@ const LabSnapshotPath = "/run/openvapt/lab-snapshot.json"
 // embedded in the binary. ecosystems names the distribution releases to match
 // against; language ecosystems are always there.
 func VulnDB(ctx context.Context, s sys.System, ecosystems ...string) (vulndb.Snapshot, error) {
-	if f, ok := s.(*sys.Fake); ok {
+	if f, ok := sys.Base(s).(*sys.Fake); ok {
 		if data := f.Files[LabSnapshotPath]; data != "" {
 			return vulndb.DecodeJSON(strings.NewReader(data))
 		}
@@ -31,7 +31,7 @@ func VulnDB(ctx context.Context, s sys.System, ecosystems ...string) (vulndb.Sna
 // ReleaseDB returns the advisories of one distribution release only, for a
 // check that goes through several and keeps none of them.
 func ReleaseDB(s sys.System, ecosystem string) (vulndb.Snapshot, error) {
-	if f, ok := s.(*sys.Fake); ok && f.Files[LabSnapshotPath] != "" {
+	if f, ok := sys.Base(s).(*sys.Fake); ok && f.Files[LabSnapshotPath] != "" {
 		return vulndb.DecodeJSON(strings.NewReader(f.Files[LabSnapshotPath]))
 	}
 	return vulndb.EmbeddedRelease(ecosystem)

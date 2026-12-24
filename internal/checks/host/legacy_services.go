@@ -187,7 +187,7 @@ func registerLegacy(r legacyRule) {
 		Verify:    "dpkg -l " + strings.Join(r.pkgs, " ") + " 2>/dev/null | grep '^ii' ; systemctl is-enabled " + strings.Join(r.units, " ") + " 2>/dev/null",
 		Refs:      r.refs,
 		Standards: check.Standards{CWE: cwe, NIST: nist, CISTopic: r.cisTopic},
-		Run: func(ctx context.Context, s sys.System) []check.Result {
+		Run: check.Careful(func(ctx context.Context, s sys.System) []check.Result {
 			pkgs, pkgOK := installedPackages(ctx, s)
 			unitsOK := exists(s, "/etc/systemd/system")
 			if !pkgOK && !unitsOK {
@@ -209,6 +209,6 @@ func registerLegacy(r legacyRule) {
 				return []check.Result{check.IncompleteR("services", msg)}
 			}
 			return []check.Result{check.PassR("services", msg)}
-		},
+		}),
 	})
 }

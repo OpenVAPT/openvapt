@@ -576,7 +576,7 @@ func init() {
 		Verify:    "grep -E 'tcp_address|tcp_tls' /etc/containerd/config.toml ; grep -E 'seccomp_profile|^label|apparmor_profile' /etc/containers/containers.conf",
 		Refs:      []check.Ref{refContainerdOps, refPodmanConf, refNIST190},
 		Standards: check.Standards{CWE: []string{"CWE-306", "CWE-1188"}, NIST: []string{"AC-3", "SC-8", "CM-6"}},
-		Run: func(ctx context.Context, s sys.System) []check.Result {
+		Run: check.Careful(func(ctx context.Context, s sys.System) []check.Result {
 			var out []check.Result
 			if t, _, ok := readText(ctx, s, "/etc/containerd/config.toml"); ok {
 				v := tomlValues(t)
@@ -614,7 +614,7 @@ func init() {
 				return []check.Result{check.SkipR("containerd/podman", "No containerd or Podman configuration found")}
 			}
 			return out
-		},
+		}),
 	})
 
 	check.Register(&check.Check{

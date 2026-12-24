@@ -239,7 +239,7 @@ func init() {
 		Verify:    "systemctl cat rescue.service emergency.service | grep -E 'ExecStart|SULOGIN'  shows sulogin and no SYSTEMD_SULOGIN_FORCE;  systemctl is-enabled ctrl-alt-del.target  prints masked.",
 		Refs:      []check.Ref{refSystemdSpecial, refCISBenchmarks},
 		Standards: check.Standards{CWE: []string{"CWE-306"}, NIST: []string{"AC-3", "IA-2", "AC-6"}, CISTopic: "Authentication for single user mode and Ctrl+Alt+Del (CIS Controls v8.1 4.1)"},
-		Run: func(ctx context.Context, s sys.System) []check.Result {
+		Run: check.Careful(func(ctx context.Context, s sys.System) []check.Result {
 			var bad, ev []string
 			judged, incomplete := 0, false
 			for _, unit := range []string{"rescue.service", "emergency.service"} {
@@ -289,7 +289,7 @@ func init() {
 				return []check.Result{check.IncompleteR("systemd", "The rescue units or the state of ctrl-alt-del.target could not be read", ev...)}
 			}
 			return []check.Result{check.PassR("systemd", "Rescue and emergency mode ask for the root password and Ctrl+Alt+Del is masked", ev...)}
-		},
+		}),
 	})
 
 	check.Register(&check.Check{
@@ -385,7 +385,7 @@ func init() {
 		Verify:    "update-crypto-policies --show  prints DEFAULT, FUTURE or FIPS without :SHA1 or :AD-SUPPORT-LEGACY.",
 		Refs:      []check.Ref{refCryptoPolicies, refUpdateCryptoPol, {Title: "NIST SP 800-131A Rev. 2, Transitioning the Use of Cryptographic Algorithms and Key Lengths", URL: "https://csrc.nist.gov/pubs/sp/800/131/a/r2/final"}},
 		Standards: check.Standards{CWE: []string{"CWE-327", "CWE-328"}, OWASP: []string{"A04:2025"}, NIST: []string{"SC-13", "SC-8", "CM-6"}, CISTopic: "System-wide crypto policy is not legacy"},
-		Run: func(ctx context.Context, s sys.System) []check.Result {
+		Run: check.Careful(func(ctx context.Context, s sys.System) []check.Result {
 			const cfgPath, curPath = "/etc/crypto-policies/config", "/etc/crypto-policies/state/current"
 			cfgText, cst := readState(ctx, s, cfgPath)
 			curText, ust := readState(ctx, s, curPath)
@@ -414,7 +414,7 @@ func init() {
 				return []check.Result{check.IncompleteR("crypto-policies", "The crypto policy files exist but no policy name could be read")}
 			}
 			return []check.Result{check.PassR("crypto-policies", "The system-wide crypto policy does not allow legacy algorithms", ev...)}
-		},
+		}),
 	})
 }
 

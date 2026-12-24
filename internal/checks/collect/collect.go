@@ -641,6 +641,7 @@ var (
 // it cannot see whether a local reverse proxy or port forward listening on
 // loopback relays a request onwards.
 func VHosts(s sys.System) []string {
+	s = sys.Base(s)
 	if v, ok := vhostOnce.Load(s); ok {
 		return v.([]string)
 	}

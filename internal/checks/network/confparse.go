@@ -3,6 +3,7 @@ package network
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"net"
 	"regexp"
 	"sort"
@@ -34,7 +35,11 @@ func readTexts(ctx context.Context, s sys.System, patterns ...string) (files []c
 	for _, p := range patterns {
 		paths := []string{p}
 		if strings.ContainsAny(p, "*?[") {
-			paths, _ = s.Glob(p)
+			var err error
+			paths, err = s.Glob(p)
+			if errors.Is(err, fs.ErrPermission) {
+				complete = false
+			}
 			sort.Strings(paths)
 		}
 		for _, path := range paths {
@@ -44,8 +49,8 @@ func readTexts(ctx context.Context, s sys.System, patterns ...string) (files []c
 			seen[path] = true
 			r, err := readUserAware(ctx, s, path)
 			if err != nil {
-				if errors.Is(err, sys.ErrNotRegular) {
-					complete = false // refused (a symbolic link in an account's folder), not absent
+				if errors.Is(err, sys.ErrNotRegular) || errors.Is(err, fs.ErrPermission) {
+					complete = false // refused (a symbolic link in an account's folder) or not permitted, not absent
 				}
 				continue
 			}
@@ -89,7 +94,7 @@ func textRun(patterns []string, failMsg, passMsg string, eval func(files []confT
 			return []check.Result{check.FailR(target, failMsg, bad...)}
 		}
 		if !complete {
-			return []check.Result{check.IncompleteR(target, "Configuration input was truncated, or a file was not read because it is a symbolic link in a folder an account owns")}
+			return []check.Result{check.IncompleteR(target, "Configuration input was truncated, or a file was not read because the user running the scan may not open it or because it is a symbolic link in a folder an account owns")}
 		}
 		return []check.Result{check.PassR(target, passMsg, notes...)}
 	}

@@ -434,6 +434,18 @@ type NoFollowReader interface {
 	ReadFileNoFollow(ctx context.Context, path string) (ReadResult, error)
 }
 
+// Base returns the System below every wrapper, such as check.Watched. What is
+// remembered for one scan is kept for that one.
+func Base(s System) System {
+	for {
+		w, ok := s.(interface{ Unwrap() System })
+		if !ok {
+			return s
+		}
+		s = w.Unwrap()
+	}
+}
+
 // ReadFileNoFollow reads path through s without following a final symlink
 // when s supports it. Fakes and the dry-run recorder fall back to ReadFile.
 func ReadFileNoFollow(ctx context.Context, s System, path string) (ReadResult, error) {

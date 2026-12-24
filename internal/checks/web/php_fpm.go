@@ -131,7 +131,7 @@ func init() {
 		Verify:    "grep -nE '^(listen|listen.allowed_clients|security.limit_extensions)' <pool file> ; ss -tlnp | grep php-fpm  shows a socket or 127.0.0.1 only.",
 		Refs:      []check.Ref{{Title: "PHP manual, FPM configuration (listen, listen.allowed_clients, security.limit_extensions)", URL: "https://www.php.net/manual/en/install.fpm.configuration.php"}, {Title: "PHP manual, core php.ini directives (cgi.fix_pathinfo)", URL: "https://www.php.net/manual/en/ini.core.php"}, {Title: "OWASP PHP Configuration Cheat Sheet", URL: "https://cheatsheetseries.owasp.org/cheatsheets/PHP_Configuration_Cheat_Sheet.html"}},
 		Standards: check.Standards{CWE: []string{"CWE-306", "CWE-434", "CWE-1188"}, OWASP: []string{"A02:2025", "A01:2025"}, WSTG: []string{"WSTG-CONF-02"}, NIST: []string{"SC-7", "CM-6", "CM-7"}, CISTopic: "PHP-FPM pool exposure and script execution limits"},
-		Run: func(ctx context.Context, s sys.System) []check.Result {
+		Run: check.Careful(func(ctx context.Context, s sys.System) []check.Result {
 			var files []string
 			for _, pat := range fpmPoolPatterns {
 				m, _ := s.Glob(pat)
@@ -185,7 +185,7 @@ func init() {
 				return []check.Result{check.SkipR("php-fpm", "PHP-FPM configuration files define no pool")}
 			}
 			return []check.Result{check.PassR("php-fpm", "PHP-FPM pools listen locally or name their clients, and limit scripts to PHP files", notes...)}
-		},
+		}),
 	})
 }
 

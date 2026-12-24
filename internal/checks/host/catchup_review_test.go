@@ -131,6 +131,18 @@ func TestOlderKernelThatIsNotRunning(t *testing.T) {
 	}
 }
 
+// The running kernel says nothing about one of another series beside it.
+func TestKernelOfAnotherSeriesIsJudged(t *testing.T) {
+	item := func(release, source string) collect.Installed {
+		return collect.Installed{Package: "linux-image-" + release + "-generic", Version: release + ".1", Source: source, Ecosystem: "Ubuntu:22.04:LTS"}
+	}
+	items := []collect.Installed{item("5.15.0-90", "linux"), item("5.15.0-100", "linux"), item("6.8.0-40", "linux-hwe-6.8"), item("6.8.0-60", "linux-hwe-6.8")}
+	rest, note := idleKernels(t.Context(), &sys.Fake{Commands: map[string]string{"uname -r": "5.15.0-100-generic"}}, items)
+	if len(rest) != 3 || strings.Contains(note, "6.8.0") || !strings.Contains(note, "5.15.0-90") {
+		t.Errorf("%+v %q", rest, note)
+	}
+}
+
 // The running kernel is never left out, whatever the form of its version.
 func TestRunningKernelIsAlwaysJudged(t *testing.T) {
 	for _, c := range []struct{ eco, older, newer, uname string }{
@@ -204,6 +216,16 @@ func TestSudoCommandsThatOpenAPrompt(t *testing.T) {
 		"sudoedit /etc/sudoers.d/app":                                         check.Fail,
 		"sudoedit /etc/nginx/conf.d/*":                                        check.Fail,
 		"sudoedit /etc/nginx/nginx.conf":                                      check.Pass,
+		"sudoedit /etc/shado?":                                                check.Fail,
+		"sudoedit /etc/shado[w]":                                              check.Fail,
+		"/usr/bin/git range-diff a b c":                                       check.Fail,
+		"/usr/bin/git format-patch --stdout HEAD~1":                           check.Fail,
+		"/usr/bin/git format-patch -o /srv/out HEAD~1":                        check.Pass,
+		"/usr/bin/apt changelog bash":                                         check.Fail,
+		"/usr/bin/dpkg -l":                                                    check.Fail,
+		"/usr/bin/dpkg-query --list":                                          check.Fail,
+		"/usr/bin/dpkg --no-pager -l":                                         check.Pass,
+		"NOEXEC: /usr/bin/dpkg -l":                                            check.Pass,
 		"sudoedit /etc/passwd-notes":                                          check.Pass,
 	} {
 		f := hygieneFake()
@@ -231,6 +253,7 @@ func TestSyslogInputsBroughtFromElsewhere(t *testing.T) {
 		"include(file=\"/etc/rsyslog.d/*.conf\" mode=\"optional\")\n":         0,
 		"$IncludeConfig /run/rsyslog/additional-log-sockets.conf\n":           0,
 		"include(mode=\"optional\" file=\"/etc/rsyslog.d/*.yaml\")\n":         1,
+		"$IncludeConfig /etc/rsyslog.d/\n":                                    1,
 		"$IncludeConfig /opt/log/*.conf\n#$IncludeConfig /opt/other/*.conf\n": 1,
 	} {
 		if got := syslogElsewhere("rsyslog", strings.Join(activeLines(text), "\n")); len(got) != want {

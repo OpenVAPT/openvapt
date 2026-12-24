@@ -113,7 +113,7 @@ func ProjectFiles(ctx context.Context, s sys.System, names ...string) (paths []s
 		}
 	}
 	set := map[string]bool{}
-	cut := false
+	cut, denied := false, false
 search:
 	for _, b := range bases {
 		for _, depth := range []string{"/", "/*/", "/*/*/", "/*/*/*/"} {
@@ -123,6 +123,7 @@ search:
 				}
 				m, err := s.Glob(b + depth + n)
 				cut = cut || errors.Is(err, sys.ErrTooMany)
+				denied = denied || errors.Is(err, fs.ErrPermission)
 				for _, p := range m {
 					set[p] = true
 				}
@@ -143,6 +144,9 @@ search:
 	}
 	if cut {
 		gap = fmt.Sprintf("The project folders hold more files of this kind than one check looks at (%d), so some were not checked", maxProjectFiles)
+	}
+	if gap == "" && denied {
+		gap = "The user running the scan may not open some of the project folders in /srv, /opt, /var/www, /home and the web roots, so files in them were not checked"
 	}
 	if gap == "" {
 		gap = DocRootGap(ctx, s)
@@ -194,7 +198,10 @@ func CMSConfigs(ctx context.Context, s sys.System) []CMSConfig {
 		add("WordPress", root+"/wp-config.php", "DB_NAME")
 		add("WordPress", filepath.Dir(root)+"/wp-config.php", "DB_NAME")
 		add("Joomla", root+"/configuration.php", "JConfig")
-		drupal, _ := s.Glob(root + "/sites/*/settings.php")
+		drupal, err := s.Glob(root + "/sites/*/settings.php")
+		if errors.Is(err, fs.ErrPermission) {
+			out = append(out, CMSConfig{CMS: "Drupal", Path: root + "/sites", Unread: true})
+		}
 		sort.Strings(drupal)
 		for _, d := range drupal {
 			add("Drupal", d, "$databases")

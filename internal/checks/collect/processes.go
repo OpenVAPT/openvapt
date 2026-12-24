@@ -212,6 +212,7 @@ func SocketOwners(ctx context.Context, s sys.System) (owners map[string][]Proces
 		owners map[string][]Process
 		gap    string
 	}
+	s = sys.Base(s)
 	if v, ok := socketOwners.Load(s); ok {
 		return v.(result).owners, v.(result).gap
 	}

@@ -306,6 +306,8 @@ func sudoCommandWeakness(r sudoRule) string {
 		return name + " can change any file through its arguments, which the rule leaves open"
 	case name == "git" && !r.NoExec && gitPages(args):
 		return "git shows this in a pager, which can start a shell (add --no-pager)"
+	case aptNames[name] && !r.NoExec && aptPages.MatchString(args) && !strings.Contains(args, "--no-pager"):
+		return name + " shows this in a pager, which can start a shell"
 	case aptNames[name] && !r.NoExec && aptAsks.MatchString(args) && !aptQuiet.MatchString(args):
 		return name + " can stop at a question about a changed configuration file, which offers a shell"
 	case free && sudoReaders[name]:
@@ -321,9 +323,10 @@ func sudoCommandWeakness(r sudoRule) string {
 // Subcommands that show their result in a pager, or that ask questions, even
 // when the rule fixes every argument.
 var (
-	gitShows = nameSet("log diff show blame annotate shortlog reflog grep help whatchanged")
-	gitLists = regexp.MustCompile(`^(branch|tag)$|^branch\s+(-[arv]+|-l|--(all|remotes|verbose))$|^(branch|tag)\s(.*\s)?(-l|--(list|contains|merged|no-merged|points-at))\b|^tag\s(.*\s)?-n\d*(\s|$)|^config\s(.*\s)?(-l|--list|--get-(all|regexp|urlmatch))(\s|$)|^config\s+(list|get)\b|^stash\s+(list|show)\b`)
-	aptNames = nameSet("apt apt-get aptitude dpkg")
+	gitShows = nameSet("log diff range-diff show blame annotate shortlog reflog grep help whatchanged")
+	gitLists = regexp.MustCompile(`^(branch|tag)$|^branch\s+(-[arv]+|-l|--(all|remotes|verbose))$|^(branch|tag)\s(.*\s)?(-l|--(list|contains|merged|no-merged|points-at))\b|^tag\s(.*\s)?-n\d*(\s|$)|^config\s(.*\s)?(-l|--list|--get-(all|regexp|urlmatch))(\s|$)|^config\s+(list|get)\b|^stash\s+(list|show)\b|^format-patch\s(.*\s)?--stdout\b`)
+	aptNames = nameSet("apt apt-get aptitude dpkg dpkg-query")
+	aptPages = regexp.MustCompile(`(^|\s)(changelog|-l|--list)(\s|$)`)
 	// Options that only simulate or download, or that answer the question.
 	aptQuiet = regexp.MustCompile(`--force-conf(old|new)\b|(^|\s)(-s|-d|--simulate|--just-print|--dry-run|--recon|--no-act|--download-only)(\s|$)`)
 	aptAsks  = regexp.MustCompile(`(^|\s)(upgrade|dist-upgrade|full-upgrade|safe-upgrade|install|reinstall|-i|--install|--configure)(\s|$)`)
@@ -361,6 +364,8 @@ func sudoeditWeakness(files string) string {
 		return "whoever can edit this file can give themselves root"
 	case strings.Contains(files, "*"):
 		return "the arguments hold a wildcard, which also matches spaces and further arguments"
+	case strings.ContainsAny(files, "?["):
+		return "the file name holds a wildcard, which can match files the rule does not name"
 	}
 	return ""
 }
@@ -462,7 +467,7 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
 		Summary:   "Checks sudo rules that look limited to certain commands but still give full root access.",
 		Rationale: "A rule that allows one program as root is only a limit when that program cannot do anything else. Editors open any file, pagers and database consoles start a shell, and tools such as find, tar, python or docker run whatever their arguments say. A list of forbidden commands does not help either: the sudoers manual itself warns that a user can copy an excluded program to another name. Whoever takes over such an account becomes root.",
-		Detection: "Reads /etc/sudoers and every file it includes, resolves the user, run-as and command aliases, and judges each command that may run as root. Reports ALL combined with ! exclusions; ALL given to a system account (user id below 1000); editors, and pagers or database consoles without NOEXEC; shells, interpreters, package managers, container tools and similar programs, and tools that write files, when the rule leaves their arguments open or uses * in them; tools that print files, when the arguments are open; any other * in arguments and any wildcard in a path; git subcommands that open a pager, and apt or dpkg installs and upgrades that can stop at a question offering a shell, unless NOEXEC or an option prevents it; sudoedit without a file, or for a file that decides who is root, such as /etc/sudoers; a whole folder; and SETENV on a limited command. The programs come from a list in the source code, so a program that is not on it, such as one of your own, is not judged. A fixed  systemctl  or  journalctl  command is not reported, because systemd 247 and later start their pager in a mode without a shell; on an older version add --no-pager. Commands written as a regular expression are reported as Incomplete. A user or group that already has ALL is not reported again for a narrower rule. The rule text is judged as written: host lists are not evaluated, and whether a named program exists is not checked.",
+		Detection: "Reads /etc/sudoers and every file it includes, resolves the user, run-as and command aliases, and judges each command that may run as root. Reports ALL combined with ! exclusions; ALL given to a system account (user id below 1000); editors, and pagers or database consoles without NOEXEC; shells, interpreters, package managers, container tools and similar programs, and tools that write files, when the rule leaves their arguments open or uses * in them; tools that print files, when the arguments are open; any other * in arguments and any wildcard in a path; git subcommands that open a pager, and apt or dpkg commands that open one, or that can stop at a question offering a shell, unless NOEXEC or an option prevents it; sudoedit without a file, with a wildcard, or for a file that decides who is root, such as /etc/sudoers; a whole folder; and SETENV on a limited command. The programs come from a list in the source code, so a program that is not on it, such as one of your own, is not judged. A fixed  systemctl  or  journalctl  command is not reported, because systemd 247 and later start their pager in a mode without a shell; on an older version add --no-pager. Commands written as a regular expression are reported as Incomplete. A user or group that already has ALL is not reported again for a narrower rule. The rule text is judged as written: host lists are not evaluated, and whether a named program exists is not checked.",
 		Fix:       "Give the exact command with fixed arguments, for example  /usr/bin/systemctl restart shop.service . For editing, use sudoedit with the exact file instead of an editor. For anything that needs choices, allow a small root-owned script that checks its input. Replace  ALL, !command  lists with a list of what is allowed. Edit with visudo and test from a second session.",
 		Verify:    "sudo -l -U <user>  lists only commands with fixed arguments, and re-run this check.",
 		Refs: []check.Ref{refSudoers,

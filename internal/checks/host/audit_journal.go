@@ -40,7 +40,7 @@ func auditRules(ctx context.Context, s sys.System) ([]string, auditState) {
 		return nil, auditAbsent
 	}
 	files, unreadable := readAll(ctx, s, "/etc/audit/rules.d/*.rules", "/etc/audit/audit.rules")
-	if len(files) == 0 && len(unreadable) > 0 {
+	if len(unreadable) > 0 { // a rule in it could be the missing one, or the one that weakens the others
 		return nil, auditUnreadble
 	}
 	var lines []string
@@ -342,7 +342,7 @@ func init() {
 		Verify:    "stat -c '%a %U %n' /var/log/audit /var/log/audit/*",
 		Refs:      []check.Ref{refAuditdConf, refNIST80092},
 		Standards: check.Standards{CWE: []string{"CWE-532", "CWE-732"}, OWASP: []string{"A09:2025"}, NIST: []string{"AU-9", "AC-6"}, CISTopic: "Audit log files and directory are protected (CIS Controls v8.1 8.2)"},
-		Run: func(_ context.Context, s sys.System) []check.Result {
+		Run: check.Careful(func(_ context.Context, s sys.System) []check.Result {
 			dir, err := statResolved(s, "/var/log/audit")
 			if err != nil {
 				if !exists(s, "/etc/audit") {
@@ -368,7 +368,7 @@ func init() {
 				return []check.Result{check.FailR("/var/log/audit", "Audit logs are accessible beyond root", bad...)}
 			}
 			return []check.Result{check.PassR("/var/log/audit", "Audit log directory and files are restricted to root")}
-		},
+		}),
 	})
 
 	check.Register(&check.Check{

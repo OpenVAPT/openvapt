@@ -54,7 +54,10 @@ func readAll(ctx context.Context, s sys.System, patterns ...string) (files []tex
 	var paths []string
 	for _, p := range patterns {
 		if strings.ContainsAny(p, "*?[") {
-			m, _ := s.Glob(p)
+			m, err := s.Glob(p)
+			if errors.Is(err, fs.ErrPermission) {
+				unreadable = append(unreadable, p)
+			}
 			sort.Strings(m)
 			for _, x := range m {
 				if !seen[x] {

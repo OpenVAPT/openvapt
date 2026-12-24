@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"regexp"
 	"strings"
 
@@ -46,6 +48,9 @@ func readConfSet(ctx context.Context, s sys.System, withHAProxy bool) confSet {
 		for _, path := range expand(s, pat) {
 			r, err := s.ReadFile(ctx, path)
 			if err != nil {
+				if errors.Is(err, fs.ErrPermission) {
+					cs.haproxyFound, cs.haproxyOK = true, false
+				}
 				continue
 			}
 			cs.haproxyFound = true

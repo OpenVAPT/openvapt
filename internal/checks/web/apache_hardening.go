@@ -289,26 +289,10 @@ func init() {
 		std:       check.Standards{CWE: []string{"CWE-538", "CWE-527"}, OWASP: []string{"A02:2025"}, ASVS: []string{"13.4.1", "13.4.7"}, WSTG: []string{"WSTG-CONF-04"}, NIST: []string{"CM-7", "SC-28"}, CISTopic: "Web server access to hidden files"},
 		kind:      apacheKind,
 		evaluateSys: func(ctx context.Context, s sys.System, c serverConf) (bool, []string) {
-			for _, l := range c.Lines {
-				if dotRuleCovers(l.Raw) {
-					return false, []string{l.File + ": " + l.Raw}
-				}
+			if rule := dotRule(c); rule != "" {
+				return false, []string{rule}
 			}
-			roots := collect.DocRoots(ctx, s)
-			var present []string
-			for _, root := range roots {
-				for _, name := range []string{".git", ".svn", ".hg", ".env"} {
-					if collect.Exists(s, root+"/"+name) {
-						present = append(present, root+"/"+name)
-					} else if m, _ := s.Glob(root + "/" + name + "/*"); len(m) > 0 {
-						present = append(present, root+"/"+name)
-					}
-				}
-				if m, _ := s.Glob(root + "/.env.*"); len(m) > 0 {
-					sort.Strings(m)
-					present = append(present, m...)
-				}
-			}
+			present, _ := dotPaths(ctx, s)
 			// An include that was not followed may hold a deny rule, so both
 			// verdicts below say so.
 			var unread []string
@@ -319,11 +303,18 @@ func init() {
 				ev := append([]string{"no DirectoryMatch, FilesMatch or RedirectMatch rule covers .git, .svn or .env, and these exist under a document root:"}, present...)
 				return true, append(ev, unread...)
 			}
-			note := []string{fmt.Sprintf("no deny rule for dot paths, but none of .git, .svn, .hg or .env exists under the %d document root(s) looked at; add the rule as a safety net", len(roots))}
+			note := []string{fmt.Sprintf("no deny rule for dot paths, but none of .git, .svn, .hg or .env exists under the %d document root(s) looked at; add the rule as a safety net", len(collect.DocRoots(ctx, s)))}
 			if gap := collect.DocRootGap(ctx, s); gap != "" {
 				note = append(note, gap)
 			}
 			return false, append(note, unread...)
+		},
+		unseen: func(ctx context.Context, s sys.System, c serverConf) []string {
+			if dotRule(c) != "" {
+				return nil
+			}
+			_, unread := dotPaths(ctx, s)
+			return unread
 		},
 		passMsg: "Repository and environment paths are either denied by a rule or absent from every document root",
 	})
@@ -348,4 +339,34 @@ func dotRuleCovers(raw string) bool {
 	// default excluded.
 	generic := strings.Contains(l, `^\.`) || strings.Contains(l, `/\.`) || strings.Contains(l, `(^|/)\.`)
 	return generic && !strings.Contains(l, `\.ht`)
+}
+
+// dotRule returns the first rule that denies dot paths, or "".
+func dotRule(c serverConf) string {
+	for _, l := range c.Lines {
+		if dotRuleCovers(l.Raw) {
+			return l.File + ": " + l.Raw
+		}
+	}
+	return ""
+}
+
+// dotPaths lists the repository folders and environment files directly below
+// the document roots, and the paths that may not be opened.
+func dotPaths(ctx context.Context, s sys.System) (present, unread []string) {
+	w := check.Watch(s)
+	for _, root := range collect.DocRoots(ctx, s) {
+		for _, name := range []string{".git", ".svn", ".hg", ".env"} {
+			if collect.Exists(w, root+"/"+name) {
+				present = append(present, root+"/"+name)
+			} else if m, _ := w.Glob(root + "/" + name + "/*"); len(m) > 0 {
+				present = append(present, root+"/"+name)
+			}
+		}
+		if m, _ := w.Glob(root + "/.env.*"); len(m) > 0 {
+			sort.Strings(m)
+			present = append(present, m...)
+		}
+	}
+	return present, w.Unread
 }

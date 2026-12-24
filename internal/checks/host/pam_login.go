@@ -137,7 +137,7 @@ func init() {
 		Verify:    "grep pam_pwquality /etc/pam.d/common-password /etc/pam.d/system-auth 2>/dev/null; grep -rE '^(dictcheck|usercheck|enforcing)' /etc/security/pwquality.conf /etc/security/pwquality.conf.d/",
 		Refs:      []check.Ref{refPwquality, refNIST63B},
 		Standards: check.Standards{CWE: []string{"CWE-521"}, OWASP: []string{"A07:2025"}, NIST: []string{"IA-5(1)"}, CISTopic: "Password creation requirements enforced through PAM (CIS Controls v8.1 5.2)"},
-		Run: func(ctx context.Context, s sys.System) []check.Result {
+		Run: check.Careful(func(ctx context.Context, s sys.System) []check.Result {
 			files, unreadable := pamStacks(ctx, s, passwordStacks)
 			if len(files) == 0 {
 				if len(unreadable) > 0 {
@@ -172,7 +172,7 @@ func init() {
 				return []check.Result{check.FailR("pam", "Password quality checks are not enforced", bad...)}
 			}
 			return []check.Result{check.PassR(module.Path, "pam_pwquality is active with dictionary and user-name checks")}
-		},
+		}),
 	})
 
 	check.Register(&check.Check{

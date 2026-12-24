@@ -365,7 +365,10 @@ type serverRule struct {
 	// configuration leaves the setting undecidable (for example a default
 	// that depends on the software version). It never changes a Fail.
 	incomplete func(c serverConf) (bool, string)
-	passMsg    string
+	// unseen, when set, lists paths this rule needs and may not open. It
+	// turns a would-be Pass into Incomplete.
+	unseen  func(ctx context.Context, s sys.System, c serverConf) []string
+	passMsg string
 }
 
 func registerServerRule(r serverRule) {
@@ -408,6 +411,11 @@ func registerServerRule(r serverRule) {
 			if r.incomplete != nil {
 				if hit, msg := r.incomplete(c); hit {
 					return []check.Result{check.IncompleteR(target, msg, ev...)}
+				}
+			}
+			if r.unseen != nil {
+				if paths := r.unseen(ctx, s, c); len(paths) > 0 {
+					return []check.Result{check.IncompleteR(target, "The user running the scan may not open every folder this check needs", paths...)}
 				}
 			}
 			msg := r.passMsg
@@ -623,6 +631,7 @@ var servedOCSPCache sync.Map // sys.System -> servedOCSP
 // the local web server configuration (at most 20) and reads the OCSP
 // responder URLs from the leaf certificate. Nothing connects to a responder.
 func readServedOCSP(ctx context.Context, s sys.System) servedOCSP {
+	s = sys.Base(s)
 	if v, ok := servedOCSPCache.Load(s); ok {
 		return v.(servedOCSP)
 	}

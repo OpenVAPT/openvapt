@@ -158,7 +158,8 @@ func newestFirst(items []collect.Installed) (sorted []collect.Installed, newer m
 
 // idleKernels leaves out the older kernels a package manager keeps for a
 // restart, when the running kernel is the newest one installed: their flaws are
-// not in use. The note names them. When that is not certain, nothing is left out.
+// not in use. The note names them. When that is not certain, nothing is left out,
+// and a Debian or Ubuntu kernel of another series (source package) stays judged.
 func idleKernels(ctx context.Context, s sys.System, items []collect.Installed) ([]collect.Installed, string) {
 	out, err := s.Run(ctx, "uname", "-r")
 	running := strings.TrimSpace(out)
@@ -170,7 +171,7 @@ func idleKernels(ctx context.Context, s sys.System, items []collect.Installed) (
 	}
 	// The package of the running kernel must be there, and no newer one of it.
 	sorted, newer := newestFirst(items)
-	found := false
+	found, series := false, ""
 	for i, p := range sorted {
 		m := kernelRelease.FindStringSubmatch(p.Package)
 		if m == nil {
@@ -187,7 +188,7 @@ func idleKernels(ctx context.Context, s sys.System, items []collect.Installed) (
 		if newer[i] != "" {
 			return items, ""
 		}
-		found = true
+		found, series = true, p.Source
 	}
 	if !found {
 		return items, ""
@@ -195,7 +196,7 @@ func idleKernels(ctx context.Context, s sys.System, items []collect.Installed) (
 	var rest []collect.Installed
 	var idle []string
 	for i, p := range sorted {
-		if newer[i] == "" || !rpmKernel.MatchString(p.Package) && !debKernel.MatchString(p.Package) {
+		if newer[i] == "" || !rpmKernel.MatchString(p.Package) && (!debKernel.MatchString(p.Package) || p.Source != series) {
 			rest = append(rest, p)
 		} else if kernelRelease.MatchString(p.Package) {
 			idle = append(idle, p.Package+" "+p.Version)

@@ -295,7 +295,7 @@ func init() {
 		Verify:    "dpkg -l 'linux-image-*' | grep '^ii'  or  rpm -q kernel kernel-core",
 		Refs:      []check.Ref{refNIST80040, {Title: "apt-get(8), Debian trixie manual pages (autoremove)", URL: "https://manpages.debian.org/trixie/apt/apt-get.8.en.html"}},
 		Standards: check.Standards{CWE: []string{"CWE-1104"}, OWASP: []string{"A03:2025"}, NIST: []string{"SI-2", "CM-7"}, CISTopic: "Remove unneeded software versions"},
-		Run: func(ctx context.Context, s sys.System) []check.Result {
+		Run: check.Careful(func(ctx context.Context, s sys.System) []check.Result {
 			pkgs, ok := installedPackages(ctx, s)
 			if !ok {
 				return []check.Result{check.IncompleteR("kernels", "No package database could be read (dpkg status, dpkg info or rpm)")}
@@ -308,7 +308,7 @@ func init() {
 				return []check.Result{check.FailR("kernels", fmt.Sprintf("%d kernel versions installed (recommended at most 3)", len(vers)), vers...)}
 			}
 			return []check.Result{check.PassR("kernels", fmt.Sprintf("%d kernel version(s) installed", len(vers)), vers...)}
-		},
+		}),
 	})
 
 	check.Register(&check.Check{

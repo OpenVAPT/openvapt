@@ -292,6 +292,7 @@ func WebGaps(s sys.System) []string { return webConfigOf(s).gaps }
 func WebTargets(s sys.System) []WebTarget { return webConfigOf(s).targets }
 
 func webConfigOf(s sys.System) *webConfig {
+	s = sys.Base(s)
 	if v, ok := webConfigs.Load(s); ok {
 		return v.(*webConfig)
 	}

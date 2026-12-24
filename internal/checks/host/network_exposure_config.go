@@ -198,7 +198,7 @@ func syslogElsewhere(kind, text string) []string {
 		if !strings.HasPrefix(p, "/") {
 			p = base + "/" + p
 		}
-		if clean := path.Clean(p); clean == read || path.Dir(clean) == read && strings.HasSuffix(clean, ".conf") {
+		if clean := path.Clean(p); path.Dir(clean) == read && strings.HasSuffix(clean, ".conf") {
 			continue
 		}
 		out = append(out, m[1]+" is included, but this check does not read it")
