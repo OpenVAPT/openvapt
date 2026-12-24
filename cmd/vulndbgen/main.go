@@ -722,8 +722,8 @@ func noteRelease(releases map[string]vulndb.Release, eco string, raw osvRecord) 
 // add keeps the parts of a record that affect ecosystem eco, and reports
 // whether there were any.
 func add(raw osvRecord, eco string, allow map[string]bool, kev map[string]vulndb.Exploited, seen map[string]*vulndb.Advisory) bool {
-	if raw.Withdrawn != "" {
-		return false
+	if raw.Withdrawn != "" || strings.HasPrefix(raw.ID, "LSN-") {
+		return false // a live patch notice of Ubuntu: it gives no package version, and each flaw has its own record
 	}
 	entries := exploited(raw, kev)
 	sev, score, vector := rate(raw)

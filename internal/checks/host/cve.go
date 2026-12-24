@@ -157,15 +157,20 @@ func keptOlder(name, version, newer string) string {
 }
 
 // dataEnded says why the advisories of a release give no full answer any more.
-// An Alpine branch still gets a stray record after its support ended, so there
-// the support date decides as well.
+// An Alpine branch still gets a stray record after its support ended, and an
+// Ubuntu release keeps getting records for some packages and none for others, so
+// there the support date decides as well.
 func dataEnded(h vulndb.Header, ecosystem string) string {
 	if why := h.ReleaseEnded(ecosystem); why != "" {
 		return why
 	}
-	branch, alpine := strings.CutPrefix(ecosystem, "Alpine:v")
-	if end := eol["alpine "+branch]; alpine && end != "" && end < h.Generated { // both are written year first
-		return "Support for Alpine " + branch + " ended on " + end + ", so its advisories are no longer complete"
+	name, release, _ := strings.Cut(ecosystem, ":")
+	release = strings.TrimSuffix(strings.TrimPrefix(release, "v"), ":LTS")
+	if name != "Alpine" && name != "Ubuntu" {
+		return ""
+	}
+	if end := eol[strings.ToLower(name)+" "+release]; end != "" && end < h.Generated { // both are written year first
+		return "Standard support for " + name + " " + release + " ended on " + end + ", so its advisories are no longer complete"
 	}
 	return ""
 }
@@ -288,7 +293,7 @@ func init() {
 			CVSS:      x.cvss,
 			Summary:   "Checks installed packages against an offline vulnerability snapshot. HOST-CVE-001 lists High and Critical advisories, HOST-CVE-002 known exploited ones, and HOST-CVE-004 sums up Medium, Low and unrated advisories per package.",
 			Rationale: "Known vulnerable package versions can expose a server to documented attacks.",
-			Detection: "Reads installed package versions and matches OSV ecosystem ranges; each match names its matcher (exact version or range) and the snapshot date. HOST-CVE-001 lists up to 25 advisories with a published fix for each package, Critical ones first, and gives the number of the others. Advisories without a published fix are one line for each package. Red Hat Enterprise Linux hosts are compared with the errata of the main release only, so a host on an extended support subscription can show a fix it already holds under another version, and other Red Hat products are not compared. SUSE Linux Enterprise, SUSE Linux Micro and openSUSE Leap hosts are compared with every module of their release; SUSE publishes no rating in this feed, so severity is the highest that other publishers in the snapshot give the same CVE, and an advisory nobody rates is counted by HOST-CVE-004. Known exploited findings show the dates and the ransomware flag of the CISA catalogue; its due date applies to US federal agencies. A release the snapshot does not cover, such as CentOS Stream or openSUSE Tumbleweed, is reported Incomplete, and so is a release whose advisories have ended, because flaws found later are not in the data. When the binary carries only the test fixture snapshot (a source build without 'make vulndb'), the check reports Incomplete rather than Pass, because no advisory data was available.",
+			Detection: "Reads installed package versions and matches OSV ecosystem ranges; each match names its matcher (exact version or range) and the snapshot date. HOST-CVE-001 lists up to 25 advisories with a published fix for each package, Critical ones first, and gives the number of the others. Advisories without a published fix are one line for each package, and so are those that Ubuntu fixes only through Ubuntu Pro and those that only an older version kept beside a newer one has. Red Hat Enterprise Linux hosts are compared with the errata of the main release only, so a host on an extended support subscription can show a fix it already holds under another version, and other Red Hat products are not compared. SUSE Linux Enterprise, SUSE Linux Micro and openSUSE Leap hosts are compared with every module of their release; SUSE publishes no rating in this feed, so severity is the highest that other publishers in the snapshot give the same CVE, and an advisory nobody rates is counted by HOST-CVE-004. Known exploited findings show the dates and the ransomware flag of the CISA catalogue; its due date applies to US federal agencies. A release the snapshot does not cover, such as CentOS Stream or openSUSE Tumbleweed, is reported Incomplete, and so is a release whose advisories have ended, because flaws found later are not in the data. When the binary carries only the test fixture snapshot (a source build without 'make vulndb'), the check reports Incomplete rather than Pass, because no advisory data was available.",
 			Fix:       "Install the vendor security update, and restart the server after a kernel update. No update clears an advisory without a published fix: remove the package if it is not needed, or move to a supported release. For a source build, run 'make vulndb' to embed a snapshot generated from OSV and CISA KEV, then rebuild.",
 			Verify:    "Re-run OpenVAPT after patching and confirm the finding is absent.",
 			Refs:      cveRefs,

@@ -42,8 +42,8 @@ func TestCVEHeldPackageIsReportedWithItsFix(t *testing.T) {
 	}
 }
 
-func TestDataEndedForAlpineBranches(t *testing.T) {
-	for eco, want := range map[string]bool{"Alpine:v3.20": true, "Alpine:v3.25": false, "Alpine:v9.9": false, "Debian:11": false, "npm": false} {
+func TestDataEndedAfterSupport(t *testing.T) {
+	for eco, want := range map[string]bool{"Alpine:v3.20": true, "Alpine:v3.25": false, "Alpine:v9.9": false, "Ubuntu:20.04:LTS": true, "Ubuntu:22.04:LTS": false, "Ubuntu:26.04:LTS": false, "Debian:11": false, "npm": false} {
 		if got := dataEnded(vulndb.Header{Schema: 1, Generated: "2026-12-23"}, eco); (got != "") != want {
 			t.Errorf("%s: %q", eco, got)
 		}

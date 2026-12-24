@@ -195,3 +195,19 @@ func TestKeepsUbuntuProRows(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+// A live patch notice names no package version, and its flaws have records of
+// their own, so it must not become a finding for every kernel.
+func TestLeavesOutLivePatchNotices(t *testing.T) {
+	r := osvRecord{ID: "LSN-0073-1", Upstream: []string{"CVE-2020-12351"}}
+	r.Affected = make([]osvAffected, 1)
+	r.Affected[0].Package.Name, r.Affected[0].Package.Ecosystem = "linux-aws", "Ubuntu:Pro:20.04:LTS"
+	r.Affected[0].Ranges = []vulndb.Range{{Type: "ECOSYSTEM", Events: []vulndb.Event{{Introduced: "0"}}}}
+	if add(r, "Ubuntu:20.04:LTS", nil, nil, map[string]*vulndb.Advisory{}) {
+		t.Error("a live patch notice was kept")
+	}
+	r.ID = "UBUNTU-CVE-2020-12351"
+	if !add(r, "Ubuntu:20.04:LTS", nil, nil, map[string]*vulndb.Advisory{}) {
+		t.Error("the record of the flaw itself was dropped")
+	}
+}
