@@ -93,7 +93,7 @@ func envFiles(ctx context.Context, s sys.System, markers ...string) ([]envFile, 
 			if fi, serr := s.Stat(p); serr == nil && fi.Target != nil && slices.Contains(paths, fi.Target.Path) {
 				continue
 			}
-			unread = append(unread, check.IncompleteR(p, "File could not be read, so it is not known whether this check applies to it"))
+			unread = append(unread, check.IncompleteR(p, unreadMsg))
 			continue
 		}
 		vars := parseDotenv(string(r.Data))
@@ -135,6 +135,9 @@ func truthy(v string) bool { return collect.Truthy(v) }
 // unreadable is the verdict a judge returns when its file could not be read;
 // perFile reports it as Incomplete rather than Fail.
 const unreadable = "could not be read"
+
+// unreadMsg is for a file that may be of the kind a check looks for.
+const unreadMsg = "File could not be read, so it is not known whether this check applies to it"
 
 // perFile turns per-path verdicts into results, or a Skip when nothing was found.
 func perFile(paths []string, judge func(string) []string, failMsg, skipMsg string) []check.Result {
@@ -343,7 +346,7 @@ func init() {
 			for _, st := range Sites(ctx, s) {
 				r, err := st.Get(ctx, s, "/actuator/env")
 				if err != nil {
-					if !spring || errors.Is(err, fs.ErrNotExist) {
+					if !spring || !noAnswer(err) {
 						continue // no Spring Boot application here, or no such page
 					}
 					sites = append(sites, check.IncompleteR(st.Name, "/actuator/env could not be requested"))
@@ -381,7 +384,13 @@ func init() {
 			names, more := projectFiles(ctx, s, "app.py", "wsgi.py", "run.py", "main.py", "server.py")
 			for _, p := range names {
 				r, err := sys.ReadFileNoFollow(ctx, s, p)
-				if err != nil || !flaskImport.Match(r.Data) {
+				if err != nil {
+					if !collect.Absent(s, p) {
+						more = append(more, check.IncompleteR(p, unreadMsg))
+					}
+					continue
+				}
+				if !flaskImport.Match(r.Data) {
 					continue
 				}
 				paths = append(paths, p)
@@ -458,8 +467,10 @@ func init() {
 			}
 			var out []check.Result
 			for _, root := range roots {
-				if _, err := s.Stat(root + "/.git/HEAD"); err == nil {
+				if collect.Exists(s, root+"/.git/HEAD") {
 					out = append(out, check.FailR(root, "A .git repository is stored inside the web root", root+"/.git"))
+				} else if !collect.Absent(s, root+"/.git/HEAD") {
+					out = append(out, check.IncompleteR(root, "The web root could not be searched for a .git folder"))
 				} else {
 					out = append(out, check.PassR(root, "No .git folder in the web root"))
 				}

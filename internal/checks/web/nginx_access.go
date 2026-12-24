@@ -290,7 +290,7 @@ func init() {
 						bad = append(bad, ngxLabel(b)+": "+why)
 					}
 					if r := ngxPublicReturn(b); r != nil {
-						bad = append(bad, ngxLabel(b)+": return "+r.arg(0)+" answers before the allow and deny lines are checked")
+						bad = append(bad, ngxLabel(b)+": return "+noQuery(r.arg(0))+" answers before the allow and deny lines are checked")
 					}
 				})
 				return bad, nil

@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
+	"syscall"
 
 	"github.com/openvapt/openvapt/internal/sys"
 )
@@ -89,6 +91,13 @@ func Exists(s sys.System, path string) bool {
 	return err == nil
 }
 
+// Absent reports whether nothing exists at path. False also covers a path that
+// could not be looked up, which must never be taken for a missing file.
+func Absent(s sys.System, path string) bool {
+	_, err := s.Stat(path)
+	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
+}
+
 // ProjectFiles finds files with the given base name in typical application
 // locations, up to three folders deep: /srv, /opt, /var/www and home
 // directories, plus every web document root. The search stops at maxProjectFiles
@@ -152,6 +161,9 @@ type CMSConfig struct {
 	CMS  string // WordPress, Joomla or Drupal
 	Path string
 	Text string
+	// Unread says that a file of this name is there but could not be read in
+	// full, so whether it is this configuration is not known.
+	Unread bool
 }
 
 // CMSConfigs finds WordPress wp-config.php (in a document root or the folder
@@ -167,6 +179,11 @@ func CMSConfigs(ctx context.Context, s sys.System) []CMSConfig {
 			return
 		}
 		r, err := sys.ReadFileNoFollow(ctx, s, p)
+		if (err != nil || !r.Complete) && !Absent(s, p) {
+			seen[p] = true
+			out = append(out, CMSConfig{CMS: cms, Path: p, Unread: true})
+			return
+		}
 		if err != nil || !strings.Contains(string(r.Data), marker) {
 			return
 		}

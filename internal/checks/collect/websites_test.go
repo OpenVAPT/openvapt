@@ -239,7 +239,7 @@ func TestIncludesThatAreFollowedAndNot(t *testing.T) {
 		t.Errorf("roots %v", r)
 	}
 	g := WebGaps(f)
-	if len(g) != 2 || !strings.Contains(g[0], "/home/u/sites/*.conf") || !strings.Contains(g[1], " /etc/secret,") {
+	if len(g) != 3 || !strings.Contains(g[0], "/home/u/extra in a website") || !strings.Contains(g[1], "/home/u/sites/*.conf") || !strings.Contains(g[2], " /etc/secret,") {
 		t.Errorf("gaps %q", g)
 	}
 	if _, ok := WebInventory(context.Background(), f); ok {
@@ -324,7 +324,7 @@ func TestIncludeInsideABlock(t *testing.T) {
 		{"nginx, old ssl on", map[string]string{ngx: "server { listen 8443; server_name a.test; include on.inc; }\nserver { listen 81; server_name b.test; }", "/etc/nginx/on.inc": "ssl on;\n"}, "a.test https:8443, b.test http:81", 0},
 		{"nginx, names found by their folder first", map[string]string{"/etc/nginx/conf.d/z.conf": "server { listen 81; include conf.d/names.conf; }", "/etc/nginx/conf.d/names.conf": "server_name\n a.test b.test;\nlocation / { return 200 'listen 82;'; }"}, "a.test http:81, b.test http:81", 0},
 		{"nginx, a file that says nothing about TLS", map[string]string{ngx: "server { listen 443; server_name a.test; include php.inc; }", "/etc/nginx/php.inc": "location / { include other.inc; }"}, "a.test http:443", 0},
-		{"nginx, a file two deep that is not read", map[string]string{ngx: "server { listen 443; server_name a.test; include x.inc; }", "/etc/nginx/x.inc": "include /srv/tls.conf;"}, "a.test https:443", 0},
+		{"nginx, a file two deep that is not read", map[string]string{ngx: "server { listen 443; server_name a.test; include x.inc; }", "/etc/nginx/x.inc": "include /srv/tls.conf;"}, "a.test https:443", 1},
 	} {
 		f := &sys.Fake{Files: x.files}
 		if got := targetsIn(f); got != x.want || len(WebGaps(f)) != x.gaps {

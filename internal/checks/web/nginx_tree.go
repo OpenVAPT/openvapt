@@ -50,11 +50,17 @@ func (n *ngxNode) evidence() string {
 		if n.Name == "rewrite" && i == 0 {
 			continue // a pattern, where ? is an operator
 		}
-		if q := strings.IndexByte(a, '?'); q >= 0 {
-			c.Args[i] = a[:q] + "?..."
-		}
+		c.Args[i] = noQuery(a)
 	}
 	return c.raw()
+}
+
+// noQuery cuts the query string off an address.
+func noQuery(a string) string {
+	if q := strings.IndexByte(a, '?'); q >= 0 {
+		return a[:q] + "?..."
+	}
+	return a
 }
 
 // ngxDataBlocks hold table entries (a MIME type, a map key), not directives,

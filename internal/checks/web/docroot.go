@@ -350,6 +350,9 @@ func init() {
 				if err == nil && cutBody(r) {
 					return check.IncompleteR(st.Name, cutBodyMsg)
 				}
+				if noAnswer(err) {
+					return check.IncompleteR(st.Name, noAnswerMsg, "/.well-known/security.txt: no answer")
+				}
 				return check.FailR(st.Name, "No /.well-known/security.txt with a Contact field")
 			})
 		},

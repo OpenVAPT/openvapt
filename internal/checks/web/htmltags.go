@@ -32,6 +32,9 @@ func htmlSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == 
 
 func asciiLetter(c byte) bool { return c|0x20 >= 'a' && c|0x20 <= 'z' }
 
+// commentEnd matches both ends a browser accepts for a comment.
+var commentEnd = regexp.MustCompile(`--!?>`)
+
 // scanTags returns the start tags of body in order. An unfinished tag at the
 // end is dropped. whole is false when the tag limit was reached.
 func scanTags(body string) (out []htmlTag, whole bool) {
@@ -51,11 +54,11 @@ func scanTags(body string) (out []htmlTag, whole bool) {
 				i += 3
 				continue
 			}
-			end := strings.Index(rest, "-->")
-			if end < 0 {
+			end := commentEnd.FindStringIndex(rest)
+			if end == nil {
 				return out, true
 			}
-			i += 3 + end + 3
+			i += 3 + end[1]
 		case body[i] == '/' && inert != "" && tagIs(body[i+1:], inert):
 			inert = ""
 		case body[i] == '/' && foreign > 0 && (tagIs(body[i+1:], "svg") || tagIs(body[i+1:], "math")):

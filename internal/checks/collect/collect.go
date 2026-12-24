@@ -683,12 +683,8 @@ func safeConfigPattern(p string) bool {
 
 func parseVHostNames(conf string) []string {
 	var out []string
-	sc := bufio.NewScanner(strings.NewReader(conf))
-	for sc.Scan() {
-		line := strings.TrimSpace(strings.SplitN(sc.Text(), "#", 2)[0])
-		if strings.HasPrefix(line, "#") {
-			continue
-		}
+	for _, line := range strings.Split(conf, "\n") {
+		line = strings.TrimSpace(strings.SplitN(line, "#", 2)[0])
 		f := strings.Fields(strings.TrimSuffix(line, ";"))
 		if len(f) < 2 {
 			continue

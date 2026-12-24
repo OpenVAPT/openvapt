@@ -16,7 +16,9 @@ import (
 // with very many files makes a scan slow and uses a lot of memory. Here a
 // wildcard folder level keeps folders only, and a level with no wildcard is
 // looked up directly instead of being listed. More than maxGlob matches at one
-// level return ErrTooMany with the ones found so far.
+// level return ErrTooMany with the ones found so far. A folder that the user
+// running the scan may not list gives fs.ErrPermission with what was found
+// elsewhere.
 func (l *Live) Glob(pattern string) ([]string, error) {
 	if !strings.HasPrefix(pattern, "/") || strings.HasSuffix(pattern, "/") {
 		return filepath.Glob(pattern)
@@ -25,7 +27,7 @@ func (l *Live) Glob(pattern string) ([]string, error) {
 		return nil, err
 	}
 	paths := []string{"/"}
-	var cut error
+	var cut, denied error
 	parts := strings.FieldsFunc(pattern, func(r rune) bool { return r == '/' })
 	for i, part := range parts {
 		last := i == len(parts)-1
@@ -39,11 +41,15 @@ func (l *Live) Glob(pattern string) ([]string, error) {
 				p := strings.TrimSuffix(dir, "/") + "/" + part
 				if _, err := os.Lstat(p); err == nil {
 					next = append(next, p)
+				} else if errors.Is(err, fs.ErrPermission) {
+					denied = fs.ErrPermission
 				}
 				continue
 			}
 			names, err := l.names(dir, part, last, maxGlob-len(next))
-			if err != nil {
+			if errors.Is(err, fs.ErrPermission) {
+				denied = fs.ErrPermission
+			} else if err != nil {
 				cut = err
 			}
 			for _, name := range names {
@@ -54,8 +60,9 @@ func (l *Live) Glob(pattern string) ([]string, error) {
 	}
 	if cut != nil {
 		l.cut.Add(1)
+		return paths, cut
 	}
-	return paths, cut
+	return paths, denied
 }
 
 // CutSearches counts the searches that stopped early, so that a scan can say
@@ -83,8 +90,7 @@ func (f folderList) current(dir string) bool {
 }
 
 // names returns the sorted names in dir that match pattern, at most limit. Unless files is
-// set only folders, and links to folders, are returned. An unreadable folder
-// has no names, as in filepath.Glob. A folder's subfolders are remembered
+// set only folders, and links to folders, are returned. A folder's subfolders are remembered
 // until the folder changes.
 func (l *Live) names(dir, pattern string, files bool, limit int) ([]string, error) {
 	var out []string
@@ -109,7 +115,7 @@ func (l *Live) names(dir, pattern string, files bool, limit int) ([]string, erro
 	if files {
 		_, err := eachEntry(dir, func(e fs.DirEntry) bool { return keep(e.Name()) })
 		sort.Strings(out)
-		return out, tooMany(err)
+		return out, reported(err)
 	}
 	if v, ok := l.folders.Load(dir); ok {
 		if f := v.(folderList); f.current(dir) {
@@ -141,12 +147,13 @@ func (l *Live) names(dir, pattern string, files bool, limit int) ([]string, erro
 	if e := keepAll(sub); e != nil {
 		return out, e
 	}
-	return out, tooMany(err)
+	return out, reported(err)
 }
 
-// tooMany keeps only the error that means a listing was cut short.
-func tooMany(err error) error {
-	if errors.Is(err, ErrTooMany) {
+// reported keeps only the errors that mean a listing lacks something: it was
+// cut short, or not allowed.
+func reported(err error) error {
+	if errors.Is(err, ErrTooMany) || errors.Is(err, fs.ErrPermission) {
 		return err
 	}
 	return nil

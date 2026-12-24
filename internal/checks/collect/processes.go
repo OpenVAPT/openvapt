@@ -212,6 +212,9 @@ func SocketOwners(ctx context.Context, s sys.System) (owners map[string][]Proces
 	cut := false
 	g := eachProcess(ctx, s, func(ctx context.Context, p Process) bool {
 		links, err := s.Glob(procPath(p.PID, "/fd/*"))
+		if errors.Is(err, fs.ErrPermission) {
+			return false
+		}
 		cut = cut || err != nil
 		mine := map[string]bool{}
 		for _, l := range links {

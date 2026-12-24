@@ -2,6 +2,7 @@ package sys
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -168,5 +169,41 @@ func TestGlobSeesASwitchedLink(t *testing.T) {
 		if m, _ := l.Glob(cur + "/*/."); len(m) != 1 || filepath.Base(filepath.Dir(m[0])) != x[1] {
 			t.Errorf("%s: %v", x[0], m)
 		}
+	}
+}
+
+func TestGlobNamesAFolderItMayNotList(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root may list every folder")
+	}
+	root := t.TempDir()
+	for _, d := range []string{"open", "shut"} {
+		if err := os.MkdirAll(filepath.Join(root, d, "sub"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, d, "sub", "a.conf"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	shut := filepath.Join(root, "shut")
+	if err := os.Chmod(shut, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(shut, 0o700) }) // #nosec G302 -- a test folder
+	l := NewLive()
+	for _, pat := range []string{"/*/*/a.conf", "/*/sub/a.conf"} {
+		got, err := l.Glob(root + pat)
+		if len(got) != 1 || !errors.Is(err, fs.ErrPermission) {
+			t.Errorf("%s: %v, %v", pat, got, err)
+		}
+	}
+	if got, err := l.Glob(root + "/open/*/a.conf"); len(got) != 1 || err != nil {
+		t.Errorf("open folder: %v, %v", got, err)
+	}
+	if got, err := l.Glob(root + "/none/*"); len(got) != 0 || err != nil {
+		t.Errorf("missing folder: %v, %v", got, err)
+	}
+	if l.CutSearches() != 0 {
+		t.Error("a folder that may not be listed counts as a search that stopped early")
 	}
 }
