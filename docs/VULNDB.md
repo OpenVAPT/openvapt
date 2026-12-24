@@ -66,7 +66,7 @@ OSV files a flaw under `Ubuntu:Pro:<release>` when Ubuntu fixes it only through 
 
 ## Older Versions Kept Beside a Newer One
 
-Package managers keep the previous kernel on purpose. Flaws that only the older version has are one line for each package, which names the newer version and says to restart if needed and then remove the older one.
+Package managers keep the previous kernel on purpose. When `uname -r` shows that the newest installed kernel is the one running, the older ones are named in a note and not judged. In every other case, flaws that only the older version has are one line for each package, which names the newer version and says to restart if needed and then remove the older one.
 
 ## Long Results
 

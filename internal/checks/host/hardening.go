@@ -397,7 +397,8 @@ func registerHardening() {
 		Standards: check.Standards{CWE: []string{"CWE-250", "CWE-266"}, NIST: []string{"AC-6"}},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			var ev []string
-			if t, _, ok := readText(ctx, s, "/etc/group"); ok {
+			t, group := readState(ctx, s, "/etc/group")
+			if t != "" {
 				for _, line := range strings.Split(t, "\n") {
 					f := strings.Split(line, ":")
 					if len(f) >= 4 && f[0] == "docker" && strings.TrimSpace(f[3]) != "" {
@@ -414,6 +415,9 @@ func registerHardening() {
 			}
 			if len(ev) > 0 {
 				return []check.Result{check.FailR("docker", "Non-root users can control Docker (root equivalent)", ev...)}
+			}
+			if group == fileUnreadable {
+				return []check.Result{check.IncompleteR("docker", "The members of the docker group could not be read in full")}
 			}
 			return []check.Result{check.PassR("docker", "Docker access is restricted to root")}
 		},

@@ -92,7 +92,11 @@ func readSudoers(ctx context.Context, s sys.System) sudoersView {
 					target = path.Join(path.Dir(p), target)
 				}
 				if strings.HasSuffix(f[0], "dir") {
-					for _, inc := range sudoersDirFiles(s, target) {
+					files, err := sudoersDirFiles(s, target)
+					if err != nil {
+						v.Unreadable = append(v.Unreadable, target)
+					}
+					for _, inc := range files {
 						read(inc, depth+1)
 					}
 				} else {
@@ -119,8 +123,8 @@ func readSudoers(ctx context.Context, s sys.System) sudoersView {
 
 // sudoersDirFiles lists the files sudo reads from an include directory:
 // sorted, without names that end in ~ or contain a dot.
-func sudoersDirFiles(s sys.System, dir string) []string {
-	files, _ := s.Glob(strings.TrimSuffix(dir, "/") + "/*")
+func sudoersDirFiles(s sys.System, dir string) ([]string, error) {
+	files, err := s.Glob(strings.TrimSuffix(dir, "/") + "/*")
 	sort.Strings(files)
 	var out []string
 	for _, f := range files {
@@ -130,7 +134,7 @@ func sudoersDirFiles(s sys.System, dir string) []string {
 		}
 		out = append(out, f)
 	}
-	return out
+	return out, err
 }
 
 // defaults returns every Defaults parameter in file order.

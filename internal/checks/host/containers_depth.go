@@ -159,9 +159,10 @@ func containerCheck(ctx context.Context, s sys.System, judge func(containerInfo)
 
 // groupMembers returns the members of a group from /etc/group, by name:
 // the explicit member list plus any /etc/passwd account whose primary group
-// is that group.
+// is that group. It also reports whether both files were read in full; the
+// members found until then are returned in any case.
 func groupMembers(ctx context.Context, s sys.System, group string) ([]string, bool) {
-	gt, _, ok := readText(ctx, s, "/etc/group")
+	gt, complete, ok := readText(ctx, s, "/etc/group")
 	if !ok {
 		return nil, false
 	}
@@ -179,9 +180,11 @@ func groupMembers(ctx context.Context, s sys.System, group string) ([]string, bo
 		}
 	}
 	if gid == "" {
-		return nil, true
+		return nil, complete
 	}
-	if pt, _, ok := readText(ctx, s, "/etc/passwd"); ok {
+	pt, st := readState(ctx, s, "/etc/passwd")
+	complete = complete && st != fileUnreadable
+	if pt != "" {
 		for _, line := range strings.Split(pt, "\n") {
 			f := strings.Split(line, ":")
 			if len(f) >= 4 && f[3] == gid && f[0] != "root" {
@@ -194,7 +197,7 @@ func groupMembers(ctx context.Context, s sys.System, group string) ([]string, bo
 		out = append(out, m)
 	}
 	sort.Strings(out)
-	return out, true
+	return out, complete
 }
 
 var tomlKV = regexp.MustCompile(`(?m)^\s*([A-Za-z_][A-Za-z0-9_.-]*)\s*=\s*(.+?)\s*$`)
@@ -364,15 +367,15 @@ func init() {
 			if sock.UID > 0 {
 				bad = append(bad, fmt.Sprintf("%s is owned by uid %d, not root", sock.Path, sock.UID))
 			}
-			members, ok := groupMembers(ctx, s, "docker")
-			if !ok {
-				return []check.Result{check.IncompleteR(sock.Path, "/etc/group could not be read")}
-			}
+			members, complete := groupMembers(ctx, s, "docker")
 			if len(members) > 0 {
 				bad = append(bad, "docker group members (root-equivalent): "+strings.Join(members, ", "))
 			}
 			if len(bad) > 0 {
 				return []check.Result{check.FailR(sock.Path, "Docker socket is reachable by non-administrators", bad...)}
+			}
+			if !complete {
+				return []check.Result{check.IncompleteR(sock.Path, "The members of the docker group could not be read in full")}
 			}
 			return []check.Result{check.PassR(sock.Path, "Docker socket is root-owned, mode "+perm(sock.Mode)+", and the docker group is empty")}
 		},
@@ -543,8 +546,10 @@ func init() {
 		Refs:      []check.Ref{refOWASPDockerCS, refNIST190, refCISDockerBench},
 		Standards: check.Standards{CWE: []string{"CWE-250", "CWE-732"}, NIST: []string{"AC-6", "CM-7"}, CISTopic: "CIS Docker Benchmark 4.1 and 5.13 (non-root user; read-only root filesystem)"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
-			return containerCheck(ctx, s, func(c containerInfo) []string {
+			unknown := false
+			res := containerCheck(ctx, s, func(c containerInfo) []string {
 				if !c.userKnown {
+					unknown = unknown || !c.host.ReadonlyRootfs
 					return nil
 				}
 				u := strings.TrimSpace(strings.SplitN(c.user, ":", 2)[0])
@@ -553,6 +558,10 @@ func init() {
 				}
 				return nil
 			}, "Containers run as root on a writable root filesystem", "none run as root on a writable root filesystem")
+			if unknown && res[0].Status == check.Pass {
+				return []check.Result{check.IncompleteR("containers", "The user of a container with a writable root filesystem could not be read (run as root)")}
+			}
+			return res
 		},
 	})
 

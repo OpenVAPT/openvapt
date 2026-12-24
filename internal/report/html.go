@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html/template"
 	"strings"
+	"unicode"
 
 	"github.com/openvapt/openvapt/internal/check"
 )
@@ -66,5 +67,12 @@ func (r *Report) HTML() ([]byte, error) {
 	}
 	var b bytes.Buffer
 	err = t.Execute(&b, r)
-	return b.Bytes(), err
+	// A name on the scanned machine can hold escape sequences or turn the text
+	// around, and the page can be printed to a terminal.
+	return bytes.Map(func(c rune) rune {
+		if c != '\n' && c != '\t' && (unicode.IsControl(c) || unicode.Is(unicode.Cf, c)) {
+			return -1
+		}
+		return c
+	}, b.Bytes()), err
 }

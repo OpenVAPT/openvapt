@@ -106,3 +106,9 @@ func contains(s, sub string) bool {
 	}
 	return false
 }
+
+func TestVisible(t *testing.T) {
+	if got := visible("a\x1b[2J\u009b\u202eb\n\tc"); got != "a\uFFFD[2J\uFFFD\uFFFDb\n\tc" {
+		t.Errorf("%q", got)
+	}
+}

@@ -156,13 +156,16 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:L",
 		Summary:   "Checks whether Docker publishes container ports through its own iptables chains with no DOCKER-USER filtering.",
 		Rationale: "Docker inserts its NAT and FORWARD rules ahead of ufw and of the INPUT chain, so a port published with -p 8080:80 is reachable from the internet even when ufw says the port is denied. Administrators routinely believe the firewall protects these containers when it does not.",
-		Detection: "Reads iptables -S and looks for ACCEPT rules with a destination port in the DOCKER chain (published container ports). Fails when there are such rules and the DOCKER-USER chain contains no DROP or REJECT rule. A listing command is started only when the kernel side it reads is already loaded (iptables and ufw when /proc/net/ip_tables_names lists the filter table, ip6tables when /proc/net/ip6_tables_names does, nft when nf_tables is in the running kernel), because listing rules can otherwise make the kernel load a firewall module; a firewall whose tables are not loaded has no rules to read.",
+		Detection: "Reads iptables -S and looks for ACCEPT rules with a destination port in the DOCKER chain (published container ports). Fails when there are such rules and the DOCKER-USER chain contains no DROP or REJECT rule. A listing command is started only when the kernel side it reads is already loaded (iptables and ufw when /proc/net/ip_tables_names lists the filter table, ip6tables when /proc/net/ip6_tables_names does, nft when nf_tables is in the running kernel), because listing rules can otherwise make the kernel load a firewall module; a firewall whose tables are not loaded has no rules to read. Incomplete when Docker is on the machine and its chains cannot be read.",
 		Fix:       "Publish container ports on loopback only (-p 127.0.0.1:8080:80) and put a reverse proxy in front, or add filtering to DOCKER-USER, for example: iptables -I DOCKER-USER -i eth0 ! -s 203.0.113.0/24 -j DROP (persist it with your firewall tooling). Caution: test from an allowed address first; a wrong interface name or source range cuts access to every published container.",
 		Verify:    "docker ps --format '{{.Ports}}'  shows 127.0.0.1 bindings, or iptables -S DOCKER-USER shows DROP rules.",
 		Refs:      []check.Ref{{Title: "Docker documentation, Packet filtering and firewalls", URL: "https://docs.docker.com/engine/network/packet-filtering-firewalls/"}, refNIST41},
 		Standards: check.Standards{CWE: []string{"CWE-923", "CWE-1327"}, OWASP: []string{"A02:2025"}, NIST: []string{"SC-7", "CM-7"}, CISTopic: "Filter container traffic"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			fw := collect.ReadFirewall(ctx, s)
+			if fw.DockerUnread {
+				return []check.Result{check.IncompleteR("iptables", "Docker is on this machine, but its iptables chains could not be read (run as root)")}
+			}
 			if len(fw.Docker) == 0 {
 				return []check.Result{check.PassR("iptables", "No published container ports found in the Docker chain")}
 			}

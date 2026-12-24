@@ -202,6 +202,7 @@ func baseHardened() *sys.Fake {
 				"allowtcpforwarding no\nallowagentforwarding no\npermittunnel no\ngatewayports no\nlogingracetime 30\nauthenticationmethods publickey\n" +
 				"ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com\nmacs hmac-sha2-512-etm@openssh.com\nkexalgorithms curve25519-sha256\nhostkeyalgorithms ssh-ed25519\n",
 			"apt-get -s -o Debug::NoLocking=1 -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= dist-upgrade": "Reading package lists...\n0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.\n",
+			"iptables -S":                                       "-P INPUT DROP\n-P FORWARD DROP\n-P OUTPUT ACCEPT\n-N DOCKER\n-N DOCKER-USER\n",
 			"ufw status verbose":                                "Status: active\nDefault: deny (incoming), allow (outgoing), disabled (routed)\n",
 			"systemctl is-active rsyslog":                       "active",
 			"systemctl is-active auditd":                        "active",

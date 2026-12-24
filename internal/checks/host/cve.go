@@ -149,6 +149,57 @@ func newestFirst(items []collect.Installed) (sorted []collect.Installed, newer m
 	return sorted, newer
 }
 
+// idleKernels leaves out the older kernels a package manager keeps for a
+// restart, when the running kernel is the newest one installed: their flaws are
+// not in use. The note names them. When that is not certain, nothing is left out.
+func idleKernels(ctx context.Context, s sys.System, items []collect.Installed) ([]collect.Installed, string) {
+	out, err := s.Run(ctx, "uname", "-r")
+	running := strings.TrimSpace(out)
+	if err != nil || running == "" {
+		return items, ""
+	}
+	for _, suffix := range []string{".x86_64", ".aarch64", ".ppc64le", ".s390x", "-default"} { // of RPM kernels
+		running = strings.TrimSuffix(running, suffix)
+	}
+	newest := ""
+	for _, p := range items {
+		if m := kernelRelease.FindStringSubmatch(p.Package); m != nil {
+			release := m[1]
+			if release == "" { // the RPM version, without its epoch
+				release = p.Version[strings.Index(p.Version, ":")+1:]
+			}
+			if newest == "" || kernelLess(newest, release) {
+				newest = release
+			}
+		}
+	}
+	// SUSE adds a rebuild number to the package that uname does not show.
+	if newest == "" || newest != running && !strings.HasPrefix(newest, running+".") {
+		return items, ""
+	}
+	sorted, newer := newestFirst(items)
+	var rest []collect.Installed
+	var idle []string
+	for i, p := range sorted {
+		if newer[i] == "" || !kernelPart.MatchString(p.Package) {
+			rest = append(rest, p)
+		} else if kernelRelease.MatchString(p.Package) {
+			idle = append(idle, p.Package+" "+p.Version)
+		}
+	}
+	if len(idle) == 0 {
+		return rest, ""
+	}
+	return rest, "Not judged, because the newest installed kernel is the one running: " + shortList(idle, 3) + ". Remove an older kernel once the current one has proved itself, because a restart into it would bring its flaws back."
+}
+
+// kernelRelease matches the package that holds a kernel, with its release when
+// the name carries it, and kernelPart every package that belongs to one.
+var (
+	kernelRelease = regexp.MustCompile(`^(?:linux-image-(?:unsigned-)?(\d.*)|kernel(?:-core|-default)?)$`)
+	kernelPart    = regexp.MustCompile(`^(?:linux-(?:image|modules|modules-extra|headers|tools)-(?:unsigned-)?\d.*|kernel(?:-(?:core|modules|modules-core|modules-extra|devel|default|default-devel|default-base))?)$`)
+)
+
 var debKernel = regexp.MustCompile(`^(linux-(?:image|modules|modules-extra|headers|tools))-(?:unsigned-)?\d`)
 
 // keptOlder explains an older version that is installed beside a newer one.
@@ -293,7 +344,7 @@ func init() {
 			CVSS:      x.cvss,
 			Summary:   "Checks installed packages against an offline vulnerability snapshot. HOST-CVE-001 lists High and Critical advisories, HOST-CVE-002 known exploited ones, and HOST-CVE-004 sums up Medium, Low and unrated advisories per package.",
 			Rationale: "Known vulnerable package versions can expose a server to documented attacks.",
-			Detection: "Reads installed package versions and matches OSV ecosystem ranges; each match names its matcher (exact version or range) and the snapshot date. HOST-CVE-001 lists up to 25 advisories with a published fix for each package, Critical ones first, and gives the number of the others. Advisories without a published fix are one line for each package, and so are those that Ubuntu fixes only through Ubuntu Pro and those that only an older version kept beside a newer one has. Red Hat Enterprise Linux hosts are compared with the errata of the main release only, so a host on an extended support subscription can show a fix it already holds under another version, and other Red Hat products are not compared. SUSE Linux Enterprise, SUSE Linux Micro and openSUSE Leap hosts are compared with every module of their release; SUSE publishes no rating in this feed, so severity is the highest that other publishers in the snapshot give the same CVE, and an advisory nobody rates is counted by HOST-CVE-004. Known exploited findings show the dates and the ransomware flag of the CISA catalogue; its due date applies to US federal agencies. A release the snapshot does not cover, such as CentOS Stream or openSUSE Tumbleweed, is reported Incomplete, and so is a release whose advisories have ended, because flaws found later are not in the data. When the binary carries only the test fixture snapshot (a source build without 'make vulndb'), the check reports Incomplete rather than Pass, because no advisory data was available.",
+			Detection: "Reads installed package versions and matches OSV ecosystem ranges; each match names its matcher (exact version or range) and the snapshot date. HOST-CVE-001 lists up to 25 advisories with a published fix for each package, Critical ones first, and gives the number of the others. Advisories without a published fix are one line for each package, and so are those that Ubuntu fixes only through Ubuntu Pro and those that only an older version kept beside a newer one has. An older kernel is noted but not judged when uname -r shows that the newest installed kernel is the one running. Red Hat Enterprise Linux hosts are compared with the errata of the main release only, so a host on an extended support subscription can show a fix it already holds under another version, and other Red Hat products are not compared. SUSE Linux Enterprise, SUSE Linux Micro and openSUSE Leap hosts are compared with every module of their release; SUSE publishes no rating in this feed, so severity is the highest that other publishers in the snapshot give the same CVE, and an advisory nobody rates is counted by HOST-CVE-004. Known exploited findings show the dates and the ransomware flag of the CISA catalogue; its due date applies to US federal agencies. A release the snapshot does not cover, such as CentOS Stream or openSUSE Tumbleweed, is reported Incomplete, and so is a release whose advisories have ended, because flaws found later are not in the data. When the binary carries only the test fixture snapshot (a source build without 'make vulndb'), the check reports Incomplete rather than Pass, because no advisory data was available.",
 			Fix:       "Install the vendor security update, and restart the server after a kernel update. No update clears an advisory without a published fix: remove the package if it is not needed, or move to a supported release. For a source build, run 'make vulndb' to embed a snapshot generated from OSV and CISA KEV, then rebuild.",
 			Verify:    "Re-run OpenVAPT after patching and confirm the finding is absent.",
 			Refs:      cveRefs,
@@ -325,6 +376,10 @@ func init() {
 				var notes []string
 				if len(items) > 0 {
 					notes = collect.CoverageNotes(items[0].Ecosystem)
+				}
+				items, idle := idleKernels(ctx, s, items)
+				if idle != "" {
+					notes = append(slices.Clone(notes), idle)
 				}
 				clean := append(slices.Clone(notes), db.Notice())
 				// Versions the comparator cannot order exactly were compared by

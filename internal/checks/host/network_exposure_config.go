@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"fmt"
+	"path"
 	"regexp"
 	"slices"
 	"sort"
@@ -34,6 +35,9 @@ var (
 	syslogNGPort    = regexp.MustCompile(`(?i)\bport\s*\(\s*"?(\d+)"?\s*\)`)
 	syslogNGUDP     = regexp.MustCompile(`(?i)\btransport\s*\(\s*"?udp`)
 	syslogNGTLS     = regexp.MustCompile(`(?i)\btls\s*\(`)
+	// These two bring the inputs of another file into the configuration.
+	syslogInclude   = regexp.MustCompile(`(?im)^\s*(?:\$IncludeConfig\s+|@include\s+"?|include\s*\([^)]*?\bfile\s*=\s*")([^"\s)]+)`)
+	syslogNGDefault = regexp.MustCompile(`(?i)\bdefault-network-drivers\s*\(`)
 	syslogNGNoVerfy = regexp.MustCompile(`(?i)peer-verify\s*\(\s*"?(no|optional|required-untrusted)`)
 )
 
@@ -92,6 +96,10 @@ func syslogReceivers(path, text string) map[int]bool {
 	}
 	if strings.Contains(path, "syslog-ng") {
 		for _, src := range syslogNGSource.FindAllStringSubmatch(text, -1) {
+			if syslogNGDefault.MatchString(src[1]) { // plain UDP and TCP on both, besides TLS
+				add("514", false)
+				add("601", false)
+			}
 			for _, at := range syslogNGNetwork.FindAllStringSubmatchIndex(src[1], -1) {
 				driver := strings.ToLower(src[1][at[2]:at[3]])
 				body := balanced(src[1][at[1]:])
@@ -167,6 +175,31 @@ func aptSourceWeak(l string) string {
 	return strings.Join(out, ", ")
 }
 
+// syslogElsewhere lists the files a syslog configuration includes that
+// HOST-LOG-005 does not read. The two exceptions hold no network input: the
+// library that syslog-ng brings, and the local sockets SUSE adds to rsyslog.
+func syslogElsewhere(kind, text string) []string {
+	read, base := "/etc/rsyslog.d", "/etc"
+	if kind == "syslog-ng" {
+		read, base = "/etc/syslog-ng/conf.d", "/etc/syslog-ng"
+	}
+	var out []string
+	for _, m := range syslogInclude.FindAllStringSubmatch(text, -1) {
+		p := m[1]
+		if p == "scl.conf" || p == "/run/rsyslog/additional-log-sockets.conf" {
+			continue
+		}
+		if !strings.HasPrefix(p, "/") {
+			p = base + "/" + p
+		}
+		if clean := path.Clean(p); clean == read || path.Dir(clean) == read && strings.HasSuffix(clean, ".conf") {
+			continue
+		}
+		out = append(out, m[1]+" is included, but this check does not read it")
+	}
+	return out
+}
+
 func init() {
 	check.Register(&check.Check{
 		ID: "HOST-LOG-005", Title: "Log Service Accepts Messages From Any Machine", Domain: check.DomainHost,
@@ -174,7 +207,7 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:L/A:N",
 		Summary:   "Checks whether rsyslog or syslog-ng takes log messages from the network without asking the sender for a certificate.",
 		Rationale: "Plain syslog has no login. Whoever can reach the port can write false entries that look like they came from another server, hide real events among thousands of invented ones, or fill the disk. A server that is not the log collector does not need the port at all.",
-		Detection: "Reads /etc/rsyslog.conf, /etc/rsyslog.d/*.conf, /etc/syslog-ng/syslog-ng.conf and /etc/syslog-ng/conf.d/*.conf for UDP, TCP or RELP inputs, and compares their ports with the listening sockets in /proc/net. Reports a port that is configured and listening on an address other than loopback, unless that input itself asks the senders for a verified certificate. The host firewall is not considered: see NET-FW-006 for what it lets through.",
+		Detection: "Reads /etc/rsyslog.conf, /etc/rsyslog.d/*.conf, /etc/syslog-ng/syslog-ng.conf and /etc/syslog-ng/conf.d/*.conf for UDP, TCP or RELP inputs, and compares their ports with the listening sockets in /proc/net. Reports a port that is configured and listening on an address other than loopback, unless that input itself asks the senders for a verified certificate. Incomplete when the configuration includes a file outside these folders. The host firewall is not considered: see NET-FW-006 for what it lets through.",
 		Fix:       "If this server does not collect logs for others, remove the imudp, imtcp or imrelp input (or the network source in syslog-ng) and restart the service. If it does, accept TLS only with verified client certificates (StreamDriver.Mode=\"1\" and StreamDriver.AuthMode=\"x509/name\" with a list of permitted peers), and allow only the sending servers in the firewall.",
 		Verify:    "ss -lntup | grep -E ':(514|601|6514) '",
 		Refs:      []check.Ref{{Title: "rsyslog documentation, imtcp: TCP Syslog Input Module", URL: "https://www.rsyslog.com/doc/configuration/modules/imtcp.html"}, refNIST80092},
@@ -195,7 +228,9 @@ func init() {
 				joined[kind] += strings.Join(activeLines(f.Text), "\n") + "\n"
 			}
 			ports := map[int]bool{}
-			for kind, text := range joined {
+			for _, kind := range []string{"rsyslog", "syslog-ng"} {
+				text := joined[kind]
+				unreadable = append(unreadable, syslogElsewhere(kind, text)...)
 				for p, auth := range syslogReceivers(kind, text) {
 					old, seen := ports[p]
 					ports[p] = auth && (!seen || old)
@@ -212,7 +247,7 @@ func init() {
 			case len(bad) > 0:
 				return []check.Result{check.FailR("syslog", "The log service accepts messages from the network", bad...)}
 			case len(unreadable) > 0:
-				return []check.Result{check.IncompleteR("syslog", "Some logging configuration could not be read", unreadable...)}
+				return []check.Result{check.IncompleteR("syslog", "Some logging configuration was not read", unreadable...)}
 			case err != nil && len(ports) > 0:
 				return []check.Result{check.IncompleteR("syslog", "A network input is configured, but the listening sockets could not be read")}
 			case len(ports) > 0:
@@ -273,14 +308,14 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:H/A:N",
 		Summary:   "Checks for apt, dnf and yum settings that accept an old package list or skip the TLS check of a repository.",
 		Rationale: "A signature shows who made a package list, not that it is today's. A mirror or someone on the network path can keep serving last year's list, which is still correctly signed, so the server believes it is up to date and never gets the fix for a known flaw. apt refuses lists past their valid-until date for this reason. Turning off the TLS check opens the same door for repositories that rely on HTTPS.",
-		Detection: "apt: reads /etc/apt/apt.conf, /etc/apt/apt.conf.d/* and the source lists for Check-Valid-Until or Check-Date turned off, Verify-Peer or Verify-Host turned off, and AllowWeakRepositories or AllowDowngradeToInsecureRepositories turned on, including the per-source forms. dnf and yum: reads the repository files, /etc/dnf/dnf.conf and /etc/yum.conf for sslverify turned off; a repository with enabled=0 is not counted. Signature checks are judged by HOST-PKG-002.",
+		Detection: "apt: reads /etc/apt/apt.conf, /etc/apt/apt.conf.d/* and the source lists for Check-Valid-Until or Check-Date turned off, Verify-Peer or Verify-Host turned off, and AllowWeakRepositories or AllowDowngradeToInsecureRepositories turned on, including the per-source forms. dnf and yum: reads the repository files, /etc/dnf/dnf.conf and /etc/yum.conf for sslverify turned off; a repository or source entry that is switched off is not counted. Signature checks are judged by HOST-PKG-002.",
 		Fix:       "Remove the setting. For a mirror you run yourself, publish a fresh Release file instead of turning the date check off, and add its certificate authority to the system store instead of turning the TLS check off. An archive of old packages (snapshot.debian.org) is the one case that needs check-valid-until=no: keep it on that single source line and off production servers.",
 		Verify:    "apt-config dump | grep -iE 'valid-until|check-date|verify-|weak|downgrade' ; grep -ri sslverify /etc/yum.repos.d /etc/dnf/dnf.conf",
 		Refs:      []check.Ref{{Title: "apt.conf(5), Debian manual pages", URL: "https://manpages.debian.org/stable/apt/apt.conf.5.en.html"}, refAptSecure, refDnfConf},
 		Standards: check.Standards{CWE: []string{"CWE-295", "CWE-494"}, OWASP: []string{"A08:2025"}, NIST: []string{"SI-2", "SI-7", "SR-3"}, CISTopic: "Package manager repositories are configured"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			var bad []string
-			src, unreadable := readAll(ctx, s, aptSourceFiles...)
+			src, unreadable := readAptSources(ctx, s)
 			for _, f := range src {
 				for _, l := range activeLines(f.Text) {
 					if w := aptSourceWeak(l); w != "" {

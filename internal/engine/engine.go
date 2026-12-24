@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/openvapt/openvapt/internal/check"
 	"github.com/openvapt/openvapt/internal/checks/collect"
@@ -306,13 +307,28 @@ func runOne(parent context.Context, s sys.System, c *check.Check, timeout time.D
 		grace.Stop()
 	}
 	for i := range res {
-		res[i].Target = redact.String(res[i].Target)
-		res[i].Message = redact.String(res[i].Message)
+		res[i].Target = visible(redact.String(res[i].Target))
+		res[i].Message = visible(redact.String(res[i].Message))
 		res[i].Evidence = redact.All(res[i].Evidence)
+		for j, e := range res[i].Evidence {
+			res[i].Evidence[j] = visible(e)
+		}
 	}
 	f.Results = res
 	f.Status = string(overall(res))
 	return f
+}
+
+// visible replaces control characters and invisible formatting characters, which
+// a file name on the scanned machine can hold: in a terminal they could rewrite
+// what is on the screen. Line ends and tabs stay.
+func visible(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r != '\n' && r != '\t' && (unicode.IsControl(r) || unicode.Is(unicode.Cf, r)) {
+			return unicode.ReplacementChar
+		}
+		return r
+	}, s)
 }
 
 // cutSearches counts the file searches that stopped at their limit so far, on

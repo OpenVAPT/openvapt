@@ -2,6 +2,8 @@ package collect
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"regexp"
 	"sort"
 	"strconv"
@@ -36,6 +38,9 @@ type Firewall struct {
 	Rules       []FWRule // allow rules for incoming traffic
 	Docker      []string // iptables DOCKER chain rules that accept published container ports
 	DockerUser  bool     // the DOCKER-USER chain drops or rejects something
+	// DockerUnread is true when Docker is on this machine and its iptables
+	// chains could not be read, so that an empty Docker list says nothing.
+	DockerUnread bool
 }
 
 // ReadFirewall runs the read-only status commands of ufw, nftables and
@@ -68,8 +73,22 @@ func ReadFirewall(ctx context.Context, s sys.System) Firewall {
 				fw.DockerUser = true
 			}
 		}
+	} else if dockerPresent(s) {
+		// Tables that are not loaded hold no rules, but only when that is certain:
+		// without root the list of loaded tables cannot be read.
+		_, err := s.ReadFile(ctx, procIPTablesNames)
+		fw.DockerUnread = !errors.Is(iptErr, ErrNotLoaded) || (err != nil && !errors.Is(err, fs.ErrNotExist)) || NFTablesLoaded(ctx, s)
 	}
 	return fw
+}
+
+func dockerPresent(s sys.System) bool {
+	for _, p := range []string{"/var/run/docker.sock", "/var/lib/docker"} {
+		if _, err := s.Stat(p); err == nil || errors.Is(err, fs.ErrPermission) {
+			return true
+		}
+	}
+	return false
 }
 
 var multiSpace = regexp.MustCompile(`\s{2,}`)

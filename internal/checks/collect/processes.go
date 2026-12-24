@@ -140,18 +140,33 @@ func InPackageDir(p string) bool {
 // deleted or replaced.
 type StaleProcess struct {
 	Process
-	Files []string // sorted, without repeats
+	Files []string // sorted, without repeats, at most maxStaleFiles
+	More  bool     // there are further files
 }
+
+// A process can load any number of deleted files, and any account can start
+// processes, so only some names are kept: per process and for the whole scan.
+const (
+	maxStaleFiles = 20
+	maxStaleNames = 10000
+)
 
 // StaleProcesses lists the processes that run a program or library from a
 // package folder that is no longer on disk, which is what an update leaves
 // behind until the program is restarted. It also returns the number of
 // processes read, and why some were not (or "").
 func StaleProcesses(ctx context.Context, s sys.System) (stale []StaleProcess, seen int, gap string) {
+	names := 0
 	g := eachProcess(ctx, s, func(ctx context.Context, p Process) bool {
 		r, err := s.ReadFile(ctx, procPath(p.PID, "/maps"))
 		if files := staleFiles(string(r.Data)); len(files) > 0 {
-			stale = append(stale, StaleProcess{Process: p, Files: files})
+			keep := min(len(files), maxStaleFiles, maxStaleNames-names)
+			names += keep
+			sp := StaleProcess{Process: p, More: keep < len(files)}
+			for _, f := range files[:keep] {
+				sp.Files = append(sp.Files, strings.Clone(f)) // not the whole maps file
+			}
+			stale = append(stale, sp)
 		}
 		if err != nil || !r.Complete || len(r.Data) == 0 {
 			return false
