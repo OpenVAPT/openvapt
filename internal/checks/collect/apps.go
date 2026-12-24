@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -102,7 +104,8 @@ func Absent(s sys.System, path string) bool {
 // locations, up to three folders deep: /srv, /opt, /var/www and home
 // directories, plus every web document root. The search stops at maxProjectFiles
 // paths, and gap then says so: a caller must report it, because a weak file
-// could be among those left out.
+// could be among those left out. The gap also names folders that may not be
+// opened, so the search works on sys.Base (see check.Watched).
 func ProjectFiles(ctx context.Context, s sys.System, names ...string) (paths []string, gap string) {
 	bases := []string{"/srv", "/opt", "/var/www", "/home/*"}
 	for _, r := range DocRoots(ctx, s) {
@@ -113,7 +116,9 @@ func ProjectFiles(ctx context.Context, s sys.System, names ...string) (paths []s
 		}
 	}
 	set := map[string]bool{}
-	cut, denied := false, false
+	cut := false
+	closed := map[string]bool{}
+	s = sys.Base(s)
 search:
 	for _, b := range bases {
 		for _, depth := range []string{"/", "/*/", "/*/*/", "/*/*/*/"} {
@@ -123,7 +128,13 @@ search:
 				}
 				m, err := s.Glob(b + depth + n)
 				cut = cut || errors.Is(err, sys.ErrTooMany)
-				denied = denied || errors.Is(err, fs.ErrPermission)
+				if errors.Is(err, fs.ErrPermission) {
+					for _, f := range sys.ClosedFolders(err, b) {
+						if !noProjects(f) {
+							closed[f] = true
+						}
+					}
+				}
 				for _, p := range m {
 					set[p] = true
 				}
@@ -145,8 +156,12 @@ search:
 	if cut {
 		gap = fmt.Sprintf("The project folders hold more files of this kind than one check looks at (%d), so some were not checked", maxProjectFiles)
 	}
-	if gap == "" && denied {
-		gap = "The user running the scan may not open some of the project folders in /srv, /opt, /var/www, /home and the web roots, so files in them were not checked"
+	if gap == "" && len(closed) > 0 {
+		names := slices.Sorted(maps.Keys(closed))
+		if n := len(names); n > 10 {
+			names = append(names[:10], fmt.Sprintf("%d more", n-10))
+		}
+		gap = "The user running the scan may not open these folders, so project files in them were not checked: " + strings.Join(names, ", ")
 	}
 	if gap == "" {
 		gap = DocRootGap(ctx, s)
@@ -155,6 +170,12 @@ search:
 		gap = WebGaps(s)[0]
 	}
 	return out, gap
+}
+
+// noProjects reports whether a closed folder can hold no project: the program
+// folder of the containerd package, and what a file system check recovered.
+func noProjects(p string) bool {
+	return p == "/opt/containerd" || strings.HasPrefix(p, "/opt/containerd/") || filepath.Base(p) == "lost+found"
 }
 
 // maxProjectFiles bounds the files one check reads in project folders.

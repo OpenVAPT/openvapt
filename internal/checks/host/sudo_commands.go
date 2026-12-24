@@ -5,17 +5,20 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/openvapt/openvapt/internal/check"
 	"github.com/openvapt/openvapt/internal/sys"
+	"github.com/openvapt/openvapt/internal/vulndb"
 )
 
 // Judging which commands a sudo rule allows. A rule that names one program is
 // often meant as a limit, but many programs can start a shell, open any file
 // or run another program, so the limit does not hold. Only the sudoers text
-// already read by readSudoers and /etc/passwd are used.
+// already read by readSudoers, /etc/passwd and the installed version of apt
+// are used.
 
 // sudoRule is one command entry of a sudoers user specification, with the
 // aliases resolved and the run-as list and tags that apply to it.
@@ -28,6 +31,7 @@ type sudoRule struct {
 	NoExec   bool
 	SetEnv   bool
 	NoPasswd bool // the rule asks for no password
+	AptPager bool // the installed apt shows its lists in a pager
 }
 
 var (
@@ -308,6 +312,8 @@ func sudoCommandWeakness(r sudoRule) string {
 		return "git shows this in a pager, which can start a shell (add --no-pager)"
 	case aptNames[name] && !r.NoExec && aptPages.MatchString(args) && !strings.Contains(args, "--no-pager"):
 		return name + " shows this in a pager, which can start a shell"
+	case name == "apt" && r.AptPager && !r.NoExec && aptLists.MatchString(args) && !aptPagerOff.MatchString(args):
+		return "this version of apt shows its lists in a pager, which can start a shell (use apt-get, apt-cache or dpkg-query, or add -o Pager=0)"
 	case aptNames[name] && !r.NoExec && aptAsks.MatchString(args) && !aptQuiet.MatchString(args):
 		return name + " can stop at a question about a changed configuration file, which offers a shell"
 	case free && sudoReaders[name]:
@@ -328,6 +334,10 @@ var (
 	gitChanges = regexp.MustCompile(`^(-[a-z]*[dDmMcCu]|--(delete|move|copy|show-current|unset-upstream|set-upstream-to|edit-description)(=.*)?)$`)
 	aptNames   = nameSet("apt apt-get aptitude dpkg dpkg-query")
 	aptPages   = regexp.MustCompile(`(^|\s)(changelog|-l|--list)(\s|$)`)
+	// apt 2.9.18 and later show these in a pager too (private-output.cc).
+	aptLists    = regexp.MustCompile(`(^|\s)(list|search|show|showsrc|policy)(\s|$)`)
+	aptPagerOff = regexp.MustCompile(`(?i)(^|[\s:=])Pager=(0|no|false|off|without|disable)(\s|$)`)
+	aptVersion  = regexp.MustCompile(`(?m)^Package: apt\n(?:.+\n)*?Version: (\S+)`)
 	// Options that only simulate or download, or that answer the question.
 	aptQuiet = regexp.MustCompile(`--force-conf(old|new)\b|(^|\s)(-s|-d|--simulate|--just-print|--dry-run|--recon|--no-act|--download-only)(\s|$)`)
 	aptAsks  = regexp.MustCompile(`(^|\s)(upgrade|dist-upgrade|full-upgrade|safe-upgrade|install|reinstall|-i|--install|--configure)(\s|$)`)
@@ -377,10 +387,37 @@ func sudoeditWeakness(files string) string {
 		return "whoever can edit this file can give themselves root"
 	case strings.Contains(files, "*"):
 		return "the arguments hold a wildcard, which also matches spaces and further arguments"
-	case strings.ContainsAny(files, "?["):
-		return "the file name holds a wildcard, which can match files the rule does not name"
+	case slices.ContainsFunc(strings.Fields(files), canNameRootFile):
+		return "the wildcard in the file name also matches a file that decides who is root"
 	}
 	return ""
+}
+
+// rootPaths are the paths of rootFiles written out.
+var rootPaths = strings.Fields(`/root /boot /bin /sbin /lib /lib64 /usr/bin /usr/sbin /usr/lib /usr/lib64 /usr/libexec /usr/local/bin /usr/local/sbin
+	/etc/sudoers /etc/sudoers.d /etc/passwd /etc/shadow /etc/group /etc/gshadow /etc/crontab /etc/cron.d /etc/cron.hourly /etc/cron.daily
+	/etc/cron.weekly /etc/cron.monthly /etc/cron.allow /etc/cron.deny /etc/profile /etc/profile.d /etc/environment /etc/ld.so.conf /etc/ld.so.conf.d
+	/etc/ld.so.preload /etc/ld.so.cache /etc/pam.d /etc/systemd /etc/init.d`)
+
+// canNameRootFile reports whether a file name with ? or [ in it can stand for
+// one of rootPaths or something below it. Each stands for one character and
+// never for a slash. A form that is not understood counts as yes.
+func canNameRootFile(file string) bool {
+	if !strings.ContainsAny(file, "?[") {
+		return false
+	}
+	if strings.Contains(file, "[[:") {
+		return true
+	}
+	parts := strings.Split(strings.ReplaceAll(file, "[!", "[^"), "/")
+	return slices.ContainsFunc(rootPaths, func(p string) bool {
+		n := strings.Count(p, "/") + 1
+		if len(parts) < n {
+			return false
+		}
+		ok, err := path.Match(strings.Join(parts[:n], "/"), p)
+		return ok || err != nil
+	})
 }
 
 // sudoRuleWeaknesses judges every rule. A user who may run everything already
@@ -449,6 +486,17 @@ func sudoRegexRules(rules []sudoRule) []string {
 	return out
 }
 
+// aptPager reports whether the installed apt is one that opens a pager for its
+// lists. A version that is not found in the package list counts as one.
+func aptPager(ctx context.Context, s sys.System) bool {
+	text, _, ok := readText(ctx, s, "/var/lib/dpkg/status")
+	if !ok {
+		return false
+	}
+	m := aptVersion.FindStringSubmatch(text)
+	return m == nil || vulndb.DebianCompare(m[1], "2.9.18") >= 0
+}
+
 // serviceAccounts returns the system accounts (user id 1 up to uidMin) other
 // than those a person logs in with.
 func serviceAccounts(ctx context.Context, s sys.System) map[string]bool {
@@ -480,7 +528,7 @@ func init() {
 		CVSS:      "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H",
 		Summary:   "Checks sudo rules that look limited to certain commands but still give full root access.",
 		Rationale: "A rule that allows one program as root is only a limit when that program cannot do anything else. Editors open any file, pagers and database consoles start a shell, and tools such as find, tar, python or docker run whatever their arguments say. A list of forbidden commands does not help either: the sudoers manual itself warns that a user can copy an excluded program to another name. Whoever takes over such an account becomes root.",
-		Detection: "Reads /etc/sudoers and every file it includes, resolves the user, run-as and command aliases, and judges each command that may run as root. Reports ALL combined with ! exclusions; ALL given to a system account (user id below 1000); editors, and pagers or database consoles without NOEXEC; shells, interpreters, package managers, container tools and similar programs, and tools that write files, when the rule leaves their arguments open or uses * in them; tools that print files, when the arguments are open; any other * in arguments and any wildcard in a path; git subcommands that open a pager, and apt or dpkg commands that open one, or that can stop at a question offering a shell, unless NOEXEC or an option prevents it; sudoedit without a file, with a wildcard, or for a file that decides who is root, such as /etc/sudoers; a whole folder; and SETENV on a limited command. The programs come from a list in the source code, so a program that is not on it, such as one of your own, is not judged. A fixed  systemctl  or  journalctl  command is not reported, because systemd 247 and later start their pager in a mode without a shell; on an older version add --no-pager. Commands written as a regular expression are reported as Incomplete. A user or group that already has ALL is not reported again for a narrower rule. The rule text is judged as written: host lists are not evaluated, and whether a named program exists is not checked.",
+		Detection: "Reads /etc/sudoers and every file it includes, resolves the user, run-as and command aliases, and judges each command that may run as root. Reports ALL combined with ! exclusions; ALL given to a system account (user id below 1000); editors, and pagers or database consoles without NOEXEC; shells, interpreters, package managers, container tools and similar programs, and tools that write files, when the rule leaves their arguments open or uses * in them; tools that print files, when the arguments are open; any other * in arguments and any wildcard in a path; git subcommands that open a pager, and apt or dpkg commands that open one (since apt 2.9.18 also apt list, search, show and policy; the installed version is read from /var/lib/dpkg/status), or that can stop at a question offering a shell, unless NOEXEC or an option prevents it; sudoedit without a file, with a * in the file name, or for a file that decides who is root, such as /etc/sudoers, also when ? or [ ] can stand for it; a whole folder; and SETENV on a limited command. The programs come from a list in the source code, so a program that is not on it, such as one of your own, is not judged. A fixed  systemctl  or  journalctl  command is not reported, because systemd 247 and later start their pager in a mode without a shell; on an older version add --no-pager. Commands written as a regular expression are reported as Incomplete. A user or group that already has ALL is not reported again for a narrower rule. The rule text is judged as written: host lists are not evaluated, and whether a named program exists is not checked.",
 		Fix:       "Give the exact command with fixed arguments, for example  /usr/bin/systemctl restart shop.service . For editing, use sudoedit with the exact file instead of an editor. For anything that needs choices, allow a small root-owned script that checks its input. Replace  ALL, !command  lists with a list of what is allowed. Edit with visudo and test from a second session.",
 		Verify:    "sudo -l -U <user>  lists only commands with fixed arguments, and re-run this check.",
 		Refs: []check.Ref{refSudoers,
@@ -493,6 +541,9 @@ func init() {
 				return []check.Result{check.SkipR("/etc/sudoers", "Not readable (run as root for this check)")}
 			}
 			rules := v.sudoRules()
+			for i, pager := 0, aptPager(ctx, s); i < len(rules); i++ {
+				rules[i].AptPager = pager
+			}
 			if bad := sudoRuleWeaknesses(rules, serviceAccounts(ctx, s)); len(bad) > 0 {
 				return []check.Result{check.FailR("/etc/sudoers", "Sudo rules meant as a limit can give full root access", bad...)}
 			}

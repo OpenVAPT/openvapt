@@ -22,10 +22,13 @@ type Watched struct {
 	mu     sync.Mutex
 	seen   map[string]bool
 	unread []string
+	folder map[string]bool // those that a search met, not a file the check opens
 }
 
 // Watch returns s with an empty list of unread paths. Make one for each run.
-func Watch(s sys.System) *Watched { return &Watched{System: s, seen: map[string]bool{}} }
+func Watch(s sys.System) *Watched {
+	return &Watched{System: s, seen: map[string]bool{}, folder: map[string]bool{}}
+}
 
 // Unread returns the paths noted so far, in the order they were tried.
 func (w *Watched) Unread() []string {
@@ -44,7 +47,7 @@ func careful(run func(context.Context, sys.System) []Result) func(context.Contex
 
 const (
 	// mayNotOpen is the message for unread paths.
-	mayNotOpen = "The user running the scan may not open every file or folder this check looks at, so the result is not confirmed. Run the scan as root for a full answer"
+	mayNotOpen = "The user running the scan may not open every file or folder this check looks at, so the result is not confirmed. Run the scan as root for a full answer. A network or FUSE folder can stay closed even to root"
 	// notOpened starts the evidence line of a Fail that did not see everything.
 	notOpened = "Not opened, because the user running the scan may not: "
 	// notSeen follows the reason of a Skip that rests on a closed folder.
@@ -71,7 +74,7 @@ func (w *Watched) judge(rs []Result) []Result {
 			return []Result{r}
 		case r.Status != Skip:
 			return rs
-		case slices.ContainsFunc(paths, func(p string) bool { _, err := w.System.Stat(p); return err == nil }):
+		case slices.ContainsFunc(paths, func(p string) bool { _, err := w.System.Stat(p); return err == nil && !w.folder[p] }):
 			return []Result{IncompleteR(r.Target, mayNotOpen, few(paths)...)}
 		case !strings.Contains(r.Message, "root)"):
 			r.Message += notSeen
@@ -135,7 +138,14 @@ func (w *Watched) Stat(path string) (sys.FileInfo, error) {
 
 func (w *Watched) Glob(pattern string) ([]string, error) {
 	m, err := w.System.Glob(pattern)
-	w.note(pattern, err)
+	if errors.Is(err, fs.ErrPermission) {
+		for _, p := range sys.ClosedFolders(err, pattern) {
+			w.mu.Lock()
+			w.folder[p] = w.folder[p] || !w.seen[p]
+			w.mu.Unlock()
+			w.note(p, err)
+		}
+	}
 	return m, err
 }
 

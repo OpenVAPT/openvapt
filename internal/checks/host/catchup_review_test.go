@@ -221,15 +221,19 @@ func TestSudoCommandsThatOpenAPrompt(t *testing.T) {
 		"/usr/bin/git branch -a -v":                                           check.Fail, "/usr/bin/git branch -a --sort=-committerdate": check.Fail, "/usr/bin/git branch --sort refname": check.Fail,
 		"/usr/bin/git tag --sort=-creatordate": check.Fail, "/usr/bin/git tag --column": check.Fail, "/usr/bin/git branch --show-current": check.Pass,
 		"/usr/bin/git branch --unset-upstream": check.Pass, "/usr/bin/git branch -f main v1": check.Pass, "/usr/bin/dpkg-query": check.Fail, "/usr/bin/dpkg-query *": check.Fail,
-		"/usr/bin/git range-diff a b c":                check.Fail,
-		"/usr/bin/git format-patch --stdout HEAD~1":    check.Fail,
-		"/usr/bin/git format-patch -o /srv/out HEAD~1": check.Pass,
-		"/usr/bin/apt changelog bash":                  check.Fail,
-		"/usr/bin/dpkg -l":                             check.Fail,
-		"/usr/bin/dpkg-query --list":                   check.Fail,
-		"/usr/bin/dpkg --no-pager -l":                  check.Pass,
-		"NOEXEC: /usr/bin/dpkg -l":                     check.Pass,
-		"sudoedit /etc/passwd-notes":                   check.Pass,
+		"/usr/bin/git range-diff a b c":                     check.Fail,
+		"/usr/bin/git format-patch --stdout HEAD~1":         check.Fail,
+		"/usr/bin/git format-patch -o /srv/out HEAD~1":      check.Pass,
+		"/usr/bin/apt changelog bash":                       check.Fail,
+		"/usr/bin/dpkg -l":                                  check.Fail,
+		"/usr/bin/dpkg-query --list":                        check.Fail,
+		"/usr/bin/dpkg --no-pager -l":                       check.Pass,
+		"NOEXEC: /usr/bin/dpkg -l":                          check.Pass,
+		"sudoedit /etc/nginx/sites-available/shop[12].conf": check.Pass, "sudoedit /srv/app/conf?.ini": check.Pass,
+		"sudoedit /etc/[!a]asswd": check.Fail, "sudoedit /etc/sudoers.?/app": check.Fail, "sudoedit /srv/a.conf /???/x": check.Fail,
+		"sudoedit /roo?/.ssh/authorized_keys": check.Fail, "sudoedit /etc/shado[[:alpha:]]": check.Fail, "sudoedit /etc/x[ab": check.Fail,
+		"/usr/bin/git branch -vv --all": check.Fail, "/usr/bin/git branch --format=x": check.Fail, "/usr/bin/git tag --format=x": check.Fail,
+		"sudoedit /etc/passwd-notes": check.Pass,
 	} {
 		f := hygieneFake()
 		f.Files["/etc/sudoers"] = "deploy ALL=(root) " + command + "\n"
@@ -242,6 +246,47 @@ func TestSudoCommandsThatOpenAPrompt(t *testing.T) {
 type denyGlob struct{ *sys.Fake }
 
 func (denyGlob) Glob(string) ([]string, error) { return nil, fs.ErrPermission }
+
+// apt opens a pager for its lists since 2.9.18 (Debian 13, Ubuntu 25.04).
+func TestAptListsInAPager(t *testing.T) {
+	for _, c := range []struct {
+		version, command string
+		want             check.Status
+	}{
+		{"3.0.3", "/usr/bin/apt list --upgradable", check.Fail},
+		{"2.9.18", "/usr/bin/apt show bash", check.Fail},
+		{"2.8.3", "/usr/bin/apt list --upgradable", check.Pass},
+		{"3.0.3", "/usr/bin/apt -o Pager=0 list --upgradable", check.Pass},
+		{"3.0.3", "/usr/bin/apt -o Binary\\:\\:apt\\:\\:Pager=false list", check.Pass},
+		{"3.0.3", "/usr/bin/apt-cache policy bash", check.Pass},
+		{"3.0.3", "/usr/bin/apt update", check.Pass},
+		{"3.0.3", "NOEXEC: /usr/bin/apt list", check.Pass},
+		{"", "/usr/bin/apt list", check.Pass}, // no dpkg here
+	} {
+		f := &sys.Fake{Files: map[string]string{"/etc/sudoers": "deploy ALL=(root) " + c.command + "\n"}}
+		if c.version != "" {
+			f.Files["/var/lib/dpkg/status"] = "Package: apt-utils\nVersion: 9\n\nPackage: apt\nStatus: install ok installed\nVersion: " + c.version + "\n\nPackage: bash\nVersion: 5\n"
+		}
+		if r := run(t, "HOST-SUDO-004", f); r.Status != c.want {
+			t.Errorf("apt %s, %s: %s %q", c.version, c.command, r.Status, r.Evidence)
+		}
+	}
+}
+
+// A sudo rule that cannot be read may give the group member full rights already.
+func TestRootGroupWithUnreadSudoRules(t *testing.T) {
+	f := &sys.Fake{Files: map[string]string{
+		"/etc/group": "root:x:0:\nlxd:x:6:deploy\n", "/etc/passwd": "root:x:0:0::/root:/bin/sh\ndeploy:x:1000:1000::/home/deploy:/bin/sh\n",
+		"/etc/sudoers": "root ALL=(ALL) ALL\n",
+	}}
+	if r := run(t, "HOST-USR-011", f); r.Status != check.Fail {
+		t.Errorf("all rules read: %s", r.Status)
+	}
+	f.Denied = map[string]bool{"/etc/sudoers": true}
+	if r := run(t, "HOST-USR-011", f); r.Status != check.Incomplete || !strings.Contains(strings.Join(r.Evidence, " "), "deploy") {
+		t.Errorf("rules not read: %s %q", r.Status, r.Evidence)
+	}
+}
 
 func TestSudoersFolderThatCannotBeListed(t *testing.T) {
 	v := readSudoers(t.Context(), denyGlob{&sys.Fake{Files: map[string]string{"/etc/sudoers": "@includedir /etc/sudoers.d\n"}}})

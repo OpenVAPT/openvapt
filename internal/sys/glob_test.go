@@ -196,6 +196,9 @@ func TestGlobNamesAFolderItMayNotList(t *testing.T) {
 		if len(got) != 1 || !errors.Is(err, fs.ErrPermission) {
 			t.Errorf("%s: %v, %v", pat, got, err)
 		}
+		if f := ClosedFolders(err, ""); len(f) != 1 || f[0] != shut {
+			t.Errorf("%s names %q, not the closed folder", pat, f)
+		}
 	}
 	if got, err := l.Glob(root + "/open/*/a.conf"); len(got) != 1 || err != nil {
 		t.Errorf("open folder: %v, %v", got, err)

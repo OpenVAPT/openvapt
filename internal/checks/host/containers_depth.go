@@ -676,7 +676,7 @@ func init() {
 				if n > 25 {
 					mutable = append(mutable[:25], fmt.Sprintf("... and %d more", n-25))
 				}
-				return []check.Result{check.FailR("compose files", fmt.Sprintf("%d image reference(s) use a tag that can be repointed instead of a digest", n), append(mutable, notes...)...)}
+				return []check.Result{check.FailR("compose files", fmt.Sprintf("%d image reference(s) use a tag that can be repointed instead of a digest", n), append(append(mutable, unjudged...), notes...)...)}
 			case len(unjudged) > 0 || !complete:
 				sort.Strings(unjudged)
 				if !complete {

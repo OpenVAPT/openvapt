@@ -26,7 +26,7 @@ type denying struct {
 
 // rootOnly are folders that an ordinary user cannot look into on common systems.
 var rootOnly = []string{"/root/", "/etc/audit/", "/etc/polkit-1/rules.d/", "/etc/ssl/private/", "/etc/sudoers.d/",
-	"/var/lib/docker/", "/var/lib/mysql/", "/var/log/audit/", "/var/spool/cron/crontabs/"}
+	"/etc/cron.d/", "/etc/cron.daily/", "/etc/cron.hourly/", "/etc/cron.weekly/", "/etc/cron.monthly/", "/var/lib/docker/", "/var/lib/mysql/", "/var/log/audit/", "/var/spool/cron/crontabs/"}
 
 func (d *denying) under(p string) bool {
 	if d.user && (strings.HasPrefix(p, "/home/") && strings.Count(p, "/") > 2 ||
@@ -218,8 +218,15 @@ func TestDeniedWeakFileNeverPasses(t *testing.T) {
 // What an ordinary user cannot see is not a finding either.
 func TestOrdinaryUserSeesNoFalseFailure(t *testing.T) {
 	hardened := lab.Hardened()
+	// As on many cloud images: the first account is in lxd, and a rule in
+	// sudoers.d gives it everything already.
+	hardened.Files["/etc/group"] += "lxd:x:990:ubuntu\n"
+	hardened.Files["/etc/sudoers.d/90-cloud-init-users"] = "ubuntu ALL=(ALL) NOPASSWD:ALL\n"
 	for _, c := range check.All() {
 		if _, fail, _ := outcome(t, c, hardened); fail {
+			if c.ID == "HOST-USR-011" {
+				t.Error("the sudo rule of the cloud account is not counted")
+			}
 			continue
 		}
 		if _, fail, _ := outcome(t, c, &denying{Fake: hardened, user: true}); fail {
