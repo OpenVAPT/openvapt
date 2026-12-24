@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/openvapt/openvapt/internal/check"
+	"github.com/openvapt/openvapt/internal/checks/collect"
 	"github.com/openvapt/openvapt/internal/lab"
 	"github.com/openvapt/openvapt/internal/sys"
 )
@@ -130,7 +131,8 @@ func labPaths(f *sys.Fake) []string {
 		set[p] = true
 	}
 	maps.DeleteFunc(set, func(p string, _ bool) bool {
-		return !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "/proc/") || strings.HasPrefix(p, "/sys/")
+		return !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "/proc/") || strings.HasPrefix(p, "/sys/") ||
+			p == collect.LabSnapshotPath // no file of a real server
 	})
 	return slices.Sorted(maps.Keys(set))
 }
