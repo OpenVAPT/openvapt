@@ -416,7 +416,7 @@ func sudoeditWeakness(files string) string {
 	case star:
 		return "the arguments hold a wildcard, which also matches spaces and further arguments"
 	case canNameRootFile(files):
-		return "the wildcard in the file name also matches a file that decides who is root"
+		return "the wildcard in the file name can also stand for a file that decides who is root"
 	}
 	return ""
 }

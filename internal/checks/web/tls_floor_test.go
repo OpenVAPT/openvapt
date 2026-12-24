@@ -78,6 +78,27 @@ func TestApacheDotFilesNeedAPresentFile(t *testing.T) {
 	}
 }
 
+// A finding stands when only a folder that has nothing to do with it is closed.
+func TestFindingBesideAClosedFolder(t *testing.T) {
+	site := "/etc/apache2/sites-enabled/"
+	vhost := func(root string) string { return "<VirtualHost *:80>\nDocumentRoot " + root + "\n</VirtualHost>\n" }
+	f := &sys.Fake{Files: map[string]string{
+		"/etc/apache2/apache2.conf": "IncludeOptional sites-enabled/*.conf\nTraceEnable On\n",
+		site + "a.conf":             vhost("/var/www/shop"), site + "b.conf": vhost("/home/bob/web"),
+		"/var/www/shop/.git/HEAD": "x",
+	}}
+	if got, text := statusOf(t, &denied{Fake: f, path: "/home/bob/web/.git"}, "WEB-APA-010"); got != check.Fail {
+		t.Errorf("WEB-APA-010: %v\n%s", got, text)
+	}
+	f.Denied = map[string]bool{site + "b.conf": true}
+	if got, text := statusOf(t, f, "WEB-APA-002"); got != check.Fail { // TraceEnable On is seen
+		t.Errorf("WEB-APA-002: %v\n%s", got, text)
+	}
+	if got, text := statusOf(t, f, "WEB-APA-001"); got != check.Incomplete { // ServerTokens could be in b.conf
+		t.Errorf("WEB-APA-001: %v\n%s", got, text)
+	}
+}
+
 // O-012: a deny rule may sit in an include that this check does not read, so
 // WEB-APA-010 says so beside its verdict, and only then.
 func TestApacheDotFilesNamesAnUnreadInclude(t *testing.T) {

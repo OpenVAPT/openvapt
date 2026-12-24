@@ -405,8 +405,9 @@ func registerServerRule(r serverRule) {
 			if bad {
 				if c.unread() {
 					ev = append(ev, "Part of the configuration was not read, so a setting in it was not seen")
+					return []check.Result{check.UnsetR(target, r.summary, ev...)}
 				}
-				return []check.Result{check.UnsetR(target, r.summary, ev...)}
+				return []check.Result{check.FailR(target, r.summary, ev...)}
 			}
 			if c.unread() {
 				return []check.Result{check.IncompleteR(target, "Configuration input was truncated or could not be parsed, or an include was not followed (outside the folders this check reads, unreadable or past the limit); the setting could not be confirmed")}
