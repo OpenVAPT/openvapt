@@ -3,8 +3,9 @@ package engine
 import (
 	"context"
 	"io/fs"
+	"maps"
 	"path"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 
@@ -19,21 +20,41 @@ type denying struct {
 	*sys.Fake
 	file   string // may not be read
 	folder string // may not be listed or entered
+	user   bool   // an ordinary user: what only root may open is closed as well
 }
 
+// rootOnly are folders that an ordinary user cannot look into on common systems.
+var rootOnly = []string{"/root/", "/etc/audit/", "/etc/polkit-1/rules.d/", "/etc/ssl/private/", "/etc/sudoers.d/",
+	"/var/lib/docker/", "/var/lib/mysql/", "/var/log/audit/", "/var/spool/cron/crontabs/"}
+
 func (d *denying) under(p string) bool {
+	if d.user && (strings.HasPrefix(p, "/home/") && strings.Count(p, "/") > 2 ||
+		slices.ContainsFunc(rootOnly, func(f string) bool { return strings.HasPrefix(p, f) })) {
+		return true
+	}
 	return d.folder != "" && strings.HasPrefix(p, d.folder+"/")
 }
 
-func (d *denying) ReadFile(ctx context.Context, p string) (sys.ReadResult, error) {
+func (d *denying) closed(p string) bool {
 	if p == d.file || d.under(p) {
+		return true
+	}
+	if !d.user {
+		return false
+	}
+	st, known := d.Fake.Infos[p]
+	return known && !st.IsDir && st.Mode.Perm()&0o004 == 0 || slices.Contains([]string{"/etc/shadow", "/etc/gshadow", "/etc/sudoers"}, p)
+}
+
+func (d *denying) ReadFile(ctx context.Context, p string) (sys.ReadResult, error) {
+	if d.closed(p) {
 		return sys.ReadResult{}, fs.ErrPermission
 	}
 	return d.Fake.ReadFile(ctx, p)
 }
 
 func (d *denying) ReadFileNoFollow(ctx context.Context, p string) (sys.ReadResult, error) {
-	if p == d.file || d.under(p) {
+	if d.closed(p) {
 		return sys.ReadResult{}, fs.ErrPermission
 	}
 	return d.Fake.ReadFileNoFollow(ctx, p)
@@ -82,51 +103,122 @@ func (d *denying) WalkPrune(ctx context.Context, root string, n int, prune []str
 	return w, err
 }
 
+// outcome runs one check and says which kinds of result it gave. other is any
+// result that is neither Pass, Fail nor Skip.
+func outcome(t *testing.T, c *check.Check, s sys.System) (pass, fail, other bool) {
+	for _, r := range c.Run(t.Context(), s) {
+		switch r.Status {
+		case check.Pass:
+			pass = true
+		case check.Fail:
+			fail = true
+		case check.Skip:
+		default:
+			other = true
+		}
+	}
+	return pass, fail, other
+}
+
+// labPaths returns the files of a lab outside /proc and /sys, sorted.
+func labPaths(f *sys.Fake) []string {
+	set := map[string]bool{}
+	for p := range f.Files {
+		set[p] = true
+	}
+	for p := range f.Infos {
+		set[p] = true
+	}
+	maps.DeleteFunc(set, func(p string, _ bool) bool {
+		return !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "/proc/") || strings.HasPrefix(p, "/sys/")
+	})
+	return slices.Sorted(maps.Keys(set))
+}
+
 // A file or folder that the scan may not open never turns a finding into a
 // Pass: the check says Incomplete, or Skipped when it saw nothing at all.
 func TestDeniedPathNeverPasses(t *testing.T) {
+	t.Parallel()
 	base := lab.Vulnerable()
-	fails := map[string]bool{}
+	var failing []*check.Check
 	for _, c := range check.All() {
-		for _, r := range c.Run(t.Context(), base) {
-			fails[c.ID] = fails[c.ID] || r.Status == check.Fail
+		if _, fail, _ := outcome(t, c, base); fail {
+			failing = append(failing, c)
 		}
 	}
-	paths := map[string]bool{} // path -> is a folder
-	for p := range base.Files {
-		if strings.HasPrefix(p, "/proc/") || strings.HasPrefix(p, "/sys/") || !strings.HasPrefix(p, "/") {
-			continue
-		}
-		paths[p] = false
-		paths[path.Dir(p)] = true
-	}
-	for p := range base.Infos {
-		if d := path.Dir(p); d != "/" && !strings.HasPrefix(p, "/proc/") && !strings.HasPrefix(p, "/sys/") {
-			paths[d] = true
+	try := func(d *denying, what string) {
+		for _, c := range failing {
+			if pass, fail, other := outcome(t, c, d); pass && !fail && !other {
+				t.Errorf("%s passes when %s may not be opened", c.ID, what)
+			}
 		}
 	}
-	var names []string
-	for p := range paths {
-		names = append(names, p)
-	}
-	sort.Strings(names)
-	for _, p := range names {
-		d := &denying{Fake: base, file: p}
-		if paths[p] {
-			d = &denying{Fake: base, folder: p}
+	folders := map[string]bool{}
+	for _, p := range labPaths(base) {
+		if _, ok := base.Files[p]; ok {
+			try(&denying{Fake: base, file: p}, p)
 		}
-		for _, c := range check.All() {
-			if !fails[c.ID] {
+		if d := path.Dir(p); d != "/" && !folders[d] {
+			folders[d] = true
+			try(&denying{Fake: base, folder: d}, d)
+		}
+	}
+	try(&denying{Fake: base, user: true}, "what only root may open")
+}
+
+// The same with one weak file at a time on the hardened lab, where nothing
+// else is wrong that could hide a Pass.
+func TestDeniedWeakFileNeverPasses(t *testing.T) {
+	t.Parallel()
+	weak := lab.Vulnerable()
+	var clean []*check.Check
+	hardened := lab.Hardened()
+	for _, c := range check.All() {
+		if _, fail, other := outcome(t, c, hardened); !fail && !other {
+			clean = append(clean, c)
+		}
+	}
+	cases := 0
+	for _, p := range labPaths(weak) {
+		text, isFile := weak.Files[p]
+		info, hasInfo := weak.Infos[p]
+		one := lab.Hardened()
+		if isFile {
+			one.Files[p] = text
+			delete(one.Infos, p)
+		}
+		if hasInfo {
+			one.Infos[p] = info
+		}
+		for _, c := range clean {
+			if _, fail, _ := outcome(t, c, one); !fail {
 				continue
 			}
-			passed, other := false, false
-			for _, r := range c.Run(t.Context(), d) {
-				passed = passed || r.Status == check.Pass
-				other = other || r.Status != check.Pass && r.Status != check.Skip
+			cases++
+			for _, d := range []*denying{{Fake: one, file: p}, {Fake: one, folder: path.Dir(p)}} {
+				if d.file != "" && !isFile || d.folder == "/" {
+					continue
+				}
+				if pass, fail, other := outcome(t, c, d); pass && !fail && !other {
+					t.Errorf("%s passes when the weak %s may not be opened (folder %q)", c.ID, p, d.folder)
+				}
 			}
-			if passed && !other {
-				t.Errorf("%s passes when %s may not be opened", c.ID, p)
-			}
+		}
+	}
+	if cases < 100 {
+		t.Errorf("only %d weak files made a check fail; this test is not looking at enough", cases)
+	}
+}
+
+// What an ordinary user cannot see is not a finding either.
+func TestOrdinaryUserSeesNoFalseFailure(t *testing.T) {
+	hardened := lab.Hardened()
+	for _, c := range check.All() {
+		if _, fail, _ := outcome(t, c, hardened); fail {
+			continue
+		}
+		if _, fail, _ := outcome(t, c, &denying{Fake: hardened, user: true}); fail {
+			t.Errorf("%s fails on the hardened lab only because the scan is not run as root", c.ID)
 		}
 	}
 }

@@ -162,7 +162,8 @@ func init() {
 		Refs:      []check.Ref{{Title: "Docker documentation, Packet filtering and firewalls", URL: "https://docs.docker.com/engine/network/packet-filtering-firewalls/"}, refNIST41},
 		Standards: check.Standards{CWE: []string{"CWE-923", "CWE-1327"}, OWASP: []string{"A02:2025"}, NIST: []string{"SC-7", "CM-7"}, CISTopic: "Filter container traffic"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
-			fw := collect.ReadFirewall(ctx, s)
+			// Without Docker, the closed iptables files say nothing (sys.Base).
+			fw := collect.ReadFirewall(ctx, sys.Base(s))
 			if fw.DockerUnread {
 				return []check.Result{check.IncompleteR("iptables", "Docker is on this machine, but its iptables chains could not be read (run as root)")}
 			}

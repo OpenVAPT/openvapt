@@ -368,5 +368,5 @@ func dotPaths(ctx context.Context, s sys.System) (present, unread []string) {
 			present = append(present, m...)
 		}
 	}
-	return present, w.Unread
+	return present, w.Unread()
 }

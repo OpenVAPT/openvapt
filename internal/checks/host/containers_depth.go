@@ -394,10 +394,13 @@ func init() {
 		Standards: check.Standards{CWE: []string{"CWE-250"}, NIST: []string{"AC-6", "SC-39"}, CISTopic: "CIS Docker Benchmark 2.18 (run the daemon in rootless mode)"},
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			_, installed, _ := readDaemonMore(ctx, s)
-			var hints []string
+			var hints, closed []string
 			for _, pat := range []string{"/run/user/*/docker.sock", "/home/*/.config/docker/daemon.json", "/home/*/.config/systemd/user/docker.service", "/root/.config/docker/daemon.json"} {
-				m, _ := s.Glob(pat)
+				m, err := s.Glob(pat)
 				hints = append(hints, m...)
+				if errors.Is(err, fs.ErrPermission) {
+					closed = append(closed, pat)
+				}
 			}
 			for _, p := range []string{"/run/user/1000/docker.sock", "/usr/bin/dockerd-rootless.sh"} {
 				if _, err := s.Stat(p); err == nil {
@@ -410,6 +413,9 @@ func init() {
 			}
 			if !installed {
 				return []check.Result{check.SkipR("docker", "Docker is not installed")}
+			}
+			if len(closed) > 0 {
+				return []check.Result{check.IncompleteR("docker", "The system Docker daemon is installed, and whether a user also runs a rootless one could not be seen", closed...)}
 			}
 			return []check.Result{check.FailR("docker", "Docker runs as the root daemon only; rootless mode is not in use")}
 		},
@@ -576,7 +582,7 @@ func init() {
 		Verify:    "grep -E 'tcp_address|tcp_tls' /etc/containerd/config.toml ; grep -E 'seccomp_profile|^label|apparmor_profile' /etc/containers/containers.conf",
 		Refs:      []check.Ref{refContainerdOps, refPodmanConf, refNIST190},
 		Standards: check.Standards{CWE: []string{"CWE-306", "CWE-1188"}, NIST: []string{"AC-3", "SC-8", "CM-6"}},
-		Run: check.Careful(func(ctx context.Context, s sys.System) []check.Result {
+		Run: func(ctx context.Context, s sys.System) []check.Result {
 			var out []check.Result
 			if t, _, ok := readText(ctx, s, "/etc/containerd/config.toml"); ok {
 				v := tomlValues(t)
@@ -614,7 +620,7 @@ func init() {
 				return []check.Result{check.SkipR("containerd/podman", "No containerd or Podman configuration found")}
 			}
 			return out
-		}),
+		},
 	})
 
 	check.Register(&check.Check{

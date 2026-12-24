@@ -361,7 +361,7 @@ func init() {
 			{Title: "rsyncd.conf(5)", URL: "https://download.samba.org/pub/rsync/rsyncd.conf.5"},
 		},
 		Standards: check.Standards{CWE: []string{"CWE-306", "CWE-732"}, OWASP: []string{"A01:2025", "A07:2025"}, NIST: []string{"AC-3", "IA-2", "SC-7"}, CISTopic: "Restrict file transfer services to named users and hosts"},
-		Run:       check.Careful(rsyncRun),
+		Run:       rsyncRun,
 	})
 	check.Register(&check.Check{
 		ID:        "NET-SVC-007",
@@ -381,6 +381,6 @@ func init() {
 			{Title: "xrdp.ini(5), crypt_level", URL: "https://manpages.debian.org/bookworm/xrdp/xrdp.ini.5.en.html"},
 		},
 		Standards: check.Standards{CWE: []string{"CWE-306", "CWE-326"}, OWASP: []string{"A07:2025", "A04:2025"}, NIST: []string{"AC-17", "IA-2", "SC-8"}, CISTopic: "Require authentication and encryption for remote desktop access"},
-		Run:       withUnitsGap(check.Careful(remoteDesktopRun)),
+		Run:       withUnitsGap(remoteDesktopRun),
 	})
 }

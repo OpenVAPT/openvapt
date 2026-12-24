@@ -91,6 +91,7 @@ type discovered struct {
 func Sites(ctx context.Context, s sys.System) []Site { return discover(ctx, s).sites }
 
 func discover(ctx context.Context, s sys.System) discovered {
+	s = sys.Base(s)
 	v, _ := cache.LoadOrStore(s, &siteScan{turn: make(chan struct{}, 1), got: map[collect.WebTarget]fetched{}})
 	scan := v.(*siteScan)
 	select {

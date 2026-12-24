@@ -496,17 +496,16 @@ func init() {
 			for _, f := range files {
 				paths = append(paths, f.path)
 			}
-			w := check.Watch(s)
-			return w.Judge(withUnread(perFile(paths, func(p string) []string {
+			return withUnread(perFile(paths, func(p string) []string {
 				dir := filepath.Dir(p)
 				var bad []string
 				for _, sub := range []string{"storage", "storage/logs", "storage/framework", "bootstrap/cache", "var/cache", "var/log"} {
-					if st, err := w.Stat(dir + "/" + sub); err == nil && st.Mode.Perm()&0o002 != 0 {
+					if st, err := s.Stat(dir + "/" + sub); err == nil && st.Mode.Perm()&0o002 != 0 {
 						bad = append(bad, fmt.Sprintf("%04o %s", st.Mode.Perm(), dir+"/"+sub))
 					}
 				}
 				return bad
-			}, "Framework cache or storage folders are world-writable", "No Laravel or Symfony projects found"), unread))
+			}, "Framework cache or storage folders are world-writable", "No Laravel or Symfony projects found"), unread)
 		},
 	})
 }

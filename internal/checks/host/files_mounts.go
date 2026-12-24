@@ -337,7 +337,7 @@ func init() {
 		Verify:    "find /var /home /opt /srv /usr/local -xdev -type d -perm -0002 ! -perm -1000  should print nothing.",
 		Refs:      []check.Ref{{Title: "chmod(1), Linux man-pages (restricted deletion flag)", URL: "https://man7.org/linux/man-pages/man1/chmod.1.html"}, refNIST800123},
 		Standards: check.Standards{CWE: []string{"CWE-732", "CWE-377"}, NIST: []string{"AC-3", "CM-6"}, CISTopic: "Sticky bit on world-writable directories (CIS Controls v8.1 3.3)"},
-		Run: check.Careful(func(_ context.Context, s sys.System) []check.Result {
+		Run: func(_ context.Context, s sys.System) []check.Result {
 			var bad []string
 			seen := 0
 			for _, root := range []string{"/var", "/home", "/opt", "/srv", "/usr/local"} {
@@ -356,7 +356,7 @@ func init() {
 				return []check.Result{check.IncompleteR("filesystem", "No directories could be listed")}
 			}
 			return []check.Result{check.PassR("filesystem", fmt.Sprintf("No world-writable directories without the sticky bit among %d checked", seen))}
-		}),
+		},
 	})
 
 	check.Register(&check.Check{

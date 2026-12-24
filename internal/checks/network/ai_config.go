@@ -254,8 +254,7 @@ func aiConfigRun(ctx context.Context, s sys.System) []check.Result {
 			res = append(res, check.PassR(d.Where, "The AI service settings found here keep access control on"))
 		}
 	}
-	w := check.Watch(s)
-	if fs := collect.ReadConfigs(ctx, w, qdrantFiles...); len(fs) > 0 {
+	if fs := collect.ReadConfigs(ctx, s, qdrantFiles...); len(fs) > 0 {
 		bad, notes := qdrantFindings(fs, defs)
 		switch {
 		case len(bad) > 0:
@@ -269,7 +268,7 @@ func aiConfigRun(ctx context.Context, s sys.System) []check.Result {
 	if len(res) == 0 {
 		res = []check.Result{check.SkipR("AI service configuration", "No Ollama, Open WebUI, Qdrant, Weaviate or model server configuration was found")}
 	}
-	return w.Judge(res)
+	return res
 }
 
 // ---------- MCP ----------

@@ -209,7 +209,7 @@ func init() {
 			more, _ := s.Glob("/home/*/.ssh/authorized_keys")
 			sort.Strings(more)
 			files = append(files, more...)
-			var bad []string
+			var bad, gaps []string
 			seen := 0
 			for _, p := range files {
 				// sshd judges the file a link resolves to, so do the same.
@@ -228,7 +228,7 @@ func init() {
 				}
 				t, _, ok := readText(ctx, s, p)
 				if !ok {
-					bad = append(bad, p+" could not be read")
+					gaps = append(gaps, p)
 					continue
 				}
 				open := 0
@@ -250,6 +250,9 @@ func init() {
 			}
 			if len(bad) > 0 {
 				return []check.Result{check.FailR("authorized_keys", "SSH authorized keys lack restrictions or protection", bad...)}
+			}
+			if len(gaps) > 0 {
+				return []check.Result{check.IncompleteR("authorized_keys", "The options of root's keys could not be read in full", gaps...)}
 			}
 			return []check.Result{check.PassR("authorized_keys", fmt.Sprintf("%d authorized_keys file(s) are protected and root keys carry restrictions", seen))}
 		},

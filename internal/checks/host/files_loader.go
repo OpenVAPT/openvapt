@@ -73,7 +73,7 @@ func init() {
 		Verify:    "cat /etc/ld.so.preload  prints nothing or the file is absent;  stat -c '%a %U %n' /etc/ld.so.conf /etc/ld.so.conf.d /etc/ld.so.conf.d/*  shows root and no group or other write bit.",
 		Refs:      []check.Ref{refLdSo, refATT1574},
 		Standards: check.Standards{CWE: []string{"CWE-427", "CWE-732"}, NIST: []string{"SI-7", "CM-5", "AC-6"}, CISTopic: "Protect the dynamic loader configuration (CIS Controls v8.1 3.3)"},
-		Run: check.Careful(func(ctx context.Context, s sys.System) []check.Result {
+		Run: func(ctx context.Context, s sys.System) []check.Result {
 			var bad []string
 			incomplete := false
 			seen := 0
@@ -173,7 +173,7 @@ func init() {
 				return []check.Result{check.SkipR("ld.so", "No dynamic loader configuration or library folder was found")}
 			}
 			return []check.Result{check.PassR("ld.so", fmt.Sprintf("No preloaded library; %d loader file(s) and folder(s) are owned by root and not writable by others", seen), notes...)}
-		}),
+		},
 	})
 }
 

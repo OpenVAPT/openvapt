@@ -165,6 +165,7 @@ func Register(c *Check) {
 	if len(c.Refs) == 0 {
 		panic(fmt.Sprintf("check %q must cite at least one reference", c.ID))
 	}
+	c.Run = careful(c.Run)
 	_, file, _, _ := runtime.Caller(1)
 	if i := strings.Index(file, "/internal/checks/"); i >= 0 {
 		c.SourceFile = file[i+1:]

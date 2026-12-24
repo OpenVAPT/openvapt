@@ -386,3 +386,17 @@ func TestFolderThatDoesNotExist(t *testing.T) {
 		t.Errorf("HOST-FS-003 with a linked /etc: %s", r.Status)
 	}
 }
+
+// A closed home folder beside a sound authorized_keys file is not a Pass, and
+// root's keys that could not be read are not a finding.
+func TestAuthorizedKeysBehindAClosedFolder(t *testing.T) {
+	const root = "/root/.ssh/authorized_keys"
+	f := &sys.Fake{
+		Files:  map[string]string{"/home/a/.ssh/authorized_keys": "x\n"},
+		Infos:  map[string]sys.FileInfo{"/home/a/.ssh/authorized_keys": {Path: "/home/a/.ssh/authorized_keys", Mode: 0o600}, root: {Path: root, Mode: 0o600}},
+		Denied: map[string]bool{root: true},
+	}
+	if r := check.Get("HOST-SSH-013").Run(t.Context(), f); len(r) != 1 || r[0].Status != check.Incomplete {
+		t.Errorf("got %+v, want Incomplete", r)
+	}
+}

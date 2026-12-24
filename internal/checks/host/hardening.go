@@ -344,7 +344,7 @@ func registerHardening() {
 		Verify:    "ls /var/run/reboot-required  should not exist after the reboot.",
 		Refs:      []check.Ref{{Title: "NIST SP 800-40 Rev. 4", URL: "https://csrc.nist.gov/pubs/sp/800/40/r4/final"}},
 		Standards: check.Standards{CWE: []string{"CWE-1104"}, NIST: []string{"SI-2"}},
-		Run: check.Careful(func(ctx context.Context, s sys.System) []check.Result {
+		Run: func(ctx context.Context, s sys.System) []check.Result {
 			if _, err := s.Stat("/var/run/reboot-required"); err == nil {
 				ev := []string{"/var/run/reboot-required exists"}
 				if t, _, ok := readText(ctx, s, "/var/run/reboot-required.pkgs"); ok {
@@ -356,7 +356,7 @@ func registerHardening() {
 				return []check.Result{check.SkipR("reboot", "Reboot-required marker is a Debian/Ubuntu feature")}
 			}
 			return []check.Result{check.PassR("reboot", "No reboot is pending")}
-		}),
+		},
 	})
 
 	check.Register(&check.Check{

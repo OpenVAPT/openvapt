@@ -322,7 +322,7 @@ func init() {
 		Verify:    "stat -c '%a %U:%G %n' /etc/sudoers /etc/sudoers.d /etc/sudoers.d/*  shows root and no group or other write bit;  visudo -c  reports the files as parsed OK.",
 		Refs:      []check.Ref{refSudoers, {Title: "MITRE ATT&CK T1548.003, Abuse Elevation Control Mechanism: Sudo and Sudo Caching", URL: "https://attack.mitre.org/techniques/T1548/003/"}},
 		Standards: check.Standards{CWE: []string{"CWE-732"}, NIST: []string{"AC-3", "AC-6", "CM-5"}, CISTopic: "Sudo configuration file permissions (CIS Controls v8.1 5.4)"},
-		Run: check.Careful(func(_ context.Context, s sys.System) []check.Result {
+		Run: func(_ context.Context, s sys.System) []check.Result {
 			paths := []string{"/etc/sudoers", "/etc/sudoers.d"}
 			more, _ := s.Glob("/etc/sudoers.d/*")
 			sort.Strings(more)
@@ -349,6 +349,6 @@ func init() {
 				return []check.Result{check.FailR("/etc/sudoers", "sudoers files can be changed by non-root users", bad...)}
 			}
 			return []check.Result{check.PassR("/etc/sudoers", fmt.Sprintf("%d sudoers path(s) are owned by root and not writable by others", seen))}
-		}),
+		},
 	})
 }

@@ -174,7 +174,7 @@ func init() {
 		Verify:    "stat -c '%a %U %n' /root/.ssh /home/*/.ssh /root/.ssh/id_* /home/*/.ssh/id_*  shows 700 for folders and 600 for private keys.",
 		Refs:      []check.Ref{refSSHManual, refNISTIR7966},
 		Standards: check.Standards{CWE: []string{"CWE-732", "CWE-522"}, NIST: []string{"IA-5", "AC-3", "AC-6"}, CISTopic: "SSH key management and file permissions"},
-		Run: check.Careful(func(_ context.Context, s sys.System) []check.Result {
+		Run: func(_ context.Context, s sys.System) []check.Result {
 			dirs := []string{"/root/.ssh"}
 			more, _ := s.Glob("/home/*/.ssh")
 			sort.Strings(more)
@@ -217,6 +217,6 @@ func init() {
 				return append(cut, check.FailR("~/.ssh", "User SSH folders or private keys are open to other users", bad...))
 			}
 			return append(cut, check.PassR("~/.ssh", fmt.Sprintf("%d SSH folder(s) and %d private key file(s) are private to their owners", seenDirs, seenKeys)))
-		}),
+		},
 	})
 }

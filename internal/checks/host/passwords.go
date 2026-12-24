@@ -297,7 +297,7 @@ func init() {
 		Verify:    "grep '^+' /etc/passwd /etc/shadow /etc/group  should print nothing.",
 		Refs:      []check.Ref{{Title: "nsswitch.conf(5), Linux man-pages (compat mode)", URL: "https://man7.org/linux/man-pages/man5/nsswitch.conf.5.html"}},
 		Standards: check.Standards{CWE: []string{"CWE-288"}, NIST: []string{"IA-2", "CM-7"}, CISTopic: "No legacy + entries"},
-		Run: check.Careful(func(ctx context.Context, s sys.System) []check.Result {
+		Run: func(ctx context.Context, s sys.System) []check.Result {
 			var bad []string
 			for _, p := range []string{"/etc/passwd", "/etc/shadow", "/etc/group"} {
 				text, _, ok := readText(ctx, s, p)
@@ -314,7 +314,7 @@ func init() {
 				return []check.Result{check.FailR("account files", "Legacy NIS '+' entries found", bad...)}
 			}
 			return []check.Result{check.PassR("account files", "No legacy NIS entries")}
-		}),
+		},
 	})
 
 	check.Register(&check.Check{
@@ -328,7 +328,7 @@ func init() {
 		Verify:    "Re-run this check; no files should be listed.",
 		Refs:      []check.Ref{{Title: "MITRE ATT&CK T1552.001, Unsecured Credentials: Credentials In Files", URL: "https://attack.mitre.org/techniques/T1552/001/"}},
 		Standards: check.Standards{CWE: []string{"CWE-256", "CWE-290"}, NIST: []string{"IA-5", "CM-6"}, CISTopic: "No .rhosts, .netrc files"},
-		Run: check.Careful(func(ctx context.Context, s sys.System) []check.Result {
+		Run: func(ctx context.Context, s sys.System) []check.Result {
 			text, _, ok := readText(ctx, s, "/etc/passwd")
 			if !ok {
 				return []check.Result{check.SkipR("/etc/passwd", "Not readable")}
@@ -349,7 +349,7 @@ func init() {
 				return []check.Result{check.FailR("home directories", "Insecure trust or credential files found", bad...)}
 			}
 			return []check.Result{check.PassR("home directories", "No .rhosts, .shosts or .netrc files")}
-		}),
+		},
 	})
 }
 

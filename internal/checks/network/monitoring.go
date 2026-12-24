@@ -203,7 +203,7 @@ func init() {
 			{Title: "OpenSearch Documentation, Disabling and Enabling the Security Plugin", URL: "https://docs.opensearch.org/latest/security/configuration/disable-enable-security/"},
 		},
 		Standards: check.Standards{CWE: []string{"CWE-306", "CWE-1392"}, OWASP: []string{"A07:2025", "A02:2025"}, NIST: []string{"IA-2", "AC-3", "SC-7", "AC-17"}, CISTopic: "Require authentication for administrative and code execution interfaces"},
-		Run:       withUnitsGap(check.Careful(monitoringRun)),
+		Run:       withUnitsGap(monitoringRun),
 	})
 }
 

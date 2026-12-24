@@ -4,63 +4,105 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"path"
 	"slices"
+	"strings"
+	"sync"
 
 	"github.com/openvapt/openvapt/internal/sys"
 )
 
 // Watched is a System that notes each path the user running the scan may not
-// open, so that a check does not say Pass without having seen it.
+// open, so that a check does not say Pass without having seen it. Register
+// wraps every check in one. Shared readers that keep an answer for the whole
+// scan work on sys.Base and report what they could not read themselves, and a
+// check to which an unread path does not matter reads it through sys.Base too.
 type Watched struct {
 	sys.System
-	Unread []string
+	mu     sync.Mutex
+	seen   map[string]bool
+	unread []string
 }
 
 // Watch returns s with an empty list of unread paths. Make one for each run.
-func Watch(s sys.System) *Watched { return &Watched{System: s} }
+func Watch(s sys.System) *Watched { return &Watched{System: s, seen: map[string]bool{}} }
 
-// Careful wraps the Run function of a check whose paths all matter to it.
-func Careful(run func(context.Context, sys.System) []Result) func(context.Context, sys.System) []Result {
+// Unread returns the paths noted so far, in the order they were tried.
+func (w *Watched) Unread() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.unread)
+}
+
+// careful wraps the Run function of a check (see Watched).
+func careful(run func(context.Context, sys.System) []Result) func(context.Context, sys.System) []Result {
 	return func(ctx context.Context, s sys.System) []Result {
 		w := Watch(s)
-		return w.Judge(run(ctx, w))
+		return w.judge(run(ctx, w))
 	}
 }
 
-// mayNotOpen is the message for the paths in Watched.Unread.
-const mayNotOpen = "The user running the scan may not open every file or folder this check looks at, so the result is not confirmed. Run the scan as root for a full answer"
+const (
+	// mayNotOpen is the message for unread paths.
+	mayNotOpen = "The user running the scan may not open every file or folder this check looks at, so the result is not confirmed. Run the scan as root for a full answer"
+	// notSeen follows the reason of a Skip that rests on a closed folder.
+	notSeen = " (or not visible without root)"
+)
 
-// Judge adds the unread paths to the results of a check. A single Pass becomes
-// Incomplete and a Fail stands. Among results for several targets, the unread
-// paths are one more result. A Skip stays unless an unread path does exist.
-func (w *Watched) Judge(rs []Result) []Result {
-	if len(w.Unread) == 0 {
+// judge adds the unread paths to the results of a check. A single Pass becomes
+// Incomplete and a Fail stands. Among results for several targets, the paths
+// that no Incomplete names yet are one more result. A Skip becomes Incomplete
+// when an unread path does exist, and otherwise says that not all was visible.
+func (w *Watched) judge(rs []Result) []Result {
+	paths := w.Unread()
+	if len(paths) == 0 || len(rs) == 0 {
 		return rs
 	}
-	paths := w.Unread
-	if len(paths) > 20 {
-		paths = append(slices.Clone(paths[:20]), "and more")
-	}
 	if len(rs) == 1 {
+		r := rs[0]
 		switch {
-		case rs[0].Status == Pass:
-			return []Result{IncompleteR(rs[0].Target, mayNotOpen, append(slices.Clone(paths), rs[0].Evidence...)...)}
-		case rs[0].Status != Skip:
+		case r.Status == Pass:
+			return []Result{IncompleteR(r.Target, mayNotOpen, append(few(paths), r.Evidence...)...)}
+		case r.Status != Skip:
 			return rs
-		case !slices.ContainsFunc(w.Unread, func(p string) bool { _, err := w.System.Stat(p); return err == nil }):
-			return rs
+		case slices.ContainsFunc(paths, func(p string) bool { _, err := w.System.Stat(p); return err == nil }):
+			return []Result{IncompleteR(r.Target, mayNotOpen, few(paths)...)}
+		case !strings.Contains(r.Message, "root)"):
+			r.Message += notSeen
 		}
-		return []Result{IncompleteR(rs[0].Target, mayNotOpen, paths...)}
+		return []Result{r}
 	}
-	return append(slices.Clone(rs), IncompleteR("files", mayNotOpen, paths...))
+	paths = slices.DeleteFunc(paths, func(p string) bool {
+		return slices.ContainsFunc(rs, func(r Result) bool {
+			return r.Status == Incomplete && (r.Target == p || slices.Contains(r.Evidence, p))
+		})
+	})
+	if len(paths) == 0 {
+		return rs
+	}
+	return append(slices.Clone(rs), IncompleteR("files", mayNotOpen, few(paths)...))
+}
+
+// few shortens a long list of paths for a report.
+func few(paths []string) []string {
+	if len(paths) > 20 {
+		return append(slices.Clone(paths[:20]), "and more")
+	}
+	return paths
 }
 
 // Unwrap returns the System below, which is the one that caches belong to.
 func (w *Watched) Unwrap() sys.System { return w.System }
 
 func (w *Watched) note(path string, err error) {
-	if errors.Is(err, fs.ErrPermission) && !slices.Contains(w.Unread, path) {
-		w.Unread = append(w.Unread, path)
+	if !errors.Is(err, fs.ErrPermission) {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.seen[path] {
+		w.seen[path] = true
+		w.unread = append(w.unread, path)
 	}
 }
 
@@ -86,4 +128,16 @@ func (w *Watched) Glob(pattern string) ([]string, error) {
 	m, err := w.System.Glob(pattern)
 	w.note(pattern, err)
 	return m, err
+}
+
+func (w *Watched) StatIn(root, rel string) (sys.FileInfo, error) {
+	st, err := w.System.StatIn(root, rel)
+	w.note(path.Join(root, rel), err)
+	return st, err
+}
+
+func (w *Watched) FileCaps(path string) ([]byte, error) {
+	b, err := w.System.FileCaps(path)
+	w.note(path, err)
+	return b, err
 }
