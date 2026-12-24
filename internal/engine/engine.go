@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -150,16 +151,19 @@ func Run(ctx context.Context, s sys.System, o Options) *report.Report {
 		Scan: report.Scan{
 			Started:  started,
 			Finished: time.Now().UTC(),
-			Host:     host,
-			OS:       osr["PRETTY_NAME"],
+			Host:     visible(host),
+			OS:       visible(osr["PRETTY_NAME"]),
 			AsRoot:   os.Geteuid() == 0,
 			Checks:   len(checks),
-			Sites:    collect.VHosts(s),
+			Sites:    slices.Clone(collect.VHosts(s)), // the original is shared
 		},
 		Findings:    findings,
 		Methodology: report.Methodology,
 		Limitations: limitations(ctr),
 		Disclaimer:  report.Disclaimer,
+	}
+	for i, site := range r.Scan.Sites {
+		r.Scan.Sites[i] = visible(site)
 	}
 	if o.Inventory {
 		r.Inventory = inventory(ctx, s, osr, o.Timeout)

@@ -53,7 +53,7 @@ All notable changes are documented here. This project follows Semantic Versionin
 - HOST-PKG-005 took a Red Hat 8.10 kernel such as 4.18.0-553.el8_10 for newer than 4.18.0-553.16.1.el8_10, and a Debian 13 kernel 6.12.94+deb13 for newer than 6.12.100+deb13, so it did not ask for a restart.
 - HOST-PKG-002 and HOST-PKG-003 no longer judge an apt source entry with `Enabled: no`.
 - Development packages in `composer.lock` were never compared with the known vulnerabilities.
-- On a server that keeps the previous kernel, the flaws of the old one were listed as if the update had not been installed. When the newest installed kernel is the one running, the old one is now only noted. Otherwise HOST-CVE-001 and HOST-CVE-004 sum up its flaws in one line, which names the newer version and says to restart or to remove the old one, and HOST-CVE-002 says so beside each known exploited one.
+- On a server that keeps the previous kernel, the flaws of the old one were listed as if the update had not been installed. When the running kernel replaced it and no newer version of that package is installed, the old one is now only noted. Otherwise HOST-CVE-001 and HOST-CVE-004 sum up its flaws in one line, which names the newer version and says to restart or to remove the old one, and HOST-CVE-002 says so beside each known exploited one.
 - Text in a file that is included inside an Apache `<VirtualHost>` or nginx `server` block now counts for that block. Before, such a file with `SSLEngine on` made the Apache main server look like an HTTPS site, and a name in it was taken as the main server's name.
 
 ### Security

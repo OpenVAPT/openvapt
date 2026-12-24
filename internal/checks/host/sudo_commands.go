@@ -322,7 +322,7 @@ func sudoCommandWeakness(r sudoRule) string {
 // when the rule fixes every argument.
 var (
 	gitShows = nameSet("log diff show blame annotate shortlog reflog grep help whatchanged")
-	gitLists = regexp.MustCompile(`^(branch|tag)(\s+(-l|--list|-a|-r|-v|-vv)\b.*)?$|^config\s.*(-l|--list|--get-regexp)\b|^config\s+list\b`)
+	gitLists = regexp.MustCompile(`^(branch|tag)(\s+(-[larvn]\S*|--(list|all|remotes|verbose|contains|merged|no-merged|sort|points-at|format|column)\b).*)?$|^config\s(.*\s)?(-l|--list|--get\S*)(\s|$)|^config\s+(list|get)\b|^stash\s+(list|show)\b`)
 	aptNames = nameSet("apt apt-get aptitude dpkg")
 	// Options that only simulate or download, or that answer the question.
 	aptQuiet = regexp.MustCompile(`--force-conf(old|new)\b|(^|\s)(-s|-d|--simulate|--just-print|--dry-run|--recon|--no-act|--download-only)(\s|$)`)
@@ -338,6 +338,8 @@ func gitPages(args string) bool {
 		switch f[0] {
 		case "--no-pager", "-P":
 			return false
+		case "--paginate", "-p":
+			return true
 		case "-C", "-c", "--git-dir", "--work-tree", "--namespace": // with a value
 			f = f[1:]
 		}
