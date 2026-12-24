@@ -227,15 +227,18 @@ func (v sudoersView) sudoRules() []sudoRule {
 }
 
 // sudoRunsAsRoot reads the "(users : groups)" part of a rule. An empty user
-// list runs as the caller, so it does not give root's user id.
+// list runs as the caller, so it does not give root's user id. As in sudo, the
+// last entry that matches decides.
 func sudoRunsAsRoot(runas string, aliases map[string][]string) bool {
 	users, _, _ := strings.Cut(runas, ":")
+	root := false
 	for _, u := range expandSudo(splitSudoers(users, ','), "Runas_Alias", aliases, 0) {
-		if u == "ALL" || u == "root" || u == "#0" {
-			return true
+		name := strings.TrimLeft(u, "! ")
+		if name == "ALL" || name == "root" || name == "#0" {
+			root = strings.Count(u[:len(u)-len(name)], "!")%2 == 0
 		}
 	}
-	return false
+	return root
 }
 
 func nameSet(names string) map[string]bool {

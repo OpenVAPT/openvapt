@@ -634,6 +634,9 @@ func init() {
 			for _, p := range paths {
 				r, err := sys.ReadFileNoFollow(ctx, s, p)
 				if err != nil {
+					if !collect.Absent(s, p) {
+						unjudged = append(unjudged, p+": could not be read, or is a symbolic link, which is not followed")
+					}
 					continue
 				}
 				if !r.Complete {

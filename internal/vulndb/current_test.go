@@ -32,7 +32,7 @@ func TestStreamDecidesBeforeLeadingNumber(t *testing.T) {
 			t.Errorf("%s: %d matches, want %d", c.name, got, c.want)
 		}
 	}
-	if v := FixedVersion(adv(fix, "container-tools:rhel8").Advisories[0], eco, "podman", "0:3.3.1-9.module+el8.5.0+1+a", "container-tools:rhel8"); v != fix {
+	if v, _ := FixedVersion(adv(fix, "container-tools:rhel8").Advisories[0], eco, "podman", "0:3.3.1-9.module+el8.5.0+1+a", "container-tools:rhel8"); v != fix {
 		t.Errorf("fixed version %q", v)
 	}
 }

@@ -172,8 +172,11 @@ func init() {
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			var bad []string
 			total, complete, seen := 0, true, false
-			for _, root := range []string{"/usr/local", "/opt", "/srv", "/var/www", "/home", "/root", "/usr/bin", "/usr/sbin"} {
+			var links []string
+			roots := []string{"/usr/local", "/opt", "/srv", "/var/www", "/home", "/root", "/usr/bin", "/usr/sbin"}
+			for _, root := range roots {
 				w, err := s.Walk(ctx, root, 20000)
+				links = append(links, linkedAway(s, w, root, roots)...)
 				if err != nil {
 					if !errors.Is(err, fs.ErrNotExist) {
 						complete = false
@@ -198,8 +201,8 @@ func init() {
 				}
 				return []check.Result{check.FailR("filesystem", fmt.Sprintf("%d world-writable file(s) found", len(bad)), bad...)}
 			}
-			if !seen || !complete {
-				return []check.Result{check.IncompleteR("filesystem", fmt.Sprintf("Filesystem walk was partial after %d files", total))}
+			if !seen || !complete || len(links) > 0 {
+				return []check.Result{check.IncompleteR("filesystem", fmt.Sprintf("Filesystem walk was partial after %d files", total), links...)}
 			}
 			return []check.Result{check.PassR("filesystem", fmt.Sprintf("No world-writable files among %d checked", total))}
 		},
@@ -228,8 +231,11 @@ func init() {
 			remote := nssRemoteSources(ctx, s)
 			var bad []string
 			total, complete, seen := 0, true, false
-			for _, root := range []string{"/etc", "/usr/local", "/opt", "/srv", "/var/www", "/home", "/root"} {
+			var links []string
+			roots := []string{"/etc", "/usr/local", "/opt", "/srv", "/var/www", "/home", "/root"}
+			for _, root := range roots {
 				w, err := s.Walk(ctx, root, 20000)
+				links = append(links, linkedAway(s, w, root, roots)...)
 				if err != nil {
 					if !errors.Is(err, fs.ErrNotExist) {
 						complete = false
@@ -263,8 +269,8 @@ func init() {
 				}
 				return []check.Result{check.FailR("filesystem", fmt.Sprintf("%d file(s) have an unknown owner or group", len(bad)), bad...)}
 			}
-			if !seen || !complete {
-				return []check.Result{check.IncompleteR("filesystem", fmt.Sprintf("Filesystem walk was partial after %d files", total))}
+			if !seen || !complete || len(links) > 0 {
+				return []check.Result{check.IncompleteR("filesystem", fmt.Sprintf("Filesystem walk was partial after %d files", total), links...)}
 			}
 			return []check.Result{check.PassR("filesystem", fmt.Sprintf("Every one of %d files has a known owner and group", total))}
 		},
@@ -633,6 +639,22 @@ func mountOptsText(opts []string) string {
 	return " carrying the options " + strings.Join(opts, ", ")
 }
 
+// linkedAway names root when it is a symbolic link that leads outside every
+// folder in roots. Links are not followed, so nothing in it was looked at.
+func linkedAway(s sys.System, w sys.WalkResult, root string, roots []string) []string {
+	if !w.Linked {
+		return nil
+	}
+	if st, err := s.Stat(root); err == nil && st.Target != nil {
+		for _, r := range roots {
+			if r != root && (st.Target.Path == r || strings.HasPrefix(st.Target.Path, r+"/")) {
+				return nil
+			}
+		}
+	}
+	return []string{root + " is a symbolic link, which this check does not follow"}
+}
+
 // programRoots are the system program folders.
 var programRoots = []string{"/bin", "/sbin", "/usr/bin", "/usr/sbin", "/usr/libexec", "/usr/lib"}
 
@@ -647,7 +669,7 @@ func walkPrograms(ctx context.Context, s sys.System) (files []sys.FileInfo, comp
 			continue
 		}
 		// A folder that this distribution does not have is not a gap.
-		complete = complete && (w.Complete || len(w.Files) == 0 && !exists(s, root))
+		complete = complete && (w.Complete || len(w.Files) == 0 && !exists(s, root)) && len(linkedAway(s, w, root, programRoots)) == 0
 		for _, f := range w.Files {
 			if f.Mode.IsRegular() {
 				files = append(files, f)

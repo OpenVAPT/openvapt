@@ -88,6 +88,8 @@ type Affected struct {
 	// Also names further packages with exactly these ranges: the binary
 	// packages of a Red Hat or SUSE erratum, or the many kernels of Ubuntu.
 	Also []string `json:",omitempty"`
+	// Pro marks a row that Ubuntu publishes for its Ubuntu Pro subscription.
+	Pro bool `json:",omitempty"`
 }
 
 // names reports whether the row is for the package.
@@ -151,6 +153,12 @@ const (
 	// understands, so the versions were ordered by their leading numbers.
 	MatcherApproximate = "range, approximate (version format not recognised)"
 )
+
+// Newer reports whether version a is above version b in the ecosystem's order.
+func Newer(ecosystem, a, b string) bool {
+	cmp := comparator(ecosystem, "ECOSYSTEM")
+	return cmp != nil && cmp(a, b) > 0
+}
 
 // VersionUnderstood reports whether version is in the form the comparator
 // for ecosystem orders exactly. It is false for an Alpine version outside
@@ -639,14 +647,8 @@ func (s Snapshot) MatchStream(ecosystem, packageName, version, stream string) []
 		if stream != "" && len(a.Streams) > 0 && !slices.Contains(a.Streams, stream) {
 			return
 		}
-		for _, p := range a.Affected {
-			if p.Ecosystem != ecosystem || !p.names(packageName) {
-				continue
-			}
-			if how, ok := affectedBy(p, version, a.sameStream(stream)); ok {
-				out = append(out, Match{Advisory: a, Matcher: how})
-				break
-			}
+		if how, ok := a.applies(ecosystem, packageName, version, stream); ok {
+			out = append(out, Match{Advisory: a, Matcher: how})
 		}
 	}
 	if s.index != nil {
@@ -661,6 +663,36 @@ func (s Snapshot) MatchStream(ecosystem, packageName, version, stream string) []
 	return out
 }
 
+// applies says how the advisory matches a package version. Ubuntu can give two
+// rows for one package, public and Ubuntu Pro. Then the public one decides,
+// except that a build from Ubuntu Pro, which has "esm" in its version, is also
+// clear when it holds the fix of the other row.
+func (a Advisory) applies(ecosystem, pkg, version, stream string) (how string, ok bool) {
+	var public, pro bool // the advisory has such a row
+	var proHow string
+	proHit := false
+	for _, p := range a.Affected {
+		if p.Ecosystem != ecosystem || !p.names(pkg) {
+			continue
+		}
+		public, pro = public || !p.Pro, pro || p.Pro
+		h, hit := affectedBy(p, version, a.sameStream(stream))
+		switch {
+		case hit && p.Pro && !proHit:
+			proHow, proHit = h, true
+		case hit && !p.Pro && !ok:
+			how, ok = h, true
+		}
+	}
+	switch {
+	case pro && !public:
+		return proHow, proHit
+	case pro && !proHit && strings.Contains(version, "esm"):
+		return "", false
+	}
+	return how, ok
+}
+
 // sameStream reports whether every fix in the advisory for the module of an
 // installed stream is a fix for that stream. An erratum that names two streams
 // of one module does not say which fix belongs to which.
@@ -672,11 +704,20 @@ func (a Advisory) sameStream(stream string) bool {
 }
 
 // FixedVersion returns the first fix above version for the package, from the
-// ranges that apply to it, or "" when none is published.
-func FixedVersion(a Advisory, ecosystem, packageName, version, stream string) string {
+// ranges that apply to it, or "" when none is published. pro means that only
+// Ubuntu Pro has it.
+func FixedVersion(a Advisory, ecosystem, packageName, version, stream string) (fixed string, pro bool) {
+	if fixed = a.fixedIn(false, ecosystem, packageName, version, stream); fixed == "" {
+		fixed = a.fixedIn(true, ecosystem, packageName, version, stream)
+		pro = fixed != ""
+	}
+	return fixed, pro
+}
+
+func (a Advisory) fixedIn(pro bool, ecosystem, packageName, version, stream string) string {
 	best := ""
 	for _, p := range a.Affected {
-		if p.Ecosystem != ecosystem || !p.names(packageName) {
+		if p.Pro != pro || p.Ecosystem != ecosystem || !p.names(packageName) {
 			continue
 		}
 		for _, r := range p.Ranges {

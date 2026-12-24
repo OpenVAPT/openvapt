@@ -1,6 +1,11 @@
 package collect
 
-import "testing"
+import (
+	"io/fs"
+	"testing"
+
+	"github.com/openvapt/openvapt/internal/sys"
+)
 
 func TestParseLockfile(t *testing.T) {
 	cases := []struct {
@@ -34,5 +39,41 @@ func TestParseLockfile(t *testing.T) {
 	}
 	if _, ok := ParseLockfile("Pipfile.lock", "x", []byte("not json")); ok {
 		t.Error("broken Pipfile.lock must be reported as not ok")
+	}
+}
+
+// A lock file that was not understood is never an empty, clean one.
+func TestLockfilesWithoutTheirMarker(t *testing.T) {
+	for _, c := range [][2]string{
+		{"poetry.lock", "garbage"}, {"Cargo.lock", "garbage"}, {"Gemfile.lock", "garbage"}, {"go.mod", "garbage"},
+		{"Pipfile.lock", "{}"}, {"Pipfile.lock", `{"default":[1]}`}, {"Pipfile.lock", `{"default":{"a":1}}`},
+		{"poetry.lock", "[[package]]\nname = \"a\"\nversion = \"1\"\n\n[[package]]\nname = 'b'\n"},
+		{"Cargo.lock", "[[package]]\nname = \"a\"\nversion = \"1\"\n\n[[package]]\nnome = \"b\"\n"},
+	} {
+		if out, ok := ParseLockfile(c[0], "/srv/x", []byte(c[1])); ok {
+			t.Errorf("%s %q: read as complete, %v", c[0], c[1], out)
+		}
+	}
+	for _, c := range [][2]string{
+		{"poetry.lock", "package = []\n\n[metadata]\nlock-version = \"2.0\"\n"},
+		{"Pipfile.lock", `{"_meta":{},"default":{},"develop":{}}`},
+		{"go.mod", "module example.com/app\n"},
+		{"Gemfile.lock", "GEM\n  specs:\n\nPLATFORMS\n  ruby\n"},
+	} {
+		if _, ok := ParseLockfile(c[0], "/srv/x", []byte(c[1])); !ok {
+			t.Errorf("%s %q: an empty project is complete", c[0], c[1])
+		}
+	}
+}
+
+func TestComposerDevelopmentPackages(t *testing.T) {
+	f := &sys.Fake{Files: map[string]string{"/srv/a/composer.lock": `{"packages":[],"packages-dev":[{"name":"phpunit/phpunit","version":"v9.1.0"}]}`},
+		Infos: map[string]sys.FileInfo{"/srv": {Path: "/srv", IsDir: true, Mode: fs.ModeDir | 0o755}, "/srv/a/composer.lock": {Path: "/srv/a/composer.lock", Mode: 0o644}}}
+	if out, ok := WebInventory(t.Context(), f); !ok || len(out) != 1 || out[0].Package != "phpunit/phpunit" || out[0].Version != "9.1.0" {
+		t.Errorf("%v %+v", ok, out)
+	}
+	f.Files["/srv/a/composer.lock"] = "{}"
+	if _, ok := WebInventory(t.Context(), f); ok {
+		t.Error("a composer.lock without a package list is not complete")
 	}
 }

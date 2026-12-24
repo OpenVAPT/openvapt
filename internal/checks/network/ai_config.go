@@ -128,6 +128,9 @@ func serviceDefs(ctx context.Context, s sys.System) ([]serviceDef, []check.Resul
 	for _, p := range paths {
 		r, err := sys.ReadFileNoFollow(ctx, s, p)
 		if err != nil {
+			if !collect.Absent(s, p) {
+				more = append(more, check.IncompleteR(p, "The Compose file could not be read, or is a symbolic link, which is not followed"))
+			}
 			continue
 		}
 		out = append(out, composeServices(p, string(r.Data), r.Complete)...)
@@ -422,6 +425,7 @@ func mcpRun(ctx context.Context, s sys.System) []check.Result {
 		}
 		r, err := sys.ReadFileNoFollow(ctx, s, p)
 		if err != nil {
+			res = append(res, check.IncompleteR(p, "The file could not be read"))
 			continue
 		}
 		switch {

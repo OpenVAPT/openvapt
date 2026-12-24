@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -55,7 +56,8 @@ func minorResults(items []collect.Installed, db vulndb.Snapshot, keep func(vulnd
 	}
 	byName := map[string]*tally{}
 	seen := map[string]bool{}
-	for _, p := range items {
+	items, newer := newestFirst(items)
+	for i, p := range items {
 		group := p.Source
 		if group == "" {
 			group = p.Package
@@ -64,6 +66,9 @@ func minorResults(items []collect.Installed, db vulndb.Snapshot, keep func(vulnd
 			group = "layer " + p.Layer + ": " + group
 		}
 		once := onceGroup(p, group)
+		if newer[i] != "" {
+			group += " (older version)"
+		}
 		for _, nv := range p.Names() {
 			for _, m := range db.MatchStream(p.Ecosystem, nv[0], nv[1], p.Stream) {
 				a := m.Advisory
@@ -86,6 +91,9 @@ func minorResults(items []collect.Installed, db vulndb.Snapshot, keep func(vulnd
 				t.ids = append(t.ids, a.ID)
 				t.unrated = t.unrated || a.Severity == vulndb.Unrated
 				t.notes = collect.CoverageNotes(p.Ecosystem)
+				if newer[i] != "" {
+					t.notes = append([]string{keptOlder(p.Package, p.Version, newer[i])}, t.notes...)
+				}
 			}
 		}
 	}
@@ -109,6 +117,43 @@ func minorResults(items []collect.Installed, db vulndb.Snapshot, keep func(vulnd
 		out = append(out, check.FailR(n, fmt.Sprintf("%s %s: %d %s advisories, including %s", n, t.version, len(t.ids), kind, strings.Join(shown, ", ")), append(append([]string{"matcher: " + t.matcher}, t.notes...), db.Notice())...))
 	}
 	return out
+}
+
+// newestFirst puts the newest version of a package that is installed in several
+// versions before the others, and names it for each older item. Package managers
+// keep the previous kernel on purpose, so its flaws are told apart from those of
+// the current one.
+func newestFirst(items []collect.Installed) (sorted []collect.Installed, newer map[int]string) {
+	key := func(p collect.Installed) string {
+		name := p.Package
+		if m := debKernel.FindStringSubmatch(name); m != nil {
+			name = m[1] + " " + p.Source // the kernel version is a part of the name
+		}
+		return p.Layer + "\x00" + p.Ecosystem + "\x00" + name
+	}
+	newest := map[string]string{}
+	for _, p := range items {
+		if v, ok := newest[key(p)]; !ok || vulndb.Newer(p.Ecosystem, p.Version, v) {
+			newest[key(p)] = p.Version
+		}
+	}
+	older := func(p collect.Installed) bool { return vulndb.Newer(p.Ecosystem, newest[key(p)], p.Version) }
+	sorted = slices.Clone(items)
+	sort.SliceStable(sorted, func(i, j int) bool { return !older(sorted[i]) && older(sorted[j]) })
+	newer = map[int]string{}
+	for i, p := range sorted {
+		if older(p) {
+			newer[i] = newest[key(p)]
+		}
+	}
+	return sorted, newer
+}
+
+var debKernel = regexp.MustCompile(`^(linux-(?:image|modules|modules-extra|headers|tools))-(?:unsigned-)?\d`)
+
+// keptOlder explains an older version that is installed beside a newer one.
+func keptOlder(name, version, newer string) string {
+	return "The newer version " + newer + " of " + name + " is installed as well. Restart if the server still runs " + version + ", then remove the older version."
 }
 
 // dataEnded says why the advisories of a release give no full answer any more.
@@ -143,16 +188,22 @@ const listed = 25
 // match.
 func condense(found []advisoryFinding, notice string, notes []string) []check.Result {
 	var names []string
-	fixable, waiting := map[string][]advisoryFinding{}, map[string][]advisoryFinding{}
+	fixable := map[string][]advisoryFinding{}
+	var waiting, pro, older = map[string][]advisoryFinding{}, map[string][]advisoryFinding{}, map[string][]advisoryFinding{}
 	for _, f := range found {
-		if fixable[f.name] == nil && waiting[f.name] == nil {
+		if !slices.Contains(names, f.name) {
 			names = append(names, f.name)
 		}
-		if f.fixed {
-			fixable[f.name] = append(fixable[f.name], f)
-		} else {
-			waiting[f.name] = append(waiting[f.name], f)
+		to := fixable
+		switch {
+		case f.newer != "":
+			to = older
+		case f.pro:
+			to = pro
+		case !f.fixed:
+			to = waiting
 		}
+		to[f.name] = append(to[f.name], f)
 	}
 	sum := func(object, text string, fs []advisoryFinding) check.Result {
 		var ids []string
@@ -171,7 +222,7 @@ func condense(found []advisoryFinding, notice string, notes []string) []check.Re
 	}
 	var out []check.Result
 	for _, n := range names {
-		for _, fs := range [][]advisoryFinding{fixable[n], waiting[n]} {
+		for _, fs := range [][]advisoryFinding{fixable[n], waiting[n], pro[n], older[n]} {
 			sort.SliceStable(fs, func(i, j int) bool { return fs[i].critical && !fs[j].critical })
 		}
 		fs := fixable[n]
@@ -180,6 +231,16 @@ func condense(found []advisoryFinding, notice string, notes []string) []check.Re
 		}
 		if len(fs) > listed {
 			out = append(out, sum(n+" (further advisories)", "further", fs[listed:]))
+		}
+		if w := older[n]; len(w) > 0 {
+			r := sum(n+" (older version)", "further", w)
+			r.Evidence = append([]string{keptOlder(n, w[0].version, w[0].newer)}, r.Evidence...)
+			out = append(out, r)
+		}
+		if w := pro[n]; len(w) > 0 {
+			r := sum(n+" (fix only in Ubuntu Pro)", "Pro-only", w)
+			r.Evidence = append([]string{"Ubuntu publishes the fix for this release only through its Ubuntu Pro subscription, first in " + w[0].fix + ". Without it, no normal update clears this: remove the package if it is not needed, or move to a release that has the fix."}, r.Evidence...)
+			out = append(out, r)
 		}
 		if w := waiting[n]; len(w) > 0 {
 			r := sum(n+" (no fix published)", "unfixed", w)
@@ -194,6 +255,9 @@ func condense(found []advisoryFinding, notice string, notes []string) []check.Re
 type advisoryFinding struct {
 	name, version, id string
 	critical, fixed   bool
+	pro               bool   // only Ubuntu Pro has the fix
+	fix               string // the fixed version, if any
+	newer             string // the newer version installed beside this one
 	result            check.Result
 }
 
@@ -283,7 +347,8 @@ func init() {
 				var found []advisoryFinding  // one for each of out
 				seen := map[string]int{}     // binaries of one source share one advisory; its place in out, or -1
 				seenCVE := map[string]bool{} // and sources repeat one flaw under several ids
-				for _, p := range items {
+				items, newer := newestFirst(items)
+				for i, p := range items {
 					group := p.Source
 					if group == "" {
 						group = p.Package
@@ -291,7 +356,8 @@ func init() {
 					for _, nv := range p.Names() {
 						name, version := nv[0], nv[1]
 						fix := func(a vulndb.Advisory) string {
-							return vulndb.FixedVersion(a, p.Ecosystem, name, version, p.Stream)
+							v, _ := vulndb.FixedVersion(a, p.Ecosystem, name, version, p.Stream)
+							return v
 						}
 						for _, m := range fixedFirst(db.MatchStream(p.Ecosystem, name, version, p.Stream), fix) {
 							a := m.Advisory
@@ -319,8 +385,12 @@ func init() {
 								continue
 							}
 							seen[key] = len(out)
-							fixed := fix(a)
-							known := fixed != ""
+							fixed, pro := vulndb.FixedVersion(a, p.Ecosystem, name, version, p.Stream)
+							f := advisoryFinding{name: name, version: version, id: a.ID, critical: a.Severity == "critical", fixed: fixed != "", pro: pro, fix: fixed, newer: newer[i]}
+							known := f.fixed
+							if pro {
+								fixed += " (Ubuntu Pro)"
+							}
 							if !known {
 								fixed = "no version published yet"
 							}
@@ -328,9 +398,12 @@ func init() {
 							if x.kev {
 								ev = append(ev, a.ExploitNotes()...)
 							}
+							if f.newer != "" {
+								ev = append(ev, keptOlder(p.Package, p.Version, f.newer))
+							}
 							ev = append(append(ev, notes...), db.Notice())
 							out = append(out, check.FailR(name, fmt.Sprintf("%s %s: %s (%s), fixed in %s, severity %s", name, version, a.ID, strings.Join(a.Aliases, ", "), fixed, a.Severity), ev...).About(a.ID, a.Aliases))
-							found = append(found, advisoryFinding{name: name, version: version, id: a.ID, critical: a.Severity == "critical", fixed: known})
+							found = append(found, f)
 						}
 					}
 				}

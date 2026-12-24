@@ -131,7 +131,7 @@ func init() {
 				}
 				return []check.Result{check.FailR("/etc", "World-writable files found", bad...)}
 			}
-			if !walk.Complete {
+			if !walk.Complete || walk.Linked {
 				return []check.Result{check.IncompleteR("/etc", fmt.Sprintf("Filesystem walk was partial after %d files", len(files)))}
 			}
 			return []check.Result{check.PassR("/etc", fmt.Sprintf("No world-writable files among %d checked", len(files)))}
@@ -154,8 +154,11 @@ func init() {
 		Run: func(ctx context.Context, s sys.System) []check.Result {
 			var bad []string
 			complete := true
-			for _, root := range []string{"/tmp", "/var/tmp", "/dev/shm", "/home", "/var/www", "/srv", "/opt", "/usr/local"} {
+			var links []string
+			roots := []string{"/tmp", "/var/tmp", "/dev/shm", "/home", "/var/www", "/srv", "/opt", "/usr/local"}
+			for _, root := range roots {
 				walk, err := s.Walk(ctx, root, 20000)
+				links = append(links, linkedAway(s, walk, root, roots)...)
 				if err != nil || !walk.Complete {
 					complete = false
 				}
@@ -168,8 +171,8 @@ func init() {
 			if len(bad) > 0 {
 				return []check.Result{check.FailR("filesystem", "SUID/SGID programs outside standard system paths", bad...)}
 			}
-			if !complete {
-				return []check.Result{check.IncompleteR("filesystem", "One or more filesystem walks were partial or unreadable")}
+			if !complete || len(links) > 0 {
+				return []check.Result{check.IncompleteR("filesystem", "One or more filesystem walks were partial or unreadable", links...)}
 			}
 			return []check.Result{check.PassR("filesystem", "No SUID/SGID programs in unusual locations")}
 		},

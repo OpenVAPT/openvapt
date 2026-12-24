@@ -32,6 +32,7 @@ func TestSudoCommandLimits(t *testing.T) {
 		{"command alias", "Cmnd_Alias EDIT = /usr/bin/nano /etc/hosts : OTHER = /usr/bin/id\nUser_Alias OPS = alice, bob\nOPS ALL = EDIT", check.Fail, "bob"},
 		{"runs as another user, not root", "deploy ALL=(www-data) /usr/bin/vim", check.Pass, ""},
 		{"run-as alias that holds root", "Runas_Alias DB = postgres, root\ndeploy ALL=(DB) /usr/bin/vim", check.Fail, "vim"},
+		{"everybody but root", "deploy ALL=(ALL, !root) /usr/bin/vim", check.Pass, ""},
 		{"service account with everything", "www-data ALL=(ALL) ALL", check.Fail, "service account"},
 		{"user who already has everything", "deploy ALL=(ALL) ALL\ndeploy ALL=(ALL) NOPASSWD: /usr/bin/apt", check.Pass, ""},
 		{"SETENV on a limited command", "deploy ALL=(root) SETENV: /usr/bin/systemctl restart shop.service", check.Fail, "SETENV"},

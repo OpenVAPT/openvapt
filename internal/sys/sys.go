@@ -559,6 +559,10 @@ func (l *Live) WalkPrune(ctx context.Context, root string, maxFiles int, prune [
 				return e
 			}
 			p := filepath.Join(dir, rel, d.Name())
+			if len(p) > maxPath {
+				res.Complete = false
+				continue
+			}
 			if !d.IsDir() {
 				res.Files = append(res.Files, toInfo(p, d))
 				if len(res.Files) >= maxFiles {
@@ -595,6 +599,10 @@ func (l *Live) WalkPrune(ctx context.Context, root string, maxFiles int, prune [
 	}
 	return res, err
 }
+
+// maxPath is the longest path a walk keeps, the kernel's own limit for one
+// name. Folders inside folders can go deeper and would fill the memory.
+const maxPath = 4096
 
 // maxHeld bounds the folder entries one walk keeps in memory.
 var maxHeld = 300000
