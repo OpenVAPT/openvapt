@@ -110,6 +110,7 @@ var containersApps = []Module{
 		Sections: []Section{
 			{"Secret Sprawl", []string{
 				"Secrets drift into configuration files, backups and .env files, and the file mode decides who else can use them. A password in a world-readable file under /etc or a web root is available to every website, service account and compromised process on the machine. OpenVAPT reads world-readable configuration-like files, within a fixed budget, for private key headers, cloud access key ids and password or token assignments. It reports only the file and the kind of match (HOST-SEC-001). The fix is two-fold: restrict the mode, and rotate the secret, because readable means leaked.",
+				"Command line tools leave secrets in home folders too: cloud keys in .aws/credentials, registry logins in .docker/config.json, database passwords in .pgpass. Shell and database history files keep whatever was typed, passwords included. HOST-SEC-002 looks at the owner and permissions of these files in the home folder of each account in /etc/passwd and never opens them. Mode 0600 is right for all of them.",
 			}},
 			{"Keys and Options", []string{
 				"A key in root's authorized_keys is a root password without an expiry date. OpenSSH lets each key carry options: from= limits the source addresses, command= pins the key to one program, and restrict turns off forwarding and PTYs. A root key with none of them, or an authorized_keys file others can write, is a quiet standing risk (HOST-SSH-013).",

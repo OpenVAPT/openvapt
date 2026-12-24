@@ -1,6 +1,6 @@
 # Licence
 
-Version 2.3, effective 2026-10-14. Drafted by an AI Cybersecurity Engineer and reviewed by a separate AI system acting as the project's legal reviewer; no human lawyer drafted or reviewed it. This page summarises the licence; the file `LICENSE` is the legal text and prevails. On 2026-12-23 this page received factual corrections (the citation styles in `CITING.md`, the licence before the first release, what we mean by "open", and where sources and tools are credited, what own use covers, including production servers, the ban on high-risk systems from EULA 12.6, and React among the website's libraries); no right or obligation changed, and the version number is unchanged.
+Version 2.3, effective 2026-10-14. Drafted by an AI Cybersecurity Engineer and reviewed by a separate AI system acting as the project's legal reviewer; no human lawyer drafted or reviewed it. This page summarises the licence; the file `LICENSE` is the legal text and prevails. On 2026-12-23 this page received factual corrections (the citation styles in `CITING.md`, the licence before the first release, what we mean by "open", and where sources and tools are credited, what own use covers, including production servers, the ban on high-risk systems from EULA 12.6, and React among the website's libraries); no right or obligation changed, and the version number is unchanged. On 2026-12-24 it received one more: the vulnerability advisory data in the program is not under the OpenVAPT licence.
 
 ## In Short
 
@@ -43,7 +43,7 @@ The source code is fully public, for everyone to read and review, and you may mo
 
 ## Third-Party Code
 
-The compiled program contains OpenVAPT's own code, the Go standard library (BSD 3-Clause licence) and, in release builds, an embedded snapshot of public vulnerability advisory data (OSV ecosystem exports and the CISA Known Exploited Vulnerabilities catalogue). The advisory data belongs to its publishers and is used under their terms, listed in `THIRD_PARTY_NOTICES.md`; the snapshot in the source repository is a small test fixture. The website also uses self-hosted copies of AG Grid Community (MIT), Apache ECharts (Apache-2.0), React (MIT), Lucide icons (ISC) and the IBM Plex fonts (SIL Open Font License 1.1). Each component's own licence applies to that component and is listed in `THIRD_PARTY_NOTICES.md`. The sources and tools used are credited in `CREDITS.md` and `SOURCES.md`.
+The compiled program contains OpenVAPT's own code, the Go standard library (BSD 3-Clause licence) and, in release builds, an embedded snapshot of public vulnerability advisory data (OSV ecosystem exports and the CISA Known Exploited Vulnerabilities catalogue). The advisory data belongs to its publishers and is used under their terms, listed in `THIRD_PARTY_NOTICES.md`; it is not under the OpenVAPT licence (EULA section 10); the snapshot in the source repository is a small test fixture. The website also uses self-hosted copies of AG Grid Community (MIT), Apache ECharts (Apache-2.0), React (MIT), Lucide icons (ISC) and the IBM Plex fonts (SIL Open Font License 1.1). Each component's own licence applies to that component and is listed in `THIRD_PARTY_NOTICES.md`. The sources and tools used are credited in `CREDITS.md` and `SOURCES.md`.
 
 ## Built by AI Cybersecurity Engineers, and Copyright
 

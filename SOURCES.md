@@ -2,7 +2,7 @@
 
 Generated from the code by `internal/sources` (regenerate with `go test ./internal/sources -update`); do not edit by hand. Every reference that any check or Academy module cites is listed here, grouped by publisher, with the publisher's terms and any credit line those terms ask for. OpenVAPT cites sources by title, identifier and link; it does not copy their text. Use of a source does not imply that its publisher endorses OpenVAPT.
 
-Totals: 452 distinct sources from 64 publishers, cited by 378 checks and 48 Academy modules.
+Totals: 482 distinct sources from 67 publishers, cited by 392 checks and 48 Academy modules.
 
 ## NIST (National Institute of Standards and Technology)
 
@@ -11,6 +11,7 @@ Totals: 452 distinct sources from 64 publishers, cited by 378 checks and 48 Acad
 
 | Source | Cited By |
 |---|---|
+| [NIST FIPS 186-5, Digital Signature Standard](https://csrc.nist.gov/pubs/fips/186-5/final) | HOST-SSH-020 |
 | [NIST FIPS 203, Module-Lattice-Based Key-Encapsulation Mechanism Standard](https://csrc.nist.gov/pubs/fips/203/final) | Academy P29, HOST-SSH-015, NET-TLS-008 |
 | [NIST FIPS 204, Module-Lattice-Based Digital Signature Standard](https://csrc.nist.gov/pubs/fips/204/final) | Academy P29 |
 | [NIST FIPS 205, Stateless Hash-Based Digital Signature Standard](https://csrc.nist.gov/pubs/fips/205/final) | Academy P29 |
@@ -20,7 +21,7 @@ Totals: 452 distinct sources from 64 publishers, cited by 378 checks and 48 Acad
 | [NIST SP 800-119, Guidelines for the Secure Deployment of IPv6](https://csrc.nist.gov/pubs/sp/800/119/final) | NET-FW-002 |
 | [NIST SP 800-12 Rev. 1, An Introduction to Information Security](https://csrc.nist.gov/pubs/sp/800/12/r1/final) | Academy F1 |
 | [NIST SP 800-123, Guide to General Server Security](https://csrc.nist.gov/pubs/sp/800/123/final) | Academy P1, Academy P17, Academy P22, HOST-BOOT-001, HOST-BOOT-002, HOST-BOOT-006, HOST-FS-001, HOST-FS-003, HOST-FS-010, HOST-FS-011, HOST-FS-012, HOST-FS-013, HOST-FS-014, HOST-FS-015, HOST-FS-016, HOST-FS-017, HOST-FS-018, HOST-FS-019, HOST-FS-020, HOST-FS-022, HOST-FS-023, HOST-SEC-001, HOST-SSH-001, HOST-SVC-001, HOST-SVC-002, HOST-SVC-003, HOST-SVC-004, HOST-SVC-005, HOST-SVC-006, HOST-SVC-007, HOST-SVC-008, HOST-SVC-009, HOST-SVC-010, HOST-SVC-011, HOST-SVC-012, HOST-SYSD-001, HOST-USR-010, NET-SVC-001 |
-| [NIST SP 800-131A Rev. 2, Transitioning the Use of Cryptographic Algorithms and Key Lengths](https://csrc.nist.gov/pubs/sp/800/131/a/r2/final) | HOST-CRYPTO-001, HOST-SSH-004, HOST-SSH-018, NET-TLS-005 |
+| [NIST SP 800-131A Rev. 2, Transitioning the Use of Cryptographic Algorithms and Key Lengths](https://csrc.nist.gov/pubs/sp/800/131/a/r2/final) | HOST-CRYPTO-001, HOST-SSH-004, HOST-SSH-018, HOST-SSH-020, NET-MAIL-009, NET-TLS-005 |
 | [NIST SP 800-137, Information Security Continuous Monitoring (ISCM) for Federal Information Systems and Organizations](https://csrc.nist.gov/pubs/sp/800/137/final) | Academy P27 |
 | [NIST SP 800-161 Rev. 1, Cybersecurity Supply Chain Risk Management Practices](https://csrc.nist.gov/pubs/sp/800/161/r1/upd1/final) | HOST-PKG-003 |
 | [NIST SP 800-177 Rev. 1, Trustworthy Email](https://csrc.nist.gov/pubs/sp/800/177/r1/final) | Academy P19, NET-MAIL-001 |
@@ -28,11 +29,12 @@ Totals: 452 distinct sources from 64 publishers, cited by 378 checks and 48 Acad
 | [NIST SP 800-207, Zero Trust Architecture](https://csrc.nist.gov/pubs/sp/800/207/final) | Academy A9 |
 | [NIST SP 800-218, Secure Software Development Framework (SSDF) Version 1.1](https://csrc.nist.gov/pubs/sp/800/218/final) | Academy P28 |
 | [NIST SP 800-30 Rev. 1, Guide for Conducting Risk Assessments](https://csrc.nist.gov/pubs/sp/800/30/r1/final) | Academy F1, Academy F5 |
-| [NIST SP 800-40 Rev. 4, Guide to Enterprise Patch Management Planning](https://csrc.nist.gov/pubs/sp/800/40/r4/final) | Academy A2, Academy P1, Academy P22, Academy P27, HOST-PKG-001, HOST-PKG-002, HOST-PKG-003, HOST-PKG-004, HOST-PKG-005, HOST-PKG-006, HOST-UPD-001, HOST-UPD-002 |
+| [NIST SP 800-40 Rev. 4, Guide to Enterprise Patch Management Planning](https://csrc.nist.gov/pubs/sp/800/40/r4/final) | Academy A2, Academy P1, Academy P22, Academy P27, HOST-PKG-001, HOST-PKG-002, HOST-PKG-003, HOST-PKG-004, HOST-PKG-005, HOST-PKG-006, HOST-PKG-008, HOST-UPD-001, HOST-UPD-002 |
 | [NIST SP 800-41 Rev. 1, Guidelines on Firewalls and Firewall Policy](https://csrc.nist.gov/pubs/sp/800/41/r1/final) | Academy P12, Academy P3, NET-FW-001, NET-FW-003, NET-FW-004, NET-FW-005, NET-FW-006, NET-FW-007 |
-| [NIST SP 800-52 Rev. 2, Guidelines for TLS Implementations](https://csrc.nist.gov/pubs/sp/800/52/r2/final) | Academy P18, Academy P4, NET-MAIL-002, NET-TLS-001, NET-TLS-002, NET-TLS-003, NET-TLS-004, NET-TLS-007, WEB-APA-005, WEB-NGX-003 |
-| [NIST SP 800-53 Rev. 5, Security and Privacy Controls](https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final) | Academy P15, Academy P16, Academy P20, Academy P21, Academy P22, Academy P31, HOST-AUD-002, HOST-AUD-003, HOST-AUD-004, HOST-AUD-005, HOST-AUD-006, HOST-AUD-007, HOST-AUD-013, HOST-AUD-014, HOST-BOOT-006, HOST-BOOT-007, HOST-FS-014, HOST-IDS-001, HOST-PAM-002, HOST-PAM-003, HOST-PAM-007, HOST-PAM-008, HOST-PAM-009, HOST-PKG-005, HOST-PWD-004, HOST-SEC-001, HOST-TIME-001, HOST-USR-001, HOST-USR-011, NET-DB-016, NET-DB-020 |
+| [NIST SP 800-52 Rev. 2, Guidelines for TLS Implementations](https://csrc.nist.gov/pubs/sp/800/52/r2/final) | Academy P18, Academy P4, NET-MAIL-002, NET-MAIL-007, NET-TLS-001, NET-TLS-002, NET-TLS-003, NET-TLS-004, NET-TLS-007, WEB-APA-005, WEB-NGX-003 |
+| [NIST SP 800-53 Rev. 5, Security and Privacy Controls](https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final) | Academy P15, Academy P16, Academy P20, Academy P21, Academy P22, Academy P31, HOST-AUD-002, HOST-AUD-003, HOST-AUD-004, HOST-AUD-005, HOST-AUD-006, HOST-AUD-007, HOST-AUD-013, HOST-AUD-014, HOST-BOOT-006, HOST-BOOT-007, HOST-FS-014, HOST-IDS-001, HOST-PAM-002, HOST-PAM-003, HOST-PAM-007, HOST-PAM-008, HOST-PAM-009, HOST-PKG-005, HOST-PWD-004, HOST-SEC-001, HOST-SEC-002, HOST-TIME-001, HOST-USR-001, HOST-USR-011, NET-DB-016, NET-DB-020 |
 | [NIST SP 800-55 Vol. 1, Measurement Guide for Information Security: Volume 1, Identifying and Selecting Measures](https://csrc.nist.gov/pubs/sp/800/55/v1/final) | Academy A10 |
+| [NIST SP 800-57 Part 1 Rev. 5, Recommendation for Key Management](https://csrc.nist.gov/pubs/sp/800/57/pt1/r5/final) | HOST-SSH-019, HOST-SSH-020 |
 | [NIST SP 800-61 Rev. 3, Incident Response Recommendations and Considerations for Cybersecurity Risk Management: A CSF 2.0 Community Profile](https://csrc.nist.gov/pubs/sp/800/61/r3/final) | Academy A11 |
 | [NIST SP 800-63B-4, Digital Identity Guidelines: Authentication and Authenticator Management](https://pages.nist.gov/800-63-4/sp800-63b.html) | Academy A9, Academy P15, Academy P22, Academy P7, HOST-PAM-001, HOST-PWD-001, HOST-PWD-002, HOST-PWD-003, HOST-PWD-005, HOST-SSH-002, NET-DB-019, NET-DB-022 |
 | [NIST SP 800-81 Rev. 2, Secure Domain Name System Deployment Guide](https://csrc.nist.gov/pubs/sp/800/81/r2/final) | NET-DNS-002 |
@@ -61,12 +63,14 @@ Totals: 452 distinct sources from 64 publishers, cited by 378 checks and 48 Acad
 | [MITRE ATT&CK](https://attack.mitre.org/) | Academy F5, Academy P31 |
 | [MITRE ATT&CK T1040, Network Sniffing](https://attack.mitre.org/techniques/T1040/) | HOST-SVC-002, HOST-SVC-003, HOST-SVC-005, HOST-SVC-006 |
 | [MITRE ATT&CK T1053.003, Scheduled Task/Job: Cron](https://attack.mitre.org/techniques/T1053/003/) | Academy P20, HOST-CRON-001, HOST-FS-005 |
+| [MITRE ATT&CK T1070.004, Indicator Removal: File Deletion](https://attack.mitre.org/techniques/T1070/004/) | NET-LSN-002 |
 | [MITRE ATT&CK T1091, Replication Through Removable Media](https://attack.mitre.org/techniques/T1091/) | HOST-BOOT-004 |
 | [MITRE ATT&CK T1543.002, Create or Modify System Process: Systemd Service](https://attack.mitre.org/techniques/T1543/002/) | Academy P11, HOST-SYSD-003 |
-| [MITRE ATT&CK T1548, Abuse Elevation Control Mechanism](https://attack.mitre.org/techniques/T1548/) | Academy P7 |
-| [MITRE ATT&CK T1548.001, Setuid and Setgid](https://attack.mitre.org/techniques/T1548/001/) | HOST-FS-004, HOST-FS-016 |
+| [MITRE ATT&CK T1548, Abuse Elevation Control Mechanism](https://attack.mitre.org/techniques/T1548/) | Academy P7, HOST-SUDO-005, HOST-SUDO-006 |
+| [MITRE ATT&CK T1548.001, Setuid and Setgid](https://attack.mitre.org/techniques/T1548/001/) | HOST-FS-004, HOST-FS-016, HOST-FS-026 |
 | [MITRE ATT&CK T1548.003, Abuse Elevation Control Mechanism: Sudo and Sudo Caching](https://attack.mitre.org/techniques/T1548/003/) | HOST-SUDO-002, HOST-SUDO-003, HOST-SUDO-004 |
-| [MITRE ATT&CK T1552.001, Unsecured Credentials: Credentials In Files](https://attack.mitre.org/techniques/T1552/001/) | HOST-USR-007 |
+| [MITRE ATT&CK T1552.001, Unsecured Credentials: Credentials In Files](https://attack.mitre.org/techniques/T1552/001/) | HOST-SEC-002, HOST-USR-007 |
+| [MITRE ATT&CK T1552.003, Unsecured Credentials: Shell History](https://attack.mitre.org/techniques/T1552/003/) | HOST-SEC-002 |
 | [MITRE ATT&CK T1574.006, Hijack Execution Flow: Dynamic Linker Hijacking](https://attack.mitre.org/techniques/T1574/006/) | HOST-FS-024 |
 | [MITRE ATT&CK T1574.007, Hijack Execution Flow: Path Interception by PATH Environment Variable](https://attack.mitre.org/techniques/T1574/007/) | Academy P20, HOST-CRON-002, HOST-PAM-008 |
 | [MITRE ATT&CK T1574.010, Hijack Execution Flow: Services File Permissions Weakness](https://attack.mitre.org/techniques/T1574/010/) | HOST-SYSD-004 |
@@ -150,19 +154,26 @@ Totals: 452 distinct sources from 64 publishers, cited by 378 checks and 48 Acad
 |---|---|
 | [IETF HTTP Working Group, Cookies: HTTP State Management Mechanism (RFC 6265bis draft): cookie name prefixes and SameSite](https://datatracker.ietf.org/doc/html/draft-ietf-httpbis-rfc6265bis) | WEB-CK-001 |
 | [RFC 10024, Post-Quantum Traditional (PQ/T) Hybrid Key Agreement Mechanisms for TLS 1.3](https://www.rfc-editor.org/rfc/rfc10024.html) | Academy P29, NET-TLS-008 |
+| [RFC 2595, Using TLS with IMAP, POP3 and ACAP](https://www.rfc-editor.org/rfc/rfc2595.html) | NET-MAIL-005 |
+| [RFC 3207, SMTP Service Extension for Secure SMTP over TLS](https://www.rfc-editor.org/rfc/rfc3207.html) | Academy P19, NET-MAIL-005, NET-MAIL-010 |
 | [RFC 3227, Guidelines for Evidence Collection and Archiving](https://www.rfc-editor.org/rfc/rfc3227.html) | Academy A11 |
 | [RFC 5077, TLS Session Resumption without Server-Side State](https://www.rfc-editor.org/rfc/rfc5077.html) | WEB-NGX-013 |
 | [RFC 5321, Simple Mail Transfer Protocol, section 7.3](https://www.rfc-editor.org/rfc/rfc5321.html#section-7.3) | NET-MAIL-003 |
 | [RFC 5905, Network Time Protocol Version 4](https://www.rfc-editor.org/rfc/rfc5905.html) | Academy P16 |
 | [RFC 6265, HTTP State Management Mechanism](https://www.rfc-editor.org/rfc/rfc6265.html) | WEB-CK-001 |
 | [RFC 6797, HTTP Strict Transport Security](https://www.rfc-editor.org/rfc/rfc6797.html) | Academy P4, WEB-HDR-001, WEB-HDR-009 |
+| [RFC 7435, Opportunistic Security: Some Protection Most of the Time](https://www.rfc-editor.org/rfc/rfc7435.html) | NET-MAIL-010 |
+| [RFC 8270, Increase the Secure Shell Minimum Recommended Diffie-Hellman Modulus Size to 2048 Bits](https://www.rfc-editor.org/rfc/rfc8270) | HOST-SSH-019 |
+| [RFC 8314, Cleartext Considered Obsolete: Use of TLS for Email Submission and Access](https://www.rfc-editor.org/rfc/rfc8314.html) | Academy P19, NET-MAIL-005, NET-MAIL-006, NET-MAIL-008 |
 | [RFC 8446, The Transport Layer Security (TLS) Protocol Version 1.3](https://www.rfc-editor.org/rfc/rfc8446.html) | NET-TLS-007 |
+| [RFC 8461, SMTP MTA Strict Transport Security (MTA-STS)](https://www.rfc-editor.org/rfc/rfc8461.html) | NET-MAIL-010 |
 | [RFC 8470, Using Early Data in HTTP](https://www.rfc-editor.org/rfc/rfc8470.html) | WEB-NGX-011 |
-| [RFC 8996, Deprecating TLS 1.0 and TLS 1.1](https://www.rfc-editor.org/rfc/rfc8996.html) | Academy P4, NET-MAIL-002, NET-MAIL-004, NET-TLS-001, NET-TLS-004, WEB-NGX-003 |
+| [RFC 8996, Deprecating TLS 1.0 and TLS 1.1](https://www.rfc-editor.org/rfc/rfc8996.html) | Academy P4, NET-MAIL-002, NET-MAIL-004, NET-MAIL-006, NET-MAIL-010, NET-TLS-001, NET-TLS-004, WEB-NGX-003 |
+| [RFC 9051, Internet Message Access Protocol (IMAP) Version 4rev2](https://www.rfc-editor.org/rfc/rfc9051.html) | NET-MAIL-005 |
 | [RFC 9112, HTTP/1.1, section 11.2: Request Smuggling](https://www.rfc-editor.org/rfc/rfc9112.html#name-request-smuggling) | WEB-NGX-010 |
 | [RFC 9116, A File Format to Aid in Security Vulnerability Disclosure](https://www.rfc-editor.org/rfc/rfc9116.html) | Academy A11, WEB-SEC-001 |
 | [RFC 9142, Key Exchange Method Updates for SSH](https://www.rfc-editor.org/rfc/rfc9142.html) | Academy P2, HOST-SSH-004 |
-| [RFC 9325, Recommendations for Secure Use of TLS and DTLS](https://www.rfc-editor.org/rfc/rfc9325.html) | NET-TLS-004, WEB-APA-006, WEB-NGX-004 |
+| [RFC 9325, Recommendations for Secure Use of TLS and DTLS](https://www.rfc-editor.org/rfc/rfc9325.html) | Academy P19, NET-MAIL-006, NET-MAIL-007, NET-MAIL-009, NET-MAIL-010, NET-TLS-004, WEB-APA-006, WEB-NGX-004 |
 | [RFC 9525, Service Identity in TLS](https://www.rfc-editor.org/rfc/rfc9525.html) | NET-TLS-003 |
 
 ## CISA (U.S. Cybersecurity and Infrastructure Security Agency)
@@ -198,6 +209,15 @@ Totals: 452 distinct sources from 64 publishers, cited by 378 checks and 48 Acad
 | Source | Cited By |
 |---|---|
 | [OASIS SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html) | Academy A3, Academy A7 |
+
+## BSI (German Federal Office for Information Security)
+
+- Terms: Copyright of the BSI. Technical guidelines are cited by number, title and link only; no text is copied.
+
+| Source | Cited By |
+|---|---|
+| [BSI TR-02102-1, Cryptographic Mechanisms: Recommendations and Key Lengths](https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/Publications/TechGuidelines/TG02102/BSI-TR-02102-1.html) | HOST-SSH-020 |
+| [BSI TR-02102-4, Use of Secure Shell (SSH)](https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/Publications/TechGuidelines/TG02102/BSI-TR-02102-4.html) | HOST-SSH-019 |
 
 ## W3C
 
@@ -356,20 +376,24 @@ Totals: 452 distinct sources from 64 publishers, cited by 378 checks and 48 Acad
 | [auditd(8), Linux man-pages](https://man7.org/linux/man-pages/man8/auditd.8.html) | Academy P16, HOST-AUD-001, HOST-LOG-002 |
 | [auditd.conf(5), Linux man-pages](https://man7.org/linux/man-pages/man5/auditd.conf.5.html) | HOST-AUD-008, HOST-AUD-009 |
 | [ausearch(8), Linux man-pages](https://man7.org/linux/man-pages/man8/ausearch.8.html) | Academy P31 |
+| [capabilities(7), Linux man-pages](https://man7.org/linux/man-pages/man7/capabilities.7.html) | HOST-FS-026 |
 | [chmod(1), Linux man-pages (restricted deletion flag)](https://man7.org/linux/man-pages/man1/chmod.1.html) | HOST-FS-002, HOST-FS-017 |
 | [crontab(1), Linux man-pages (cron.allow and cron.deny)](https://man7.org/linux/man-pages/man1/crontab.1.html) | HOST-FS-019 |
 | [crontab(5), Linux man-pages](https://man7.org/linux/man-pages/man5/crontab.5.html) | HOST-CRON-001, HOST-CRON-002, HOST-FS-005, HOST-FS-020 |
 | [crypt(5), libxcrypt, Debian trixie manual pages (hashing methods)](https://manpages.debian.org/trixie/libcrypt-dev/crypt.5.en.html) | HOST-PWD-002 |
 | [crypto-policies(7), Debian manual pages](https://manpages.debian.org/unstable/crypto-policies/crypto-policies.7.en.html) | HOST-CRYPTO-001 |
 | [dnf.conf(5), Ubuntu noble manual pages (gpgcheck)](https://manpages.ubuntu.com/manpages/noble/en/man5/dnf.conf.5.html) | HOST-PKG-002, HOST-PKG-007 |
+| [getcap(8), Linux man-pages](https://man7.org/linux/man-pages/man8/getcap.8.html) | HOST-FS-026 |
 | [group(5), Linux man-pages](https://man7.org/linux/man-pages/man5/group.5.html) | HOST-USR-008 |
 | [ld.so(8), Linux man-pages (/etc/ld.so.preload)](https://man7.org/linux/man-pages/man8/ld.so.8.html) | HOST-FS-024 |
 | [limits.conf(5), Linux-PAM](https://man7.org/linux/man-pages/man5/limits.conf.5.html) | HOST-BOOT-008 |
 | [logger(1), Linux man-pages](https://man7.org/linux/man-pages/man1/logger.1.html) | Academy P31 |
 | [login.defs(5), Linux man-pages](https://man7.org/linux/man-pages/man5/login.defs.5.html) | HOST-FS-009, HOST-FS-021, HOST-PAM-005, HOST-PAM-006, HOST-PWD-001, HOST-PWD-005, HOST-USR-010 |
 | [logrotate(8), Linux man-pages](https://man7.org/linux/man-pages/man8/logrotate.8.html) | HOST-LOG-004 |
+| [memfd_create(2), Linux man-pages](https://man7.org/linux/man-pages/man2/memfd_create.2.html) | NET-LSN-002 |
 | [modprobe.d(5), Linux man-pages](https://man7.org/linux/man-pages/man5/modprobe.d.5.html) | HOST-BOOT-003, HOST-BOOT-004, HOST-BOOT-009 |
 | [mount(8), Linux man-pages (nodev, nosuid, noexec)](https://man7.org/linux/man-pages/man8/mount.8.html) | HOST-FS-008, HOST-FS-010, HOST-FS-011, HOST-FS-012, HOST-FS-013, HOST-FS-025 |
+| [needrestart(1), Debian manual pages](https://manpages.debian.org/stable/needrestart/needrestart.1.en.html) | HOST-PKG-008 |
 | [nfs(5), Linux man-pages](https://man7.org/linux/man-pages/man5/nfs.5.html) | HOST-FS-025 |
 | [nologin(8), Linux man-pages](https://man7.org/linux/man-pages/man8/nologin.8.html) | HOST-USR-005 |
 | [nsswitch.conf(5), Linux man-pages (compat mode)](https://man7.org/linux/man-pages/man5/nsswitch.conf.5.html) | HOST-USR-006 |
@@ -379,9 +403,14 @@ Totals: 452 distinct sources from 64 publishers, cited by 378 checks and 48 Acad
 | [pam_unix(8), Linux-PAM](https://man7.org/linux/man-pages/man8/pam_unix.8.html) | HOST-PAM-004, HOST-PAM-010 |
 | [pam_wheel(8), Linux-PAM](https://man7.org/linux/man-pages/man8/pam_wheel.8.html) | HOST-PAM-003 |
 | [passwd(5), Linux man-pages](https://man7.org/linux/man-pages/man5/passwd.5.html) | HOST-FS-015, HOST-USR-001, HOST-USR-004, HOST-USR-008, HOST-USR-009, HOST-USR-012 |
+| [pkla-check-authorization(8), Debian manual pages](https://manpages.debian.org/bookworm/polkitd-pkla/pkla-check-authorization.8.en.html) | HOST-SUDO-005 |
+| [polkit(8), Debian manual pages (AUTHORIZATION RULES)](https://manpages.debian.org/stable/polkitd/polkit.8.en.html) | HOST-SUDO-005, HOST-SUDO-006 |
 | [prelink(8), Linux man-pages](https://man7.org/linux/man-pages/man8/prelink.8.html) | HOST-BOOT-007 |
 | [proc(5), Linux man-pages (/proc/\[pid\]/mounts)](https://man7.org/linux/man-pages/man5/proc.5.html) | HOST-FS-010, HOST-FS-011, HOST-FS-012 |
 | [proc_net(5), Linux man-pages](https://man7.org/linux/man-pages/man5/proc_net.5.html) | NET-LSN-001 |
+| [proc_pid_exe(5), Linux man-pages](https://man7.org/linux/man-pages/man5/proc_pid_exe.5.html) | NET-LSN-002 |
+| [proc_pid_fd(5), Linux man-pages](https://man7.org/linux/man-pages/man5/proc_pid_fd.5.html) | NET-LSN-002 |
+| [proc_pid_maps(5), Linux man-pages](https://man7.org/linux/man-pages/man5/proc_pid_maps.5.html) | HOST-PKG-008 |
 | [pwck(8), Linux man-pages](https://man7.org/linux/man-pages/man8/pwck.8.html) | Academy P20, HOST-USR-009 |
 | [pwquality.conf(5), libpwquality, Debian trixie manual pages](https://manpages.debian.org/trixie/libpwquality-common/pwquality.conf.5.en.html) | HOST-PAM-001, HOST-PWD-003 |
 | [rsyslog.conf(5), Debian trixie manual pages (forwarding actions)](https://manpages.debian.org/trixie/rsyslog/rsyslog.conf.5.en.html) | HOST-AUD-011 |
@@ -396,7 +425,7 @@ Totals: 452 distinct sources from 64 publishers, cited by 378 checks and 48 Acad
 | [useradd(8), Linux man-pages (default INACTIVE value)](https://man7.org/linux/man-pages/man8/useradd.8.html) | HOST-PAM-007 |
 | [xrdp.ini(5), crypt_level](https://manpages.debian.org/bookworm/xrdp/xrdp.ini.5.en.html) | NET-SVC-007 |
 
-## OpenBSD (OpenSSH Manual Pages)
+## OpenBSD (OpenSSH Manual Pages and Release Notes)
 
 - Terms: Manual pages generally under BSD or ISC style licences. Cited by page name and link only.
 
@@ -404,7 +433,9 @@ Totals: 452 distinct sources from 64 publishers, cited by 378 checks and 48 Acad
 |---|---|
 | [OpenBSD, ssh(1) manual page (FILES)](https://man.openbsd.org/ssh#FILES) | HOST-SSH-016 |
 | [OpenBSD, ssh-keygen(1)](https://man.openbsd.org/ssh-keygen) | Academy A9 |
-| [OpenBSD, sshd_config(5) manual page](https://man.openbsd.org/sshd_config) | Academy A9, Academy P2, Academy P29, HOST-IDS-001, HOST-SSH-001, HOST-SSH-002, HOST-SSH-003, HOST-SSH-004, HOST-SSH-005, HOST-SSH-006, HOST-SSH-007, HOST-SSH-008, HOST-SSH-009, HOST-SSH-010, HOST-SSH-011, HOST-SSH-012, HOST-SSH-014, HOST-SSH-015, HOST-SSH-017, HOST-SSH-018 |
+| [OpenBSD, sshd_config(5) manual page](https://man.openbsd.org/sshd_config) | Academy A9, Academy P2, Academy P29, HOST-IDS-001, HOST-SSH-001, HOST-SSH-002, HOST-SSH-003, HOST-SSH-004, HOST-SSH-005, HOST-SSH-006, HOST-SSH-007, HOST-SSH-008, HOST-SSH-009, HOST-SSH-010, HOST-SSH-011, HOST-SSH-012, HOST-SSH-014, HOST-SSH-015, HOST-SSH-017, HOST-SSH-018, HOST-SSH-020 |
+| [OpenSSH release notes (sshd no longer offers finite field Diffie-Hellman by default)](https://www.openssh.com/releasenotes.html) | HOST-SSH-019 |
+| [moduli(5), OpenBSD manual pages](https://man.openbsd.org/moduli.5) | HOST-SSH-019 |
 | [sshd(8), AUTHORIZED_KEYS FILE FORMAT, OpenBSD manual pages](https://man.openbsd.org/sshd.8#AUTHORIZED_KEYS_FILE_FORMAT) | Academy P20, HOST-SSH-013 |
 
 ## freedesktop.org and systemd
@@ -555,7 +586,7 @@ Totals: 452 distinct sources from 64 publishers, cited by 378 checks and 48 Acad
 | [Let's Encrypt, Ending OCSP Support in 2025](https://letsencrypt.org/2024/12/05/ending-ocsp) | Academy P18, Academy P29 |
 | [Let's Encrypt, Ending OCSP Support in 2025](https://letsencrypt.org/2024/12/05/ending-ocsp/) | WEB-APA-007, WEB-NGX-005 |
 | [Let's Encrypt, Profiles](https://letsencrypt.org/docs/profiles/) | Academy P29 |
-| [Let's Encrypt, certificate lifetimes and renewal](https://letsencrypt.org/docs/faq/) | NET-TLS-002 |
+| [Let's Encrypt, certificate lifetimes and renewal](https://letsencrypt.org/docs/faq/) | NET-MAIL-008, NET-TLS-002 |
 
 ## Apache Software Foundation (HTTP Server, Tomcat)
 
@@ -766,6 +797,7 @@ Totals: 452 distinct sources from 64 publishers, cited by 378 checks and 48 Acad
 | [MySQL 8.4 Reference Manual, secure_file_priv](https://dev.mysql.com/doc/refman/8.4/en/server-system-variables.html#sysvar_secure_file_priv) | NET-DB-015 |
 | [MySQL 8.4 Reference Manual, skip_name_resolve](https://dev.mysql.com/doc/refman/8.4/en/server-system-variables.html#sysvar_skip_name_resolve) | NET-DB-018 |
 | [MySQL Server Security Guidelines](https://dev.mysql.com/doc/refman/8.4/en/security-guidelines.html) | Academy P19, NET-DB-005, NET-DB-014, NET-DB-015, NET-DB-018 |
+| [PostgreSQL documentation, The Password File](https://www.postgresql.org/docs/current/libpq-pgpass.html) | HOST-SEC-002 |
 | [PostgreSQL, Authentication Methods](https://www.postgresql.org/docs/current/auth-methods.html) | NET-DB-019 |
 | [PostgreSQL, Connections and Authentication](https://www.postgresql.org/docs/current/runtime-config-connection.html) | NET-DB-022 |
 | [PostgreSQL, Error Reporting and Logging](https://www.postgresql.org/docs/current/runtime-config-logging.html) | NET-DB-021 |
@@ -805,7 +837,7 @@ Totals: 452 distinct sources from 64 publishers, cited by 378 checks and 48 Acad
 |---|---|
 | [HAProxy Configuration Manual, option accept-unsafe-violations-in-http-request](https://docs.haproxy.org/3.1/configuration.html) | WEB-NGX-010 |
 
-## Network Services (BIND 9, Samba, Postfix, Dovecot)
+## Network Services (BIND 9, Samba, Postfix, Dovecot, Exim)
 
 - Terms: Copyright of the publisher. Cited by title and link only; no text is copied.
 
@@ -817,12 +849,13 @@ Totals: 452 distinct sources from 64 publishers, cited by 378 checks and 48 Acad
 | [BIND 9 Administrator Reference Manual, options](https://bind9.readthedocs.io/en/latest/reference.html#options-block-grammar) | NET-DNS-001 |
 | [BIND 9 Administrator Reference Manual, version statement](https://bind9.readthedocs.io/en/latest/reference.html#namedconf-statement-version) | NET-DNS-001 |
 | [Dovecot Authentication Settings](https://doc.dovecot.org/main/core/config/auth/settings.html) | NET-DB-013 |
-| [Dovecot SSL/TLS Configuration](https://doc.dovecot.org/main/core/config/ssl.html) | Academy P19, NET-MAIL-004 |
-| [Postfix Configuration Parameters](https://www.postfix.org/postconf.5.html) | NET-MAIL-001 |
+| [Dovecot SSL/TLS Configuration](https://doc.dovecot.org/main/core/config/ssl.html) | Academy P19, NET-MAIL-004, NET-MAIL-005, NET-MAIL-006, NET-MAIL-007, NET-MAIL-008, NET-MAIL-009 |
+| [Exim Specification, Encrypted SMTP Connections Using TLS/SSL](https://www.exim.org/exim-html-current/doc/html/spec_html/ch-encrypted_smtp_connections_using_tlsssl.html) | NET-MAIL-005, NET-MAIL-006, NET-MAIL-007, NET-MAIL-009, NET-MAIL-010 |
+| [Postfix Configuration Parameters](https://www.postfix.org/postconf.5.html) | NET-MAIL-001, NET-MAIL-006, NET-MAIL-007 |
 | [Postfix Configuration Parameters, smtpd_relay_restrictions](https://www.postfix.org/postconf.5.html#smtpd_relay_restrictions) | NET-DB-012 |
 | [Postfix Configuration Parameters, smtpd_tls_auth_only](https://www.postfix.org/postconf.5.html#smtpd_tls_auth_only) | NET-DB-013 |
 | [Postfix SMTP Relay and Access Control](https://www.postfix.org/SMTPD_ACCESS_README.html) | NET-DB-012 |
-| [Postfix TLS Support](https://www.postfix.org/TLS_README.html) | Academy P19, NET-MAIL-001, NET-MAIL-002 |
+| [Postfix TLS Support](https://www.postfix.org/TLS_README.html) | Academy P19, NET-MAIL-001, NET-MAIL-002, NET-MAIL-005, NET-MAIL-008, NET-MAIL-009, NET-MAIL-010 |
 | [Postfix, disable_vrfy_command](https://www.postfix.org/postconf.5.html#disable_vrfy_command) | NET-MAIL-003 |
 | [Samba smb.conf Manual](https://www.samba.org/samba/docs/current/man-html/smb.conf.5.html) | NET-DB-009 |
 | [rsyncd.conf(5)](https://download.samba.org/pub/rsync/rsyncd.conf.5) | NET-SVC-006 |
@@ -864,6 +897,22 @@ Totals: 452 distinct sources from 64 publishers, cited by 378 checks and 48 Acad
 | [HashiCorp, Manage Sensitive Data in Terraform](https://developer.hashicorp.com/terraform/language/manage-sensitive-data) | WEB-DOC-001 |
 | [npm Docs, npmrc](https://docs.npmjs.com/cli/v11/configuring-npm/npmrc/) | WEB-DOC-003 |
 
+## CycloneDX (OWASP Foundation, Ecma International)
+
+- Terms: The CycloneDX 1.6 JSON format is implemented; the specification text is not copied.
+
+| Source | Cited By |
+|---|---|
+| [CycloneDX 1.6, JSON Reference](https://cyclonedx.org/docs/1.6/json/) | Academy P10 |
+
+## Python Packaging Authority (Python Packaging User Guide)
+
+- Terms: Copyright of the publisher. Cited by title and link only; no text is copied.
+
+| Source | Cited By |
+|---|---|
+| [Python Packaging User Guide, Recording Installed Projects](https://packaging.python.org/en/latest/specifications/recording-installed-packages/) | WEB-CVE-001 |
+
 ## Sansec
 
 - Terms: Copyright of the publisher. Cited by title and link only; no text is copied.
@@ -901,6 +950,7 @@ Totals: 452 distinct sources from 64 publishers, cited by 378 checks and 48 Acad
 | [Node.js Release Working Group, release schedule](https://github.com/nodejs/Release) | WEB-NODE-001 |
 | [OWASP ASVS 5.0.0, V13 Configuration](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x22-V13-Configuration.md) | Academy A6, WEB-APP-001, WEB-APP-002, WEB-APP-003 |
 | [OpenVAPT source code](https://github.com/OpenVAPT/openvapt) | Academy A4 |
+| [Package URL Specification (GitHub)](https://github.com/package-url/purl-spec) | Academy P10 |
 | [SPDX specification (GitHub repository)](https://github.com/spdx/spdx-spec) | Academy P28 |
 | [SigmaHQ, Sigma: Generic Signature Format for SIEM Systems (GitHub repository)](https://github.com/SigmaHQ/sigma) | Academy P31 |
 | [Sigstore, cosign (GitHub repository)](https://github.com/sigstore/cosign) | Academy A5 |
@@ -908,4 +958,5 @@ Totals: 452 distinct sources from 64 publishers, cited by 378 checks and 48 Acad
 | [containers-policy.json(5), signature verification policy for container images](https://github.com/containers/image/blob/main/docs/containers-policy.json.5.md) | HOST-CTR-015 |
 | [containers.conf(5), Podman configuration](https://github.com/containers/common/blob/main/docs/containers.conf.5.md) | HOST-CTR-014 |
 | [fail2ban project](https://github.com/fail2ban/fail2ban) | HOST-IDS-001 |
+| [pnpm, Specifications of the Lockfile (GitHub)](https://github.com/pnpm/spec/tree/master/lockfile) | WEB-CVE-001 |
 

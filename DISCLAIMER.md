@@ -1,6 +1,6 @@
 # Disclaimer
 
-Version 2.1, effective 2026-12-23. This disclaimer was drafted by an AI Cybersecurity Engineer and reviewed by a separate AI system acting as the project's legal reviewer; no human lawyer drafted or reviewed it (see section 12).
+Version 2.1, effective 2026-12-23. This disclaimer was drafted by an AI Cybersecurity Engineer and reviewed by a separate AI system acting as the project's legal reviewer; no human lawyer drafted or reviewed it (see section 12). On 2026-12-24 section 3 received a factual addition (the test of local mail services); no right or obligation changed, and the version number is unchanged.
 
 **In one sentence:** OpenVAPT is an academic, non-commercial project with open, source-available code built by AI Cybersecurity Engineers, free for your own personal, business and academic use on your own servers, including production servers, which you may not sell or use to provide any service, which is provided as is, without warranty of any kind, and which you use 100% at your own risk.
 
@@ -18,7 +18,7 @@ OpenVAPT is an academic, non-commercial project made for learning. It shows, in 
 ## 3. What OpenVAPT Does and Does Not Do
 
 - It runs automated, read-only checks on **the machine it is installed on only**. In its unmodified form it is designed so that it cannot be pointed at other machines, although a listener on loopback can relay a request (EULA section 8.4); the scope guard is in `internal/scope`.
-- It reads system files (some only readable by root), including service unit files and application configuration files that can contain secrets, for pattern matching only; runs a short allow-list of read-only commands (for example `sshd -T` or `node --version`); and sends ordinary HTTP requests and TLS handshakes to the websites and services your machine serves, through loopback addresses (127.0.0.0/8 and ::1).
+- It reads system files (some only readable by root), including service unit files and application configuration files that can contain secrets, for pattern matching only; runs a short allow-list of read-only commands (for example `sshd -T` or `node --version`); and sends ordinary HTTP requests and TLS handshakes to the websites and services your machine serves, and to a local mail service the greeting and the command that starts TLS, through loopback addresses (127.0.0.0/8 and ::1).
 - It is designed not to exploit, attack, brute-force, change configuration, install anything, restart services or send data off the machine. Software can contain mistakes, so this is a design goal, not a guarantee.
 - Even read-only activity uses CPU, memory, disk and network resources and generates requests that may appear in your own logs or trigger your own security tools. Test it on a non-production system first.
 

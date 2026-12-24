@@ -415,7 +415,9 @@ func parseSSHFileM(ctx context.Context, s sys.System, path string, cfg map[strin
 			}
 			continue
 		}
-		if _, seen := cfg[k]; !seen {
+		if k == "hostkey" { // one line for each key
+			cfg[k] = strings.TrimSpace(cfg[k] + " " + v)
+		} else if _, seen := cfg[k]; !seen {
 			cfg[k] = v
 		}
 	}
@@ -452,6 +454,9 @@ func sshKeyword(raw string) (string, string, bool) {
 	for i := range f {
 		f[i] = strings.Trim(f[i], `"`)
 	}
+	if k == "hostkey" { // a file name
+		return k, f[0], true
+	}
 	return k, strings.ToLower(strings.Join(f, " ")), true
 }
 
@@ -471,7 +476,9 @@ func parseKV(text string) map[string]string {
 			continue
 		}
 		k := strings.ToLower(f[0])
-		if _, ok := m[k]; !ok {
+		if k == "hostkey" {
+			m[k] = strings.TrimSpace(m[k] + " " + f[1])
+		} else if _, ok := m[k]; !ok {
 			m[k] = strings.ToLower(strings.Join(f[1:], " "))
 		}
 	}
@@ -500,6 +507,9 @@ type Listener struct {
 	Proto string // tcp, tcp6, udp, udp6
 	IP    net.IP
 	Port  int
+	// Inodes are the inode numbers of the sockets behind this address, more
+	// than one when several workers share the port.
+	Inodes []string
 }
 
 // Public reports whether the socket accepts connections from other machines.
@@ -545,7 +555,11 @@ func Listeners(s sys.System) ([]Listener, error) {
 			if err != nil {
 				continue
 			}
-			out = append(out, Listener{Proto: p.proto, IP: ip, Port: port})
+			l := Listener{Proto: p.proto, IP: ip, Port: port}
+			if len(f) > 9 && f[9] != "0" { // 0 means that no program holds it
+				l.Inodes = []string{f[9]}
+			}
+			out = append(out, l)
 		}
 	}
 	if !ok || !complete {
@@ -583,13 +597,16 @@ func parseProcAddr(s string) (net.IP, int, error) {
 }
 
 func dedupe(in []Listener) []Listener {
-	seen := map[string]bool{}
+	seen := map[string]int{}
 	var out []Listener
 	for _, l := range in {
-		if k := l.String(); !seen[k] {
-			seen[k] = true
-			out = append(out, l)
+		k := l.String()
+		if i, ok := seen[k]; ok {
+			out[i].Inodes = append(out[i].Inodes, l.Inodes...)
+			continue
 		}
+		seen[k] = len(out)
+		out = append(out, l)
 	}
 	return out
 }

@@ -22,9 +22,9 @@ var compareSelf = CompareTool{
 	Name: "OpenVAPT", Best: "Learning how a VA tool works; checking your own Linux server",
 	Focus:   "Read-only server, network-exposure and local website checks, each documented and cited to its source",
 	Targets: "Only the Linux machine it runs on",
-	Method:  "Reads files and settings, runs read-only commands and sends ordinary requests to its own local websites. No exploit code",
+	Method:  "Reads files and settings, runs read-only commands and sends ordinary requests to its own local websites and TLS handshakes to local websites and services. No exploit code",
 	CIS:     "Checks map to CIS Controls v8.1. It does not score CIS Benchmarks",
-	Out:     "HTML, JSON, SARIF, Markdown, CSV, JUnit",
+	Out:     "HTML, JSON, SARIF, Markdown, CSV, JUnit, CycloneDX package list",
 	Cost:    "Free, for own use only. OpenVAPT Source-Available Licence 1.3",
 }
 

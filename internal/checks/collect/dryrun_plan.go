@@ -7,6 +7,9 @@ import "github.com/openvapt/openvapt/internal/sys"
 // reaches them, so it prints this list instead. A test compares the list
 // with the paths in the source and with what the checks do on the labs.
 var conditionalOps = []sys.Planned{
+	{Kind: "link", When: "the process is running; the target is not opened", What: []string{"/proc/*/exe", "/proc/*/fd/*"}},
+	{Kind: "glob", When: "the process is running", What: []string{"/proc/*/fd/*"}},
+	{Kind: "read", When: "the process is running; only the paths of replaced or deleted program files are kept", What: []string{"/proc/*/maps"}},
 	{Kind: "read", When: "a web or mail server is judged for the lowest TLS version it allows", What: opensslRoots},
 	{Kind: "run", When: "/etc/os-release names Red Hat Enterprise Linux, AlmaLinux or Rocky Linux and a check compares installed packages with the vulnerability snapshot", What: []string{
 		"rpm -qa --qf %{NAME}\t%{EPOCHNUM}:%{VERSION}-%{RELEASE}\t%{SOURCERPM}\t%{MODULARITYLABEL}\n",

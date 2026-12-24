@@ -36,6 +36,8 @@ type Options struct {
 	// checks still waiting end with an Error result ("timed out") instead of
 	// running, so the report is written and the exit code says what happened.
 	Deadline time.Duration
+	// Inventory also collects the packages found, for the CycloneDX format.
+	Inventory bool
 }
 
 // MaxParallel caps --parallel so a typo cannot start hundreds of checks.
@@ -158,10 +160,45 @@ func Run(ctx context.Context, s sys.System, o Options) *report.Report {
 		Limitations: limitations(ctr),
 		Disclaimer:  report.Disclaimer,
 	}
+	if o.Inventory {
+		r.Inventory = inventory(ctx, s, osr, o.Timeout)
+	}
 	r.Scan.VulnDB = snapshotInfo(ctx, s, r.Scan.Finished)
 	r.Citation = report.NewCitation(version.Version, started)
 	r.Summarise()
 	return r
+}
+
+// inventory lists the packages the vulnerability checks work with. Packages
+// inside container images are not part of it.
+func inventory(ctx context.Context, s sys.System, osr map[string]string, timeout time.Duration) *report.Inventory {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	before := cutSearches(s)
+	inv := &report.Inventory{OS: osr["ID"], OSVersion: osr["VERSION_ID"]}
+	add := func(items []collect.Installed) {
+		for _, i := range items {
+			// rpm lists the keys it trusts as packages of this name.
+			if i.Package != "gpg-pubkey" {
+				inv.Packages = append(inv.Packages, report.Package{Ecosystem: i.Ecosystem, Name: i.Package, Version: i.Version, Heuristic: i.Heuristic})
+			}
+		}
+	}
+	host, ok := collect.HostInventory(ctx, s)
+	if add(host); !ok {
+		inv.Gaps = append(inv.Gaps, "The operating system packages could not be read in full, or this distribution is not supported")
+	}
+	web, ok := collect.WebInventory(ctx, s)
+	if add(web); !ok {
+		inv.Gaps = append(inv.Gaps, "The libraries of web applications could not be read in full: a folder or lock file was unreadable, too large or in a form that is not understood")
+	}
+	if len(collect.WebGaps(s)) > 0 { // without its text, which names paths
+		inv.Gaps = append(inv.Gaps, "Part of the web server configuration could not be read, so the libraries of a site may be missing")
+	}
+	if ctx.Err() != nil || cutSearches(s) > before {
+		inv.Gaps = append(inv.Gaps, "The search for packages stopped at its limit")
+	}
+	return inv
 }
 
 // snapshotInfo records the vulnerability snapshot the CVE checks used.

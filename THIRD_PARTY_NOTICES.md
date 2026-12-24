@@ -33,7 +33,7 @@ This data is licensed under the Creative Commons Attribution-ShareAlike 4.0 Inte
 - **Ubuntu security notices**, by Canonical Ltd. Original: https://github.com/canonical/ubuntu-security-notices.
 - **Alpine SecDB**, by Alpine Linux. Original: https://secdb.alpinelinux.org/.
 
-Changes made to the data of all publishers in the two lists above except Red Hat and SUSE: only the releases listed in docs/VULNDB.md are kept, each advisory is reduced to identifiers, severity, scores and affected versions, and missing ratings are filled from other publishers.
+Changes made to the data of all publishers in the two lists above except Red Hat and SUSE, and to RustSec data under CC BY 4.0: only the releases listed in docs/VULNDB.md are kept, each advisory is reduced to identifiers, severity, scores and affected versions, and missing ratings are filled from other publishers.
 
 Under other licences:
 
@@ -43,7 +43,7 @@ Under other licences:
 - **RustSec Advisory Database** (https://github.com/rustsec/advisory-db): CC0 1.0, parts under CC BY 4.0.
 - **CISA Known Exploited Vulnerabilities catalogue** (https://www.cisa.gov/known-exploited-vulnerabilities-catalog): CC0 1.0.
 
-The MIT licence, for AlmaLinux and Drupal:
+The MIT licence, for AlmaLinux, Drupal and the Debian website material offered under it:
 
 > Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 >

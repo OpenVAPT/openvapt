@@ -50,6 +50,7 @@ func init() {
 		f.Files["/var/www/shop/api/requirements.txt"] = "Flask==2.0.1\n"
 		f.Files["/var/www/shop/admin/Gemfile.lock"] = "GEM\n  specs:\n    rack (2.2.3)\n\n"
 		lockInfo(f, 800, "/var/www/shop/api/requirements.txt", "/var/www/shop/admin/Gemfile.lock")
+		moreLibraries(f, 800, "3.4.1", "2.0.1")
 		f.Infos["/var/www/shop/wp-includes/version.php"] = sys.FileInfo{Path: "/var/www/shop/wp-includes/version.php"}
 		f.Files[collect.LabSnapshotPath] = labSnapshot("2021-01-01")
 	}, func(f *sys.Fake) {
@@ -61,9 +62,21 @@ func init() {
 		f.Files["/var/www/shop/api/requirements.txt"] = "Flask==3.0.3\n"
 		f.Files["/var/www/shop/admin/Gemfile.lock"] = "GEM\n  specs:\n    rack (3.1.8)\n\n"
 		lockInfo(f, 20, "/var/www/shop/api/requirements.txt", "/var/www/shop/admin/Gemfile.lock")
+		moreLibraries(f, 20, "3.7.1", "3.0.3")
 		f.Infos["/var/www/shop/wp-includes/version.php"] = sys.FileInfo{Path: "/var/www/shop/wp-includes/version.php"}
 		f.Files[collect.LabSnapshotPath] = labSnapshot(time.Now().UTC().Format("2006-01-02"))
 	})
+}
+
+// moreLibraries adds the other library lists WEB-CVE-001 reads: lock files of
+// Yarn, pnpm and uv, and the folder of an installed Python package.
+func moreLibraries(f *sys.Fake, days int, jquery, flask string) {
+	const shop = "/var/www/shop"
+	f.Files[shop+"/theme/yarn.lock"] = "# yarn lockfile v1\n\n\njquery@^3.0.0:\n  version \"" + jquery + "\"\n"
+	f.Files[shop+"/widgets/pnpm-lock.yaml"] = "lockfileVersion: '9.0'\n\npackages:\n\n  jquery@" + jquery + ":\n    resolution: {integrity: sha512-lab}\n"
+	f.Files[shop+"/jobs/uv.lock"] = "version = 1\n\n[[package]]\nname = \"flask\"\nversion = \"" + flask + "\"\nsource = { registry = \"https://pypi.org/simple\" }\n"
+	lockInfo(f, days, shop+"/theme/yarn.lock", shop+"/widgets/pnpm-lock.yaml", shop+"/jobs/uv.lock",
+		shop+"/jobs/.venv/lib/python3.12/site-packages/flask-"+flask+".dist-info/METADATA")
 }
 
 // lockInfo gives lab lockfiles metadata, so file walks list them and their

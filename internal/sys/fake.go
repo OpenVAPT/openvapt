@@ -23,12 +23,16 @@ type Fake struct {
 	TLSCipherResp   map[string]TLSInfo      // "port/sni/cipher"
 	IncompleteFiles map[string]bool
 	IncompleteWalks map[string]bool
-	HTTPErr         map[string]error // "scheme://vhost/path" -> error the request fails with
+	Links           map[string]string // "/proc/<pid>/exe" or "/proc/<pid>/fd/<n>" -> target
+	Caps            map[string][]byte // path -> security.capability attribute
+	Denied          map[string]bool   // paths the user running the scan may not read
+	HTTPErr         map[string]error  // "scheme://vhost/path" -> error the request fails with
 	// HTTPResp and HTTPErr keys carry ":port" after the vhost only for a
 	// port that is not the scheme default. A request with the fixed Origin
 	// header uses the key with "#origin" appended when that entry exists,
 	// else the plain key (a site that ignores the header).
 	TLSGroupResp map[string]TLSInfo // "port/sni/groupID"
+	StartTLSResp map[string]MailTLS // "port/sni/maxVersion" or "port/sni/cipher"
 	// Requests records every HTTPDo request, so tests can assert the port,
 	// the Origin flag and headers-only fetches.
 	Requests []HTTPRequest
@@ -38,6 +42,9 @@ type Fake struct {
 func (f *Fake) ReadFile(ctx context.Context, p string) (ReadResult, error) {
 	if err := ctx.Err(); err != nil {
 		return ReadResult{}, err
+	}
+	if f.Denied[p] {
+		return ReadResult{}, fs.ErrPermission
 	}
 	if s, ok := f.Files[p]; ok {
 		return ReadResult{Data: []byte(s), Complete: !f.IncompleteFiles[p]}, nil
@@ -71,6 +78,11 @@ func (f *Fake) Stat(p string) (FileInfo, error) {
 func (f *Fake) Glob(pattern string) ([]string, error) {
 	var out []string
 	for p := range f.Files {
+		if ok, _ := filepath.Match(pattern, p); ok {
+			out = append(out, p)
+		}
+	}
+	for p := range f.Links {
 		if ok, _ := filepath.Match(pattern, p); ok {
 			out = append(out, p)
 		}

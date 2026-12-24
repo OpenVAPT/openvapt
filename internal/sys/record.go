@@ -57,7 +57,7 @@ func Plan(s System, kind, what, condition string) {
 // Planned is a group of operations of one kind that a real scan performs
 // only when one shared condition holds.
 type Planned struct {
-	Kind string // read, stat, glob or run
+	Kind string // read, stat, link, glob, run or tls
 	When string // the condition, in plain words
 	What []string
 }

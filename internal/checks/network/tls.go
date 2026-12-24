@@ -26,7 +26,6 @@ var refTLS = []check.Ref{
 // where another site's certificate would answer for it.
 func tlsTargets(s sys.System) [][2]string {
 	ls, _ := collect.Listeners(s)
-	vh := collect.VHosts(s)
 	var out [][2]string
 	seen := map[[2]string]bool{}
 	add := func(port, name string) {
@@ -55,16 +54,22 @@ func tlsTargets(s sys.System) [][2]string {
 			covered[t[0]] = true
 		}
 	}
-	name := "localhost"
-	if len(vh) > 0 {
-		name = vh[0]
-	}
+	name := firstSiteName(s)
 	for _, p := range []int{465, 993, 995, 8443, 10000} {
 		if collect.ListensOn(ls, p) && !covered[fmt.Sprint(p)] {
 			add(fmt.Sprint(p), name)
 		}
 	}
 	return out
+}
+
+// firstSiteName is the name asked for on ports that no site configuration
+// names, such as the mail ports.
+func firstSiteName(s sys.System) string {
+	if vh := collect.VHosts(s); len(vh) > 0 {
+		return vh[0]
+	}
+	return "localhost"
 }
 
 // handshake performs one ordinary TLS handshake with a (port, name) pair.
@@ -74,6 +79,62 @@ func handshake(ctx context.Context, s sys.System, t [2]string) (sys.TLSInfo, err
 		return sys.TLSInfo{}, collect.ErrOffLoopback
 	}
 	return s.TLS(ctx, t[0], t[1], tls.VersionTLS12, tls.VersionTLS13)
+}
+
+// tlsProbe makes one handshake with a service, limited to a version range
+// and, when suites are given, to those cipher suites.
+type tlsProbe func(ctx context.Context, minV, maxV uint16, suites ...uint16) (sys.TLSInfo, error)
+
+// implicitTLS probes a service that speaks TLS from the first byte.
+func implicitTLS(s sys.System, t [2]string) tlsProbe {
+	return func(ctx context.Context, minV, maxV uint16, suites ...uint16) (sys.TLSInfo, error) {
+		if len(suites) > 0 {
+			return s.TLSWithCiphers(ctx, t[0], t[1], suites)
+		}
+		return s.TLS(ctx, t[0], t[1], minV, maxV)
+	}
+}
+
+// judgeOldTLS tries TLS 1.0 and 1.1 on a service that completed a handshake
+// with a newer version.
+func judgeOldTLS(ctx context.Context, target string, probe tlsProbe) check.Result {
+	var weak []string
+	uncertain := false
+	for _, v := range []struct {
+		n string
+		v uint16
+	}{{"TLS 1.0", tls.VersionTLS10}, {"TLS 1.1", tls.VersionTLS11}} {
+		if _, err := probe(ctx, v.v, v.v); err == nil {
+			weak = append(weak, v.n+" accepted")
+		} else if ctx.Err() != nil || probeInconclusive(err) {
+			uncertain = true
+		}
+	}
+	if len(weak) > 0 {
+		return check.FailR(target, "Deprecated TLS versions accepted", weak...)
+	}
+	if uncertain {
+		return check.IncompleteR(target, "A legacy TLS probe ended without a protocol-rejection result")
+	}
+	return check.PassR(target, "TLS 1.0 and 1.1 refused")
+}
+
+// judgeExpiry judges the validity dates of a leaf certificate.
+func judgeExpiry(target string, info sys.TLSInfo) check.Result {
+	left := time.Until(info.NotAfter)
+	window := certExpiryWindow(info.NotBefore, info.NotAfter)
+	ev := []string{"notAfter " + info.NotAfter.UTC().Format("2006-01-02 15:04 UTC")}
+	if !info.NotBefore.IsZero() {
+		ev = append(ev, "notBefore "+info.NotBefore.UTC().Format("2006-01-02 15:04 UTC"), "total lifetime "+lifetime(info.NotAfter.Sub(info.NotBefore)))
+	}
+	ev = append(ev, "warning window "+lifetime(window)+" (one third of the lifetime, at most 21 days)")
+	switch {
+	case left < 0:
+		return check.FailR(target, "Certificate has expired", ev...)
+	case left < window:
+		return check.FailR(target, "Certificate expires in "+lifetime(left), ev...)
+	}
+	return check.PassR(target, "Certificate valid for "+lifetime(left)+" more", ev...)
 }
 
 // withGaps adds what the web server configuration hides from the TLS checks.
@@ -158,7 +219,7 @@ func init() {
 		Rationale: "TLS 1.0 and 1.1 were formally deprecated by RFC 8996 in 2021. They rely on outdated constructions (e.g. SHA-1 in the handshake) and fail PCI DSS and most compliance baselines.",
 		Detection: "For each local TLS port and site name, attempts a handshake with 127.0.0.1 limited to TLS 1.0 only, then TLS 1.1 only. A completed handshake fails the check. Each of those two probes offers every older cipher suite the Go TLS library still implements, including RSA key exchange, 3DES, RC4 and CBC with SHA-1, which the library leaves out by default, so a server that speaks an old protocol only with those suites is not read as refusing it. Export-grade, NULL and anonymous suites are not implemented by the library and cannot be offered: a server that accepts TLS 1.0 or 1.1 only with such a suite is reported as refusing them, and needs a dedicated TLS scanner to find.",
 		Fix:       "Apache: SSLProtocol -all +TLSv1.2 +TLSv1.3 . nginx: ssl_protocols TLSv1.2 TLSv1.3; . Postfix/Dovecot: set the minimum protocol to TLSv1.2. Reload the service afterwards.",
-		Verify:    "openssl s_client -connect 127.0.0.1:443 -tls1_1 </dev/null  should fail to connect.",
+		Verify:    "openssl s_client -connect 127.0.0.1:443 -tls1_1 -cipher 'ALL:@SECLEVEL=0' </dev/null  should fail to connect. Without that cipher list a current openssl refuses TLS 1.1 itself and proves nothing.",
 		Refs:      refTLS,
 		Standards: check.Standards{CWE: []string{"CWE-326", "CWE-327"}, OWASP: []string{"A04:2025"}, WSTG: []string{"WSTG-CRYP-01"}, ASVS: []string{"12.1.1"}, NIST: []string{"SC-8", "SC-13"}, CISTopic: "TLS protocol versions"},
 		Run: withGaps(func(ctx context.Context, s sys.System) []check.Result {
@@ -173,25 +234,7 @@ func init() {
 					out = append(out, check.IncompleteR(target, "Modern TLS handshake failed, so legacy protocol rejection could not be verified", err.Error()))
 					continue
 				}
-				var weak []string
-				uncertain := false
-				for _, v := range []struct {
-					n string
-					v uint16
-				}{{"TLS 1.0", tls.VersionTLS10}, {"TLS 1.1", tls.VersionTLS11}} {
-					if _, err := s.TLS(ctx, t[0], t[1], v.v, v.v); err == nil {
-						weak = append(weak, v.n+" accepted")
-					} else if ctx.Err() != nil || strings.Contains(strings.ToLower(err.Error()), "timeout") || strings.Contains(strings.ToLower(err.Error()), "connection reset") {
-						uncertain = true
-					}
-				}
-				if len(weak) > 0 {
-					out = append(out, check.FailR(target, "Deprecated TLS versions accepted", weak...))
-				} else if uncertain {
-					out = append(out, check.IncompleteR(target, "A legacy TLS probe ended without a protocol-rejection result"))
-				} else {
-					out = append(out, check.PassR(target, "TLS 1.0 and 1.1 refused"))
-				}
+				out = append(out, judgeOldTLS(ctx, target, implicitTLS(s, t)))
 			}
 			return out
 		}),
@@ -226,21 +269,7 @@ func init() {
 				if info.NotAfter.IsZero() {
 					continue
 				}
-				left := time.Until(info.NotAfter)
-				window := certExpiryWindow(info.NotBefore, info.NotAfter)
-				ev := []string{"notAfter " + info.NotAfter.UTC().Format("2006-01-02 15:04 UTC")}
-				if !info.NotBefore.IsZero() {
-					ev = append(ev, "notBefore "+info.NotBefore.UTC().Format("2006-01-02 15:04 UTC"), "total lifetime "+lifetime(info.NotAfter.Sub(info.NotBefore)))
-				}
-				ev = append(ev, "warning window "+lifetime(window)+" (one third of the lifetime, at most 21 days)")
-				switch {
-				case left < 0:
-					out = append(out, check.FailR(target, "Certificate has expired", ev...))
-				case left < window:
-					out = append(out, check.FailR(target, "Certificate expires in "+lifetime(left), ev...))
-				default:
-					out = append(out, check.PassR(target, "Certificate valid for "+lifetime(left)+" more", ev...))
-				}
+				out = append(out, judgeExpiry(target, info))
 			}
 			if len(out) == 0 {
 				return []check.Result{check.SkipR("tls", "No certificate could be read")}

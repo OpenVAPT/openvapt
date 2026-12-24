@@ -1,6 +1,7 @@
 package collect
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -9,7 +10,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -441,13 +442,38 @@ func WebInventory(ctx context.Context, s sys.System) ([]Installed, bool) {
 		if e != nil || !w.Complete || w.Linked {
 			complete = false
 		}
+		in := map[string]bool{}
+		for _, fi := range w.Files {
+			in[fi.Path] = true
+		}
 		for _, fi := range w.Files {
 			p := fi.Path
 			if seen[p] {
 				continue
 			}
 			seen[p] = true
+			// Older Python installers write this form, whose names are not read.
+			if strings.Contains(p, "-packages/") && strings.Contains(p, ".egg-info") {
+				complete = false
+				continue
+			}
+			// An installed Python package has a folder that carries its name and
+			// version. The folder name is all that is used; no file in it is opened.
+			if i := strings.Index(p, distInfo+"/"); i >= 0 {
+				if dir := p[:i+len(distInfo)]; !seen[dir] {
+					seen[dir] = true
+					item, ok := distInfoItem(dir)
+					complete = complete && ok
+					if item.Package != "" {
+						out = append(out, item)
+					}
+				}
+				continue
+			}
 			base := filepath.Base(p)
+			if (base == "yarn.lock" || base == "pnpm-lock.yaml") && shippedLock(p, in) {
+				continue
+			}
 			if base != "composer.lock" && base != "package-lock.json" && base != "version.php" && !strings.HasPrefix(base, "jquery") && !extraLockfiles[base] {
 				continue
 			}
@@ -462,6 +488,7 @@ func WebInventory(ctx context.Context, s sys.System) ([]Installed, bool) {
 				complete = false
 				continue
 			}
+			r.Data = bytes.TrimPrefix(r.Data, []byte("\ufeff"))
 			if extraLockfiles[base] {
 				items, ok := ParseLockfile(base, p, r.Data)
 				complete = complete && ok
@@ -498,7 +525,41 @@ func WebInventory(ctx context.Context, s sys.System) ([]Installed, bool) {
 			}
 		}
 	}
-	return out, complete
+	// Where a lock file gives an address or a folder in place of a version, it
+	// can hold a password or a user name, and there is nothing to compare.
+	n := len(out)
+	out = slices.DeleteFunc(out, func(i Installed) bool {
+		return !libraryName.MatchString(i.Package) || !libraryVersion.MatchString(i.Version)
+	})
+	return out, complete && len(out) == n
+}
+
+var (
+	libraryName    = regexp.MustCompile(`^@?[\w.~-]+(/[\w.~-]+)*$`)
+	libraryVersion = regexp.MustCompile(`^[\w.+!~*-]+$`)
+)
+
+// shippedLock reports whether a yarn or pnpm lock file came with a package. It
+// lists what the author of that package used, not what is installed. in holds
+// the files found beside it.
+func shippedLock(p string, in map[string]bool) bool {
+	if strings.Contains(p, "/node_modules/") {
+		return true
+	}
+	if dir, ok := strings.CutSuffix(p, "/core/yarn.lock"); ok && in[dir+"/core/lib/Drupal.php"] {
+		return true
+	}
+	for i := 0; ; { // below the folder of Composer or of Bundler
+		n := strings.Index(p[i:], "/vendor/")
+		if n < 0 {
+			return false
+		}
+		end := i + n + len("/vendor/")
+		if in[p[:end]+"autoload.php"] || strings.HasPrefix(p[end:], "bundle/") {
+			return true
+		}
+		i = end - 1
+	}
 }
 
 // npmDependency is one entry of a version 1 package-lock.json.
@@ -521,6 +582,9 @@ func npmLock(data []byte, path string) ([]Installed, bool) {
 	}
 	found := map[[2]string]bool{}
 	add := func(name, version string) {
+		if strings.HasPrefix(version, "file:") {
+			return // a folder of this project, not a published package
+		}
 		// An alias is written as "npm:real-name@1.2.3".
 		if real, ok := strings.CutPrefix(version, "npm:"); ok {
 			if i := strings.LastIndex(real, "@"); i > 0 {
@@ -553,15 +617,5 @@ func npmLock(data []byte, path string) ([]Installed, bool) {
 		}
 		add(name, a.Version)
 	}
-	out := make([]Installed, 0, len(found))
-	for nv := range found {
-		out = append(out, Installed{Ecosystem: "npm", Package: nv[0], Version: nv[1], Path: path})
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Package != out[j].Package {
-			return out[i].Package < out[j].Package
-		}
-		return out[i].Version < out[j].Version
-	})
-	return out, true
+	return npmItems(found, path), true
 }
