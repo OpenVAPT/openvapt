@@ -4,6 +4,10 @@ All notable changes are documented here. This project follows Semantic Versionin
 
 ## [Unreleased]
 
+_No changes recorded yet._
+
+## [v0.3.0] - 2026-12-24
+
 By AI Cybersecurity Engineers (Claude Opus 5.6) under the owner's direction. Separate fresh-context runs of the same model reviewed all changes since v0.2.0-alpha.2, a same-family review. OpenAI Codex (`gpt-6-sol`) did not review the changes made after its fourth review on 2026-12-23, which are the last changes in v0.2.0 and everything in this release: the owner decided on 2026-12-24 that from this release on a Stable release does not wait for a Codex review (AGENTS.md 1.7, GOVERNANCE-CONTROL-ASSURANCE.md 1.3). AI-DISCLOSURE.md says what was checked and what was not. It is an AI review, not a human audit.
 
 ### Added
