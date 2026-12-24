@@ -150,13 +150,18 @@ func (l *Live) names(dir, pattern string, files bool, limit int) ([]string, erro
 		}
 	}
 	var sub []string
-	var refused []string // links whose target may not be looked at could be folders
+	// A link whose target may not be looked at could be a folder. The listing is
+	// not remembered then, because a search for another name must say so too.
+	var refused []string
+	unsure := false
 	folder, err := eachEntry(dir, func(e fs.DirEntry) bool {
 		isDir := e.IsDir()
 		if e.Type()&fs.ModeSymlink != 0 {
 			st, err := os.Stat(filepath.Join(dir, e.Name()))
 			isDir = err == nil && st.IsDir()
-			if ok, _ := filepath.Match(pattern, e.Name()); ok && errors.Is(err, fs.ErrPermission) {
+			closed := errors.Is(err, fs.ErrPermission)
+			unsure = unsure || closed
+			if ok, _ := filepath.Match(pattern, e.Name()); ok && closed {
 				refused = append(refused, strings.TrimSuffix(dir, "/")+"/"+e.Name())
 			}
 		}
@@ -171,7 +176,7 @@ func (l *Live) names(dir, pattern string, files bool, limit int) ([]string, erro
 	sort.Strings(sub)
 	// Kernel and runtime folders change without a new modification time. What
 	// is remembered for all folders together stays bounded.
-	if err == nil && len(refused) == 0 && !volatile(dir) && l.remembered.Add(int64(len(sub)+1)) <= int64(maxGlob) {
+	if err == nil && !unsure && !volatile(dir) && l.remembered.Add(int64(len(sub)+1)) <= int64(maxGlob) {
 		l.folders.Store(dir, folderList{folder, sub})
 	}
 	if e := keepAll(sub); e != nil {

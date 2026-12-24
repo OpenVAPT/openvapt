@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -231,6 +232,14 @@ func FailR(target, msg string, ev ...string) Result {
 func MissingR(target, msg string, ev ...string) Result {
 	r := FailR(target, msg, ev...)
 	r.missing = true
+	return r
+}
+
+// UnsetR is MissingR when the evidence says that something is not set or not
+// there, and FailR when it does not.
+func UnsetR(target, msg string, ev ...string) Result {
+	r := FailR(target, msg, ev...)
+	r.missing = slices.ContainsFunc(ev, func(e string) bool { return strings.Contains(e, " is not set") || strings.HasPrefix(e, "no ") })
 	return r
 }
 func SkipR(target, msg string) Result { return Result{Status: Skip, Target: target, Message: msg} }

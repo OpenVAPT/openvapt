@@ -231,7 +231,12 @@ func TestSudoCommandsThatOpenAPrompt(t *testing.T) {
 		"NOEXEC: /usr/bin/dpkg -l":                          check.Pass,
 		"sudoedit /etc/nginx/sites-available/shop[12].conf": check.Pass, "sudoedit /srv/app/conf?.ini": check.Pass,
 		"sudoedit /etc/[!a]asswd": check.Fail, "sudoedit /etc/sudoers.?/app": check.Fail, "sudoedit /srv/a.conf /???/x": check.Fail,
-		"sudoedit /roo?/.ssh/authorized_keys": check.Fail, "sudoedit /etc/shado[[:alpha:]]": check.Fail, "sudoedit /etc/x[ab": check.Fail,
+		"sudoedit /roo?/.ssh/authorized_keys": check.Fail, "sudoedit /etc/shado[[:alpha:]]": check.Fail,
+		`sudoedit /etc/shado[[\:alpha\:]]`: check.Fail, `sudoedit /etc/shado[![\:digit\:]]`: check.Fail, `sudoedit /srv/app/shop[[\:digit\:]].conf`: check.Pass,
+		"sudoedit /srv/jail?/etc/passwd": check.Fail, "sudoedit /srv/jail[12]/etc/passwd": check.Pass, "sudoedit /etc/nginx/??/shadow": check.Fail,
+		"sudoedit /srv/a.conf /srv/jail?/etc/passwd": check.Fail, "sudoedit /srv/a?/b.conf": check.Pass, "sudoedit /srv/[]a]/x": check.Pass,
+		"/usr/bin/git branch --no-contains main": check.Fail, "/usr/bin/git branch --edit-description": check.Fail, "/usr/bin/git config -e": check.Fail,
+		"/usr/bin/git --no-pager commit": check.Fail, "/usr/bin/git commit -am x": check.Pass, "/usr/bin/git tag -a v1": check.Fail, "NOEXEC: /usr/bin/git commit": check.Pass, "sudoedit /etc/x[ab": check.Fail,
 		"/usr/bin/git branch -vv --all": check.Fail, "/usr/bin/git branch --format=x": check.Fail, "/usr/bin/git tag --format=x": check.Fail,
 		"sudoedit /etc/passwd-notes": check.Pass,
 	} {

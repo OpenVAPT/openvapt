@@ -80,7 +80,7 @@ func registerDepth(r depthRule) {
 				bad, ev = r.evaluate(fs)
 			}
 			if bad {
-				return []check.Result{check.FailR(fs[0].Path, r.summary, ev...)}
+				return []check.Result{check.UnsetR(fs[0].Path, r.summary, ev...)}
 			}
 			if len(refused) > 0 {
 				return []check.Result{check.IncompleteR(fs[0].Path, collect.LinkGapMessage, refused...)}

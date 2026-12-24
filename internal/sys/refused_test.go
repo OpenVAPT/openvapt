@@ -39,6 +39,9 @@ func TestLinkIntoAClosedFolder(t *testing.T) {
 	if st, err := l.Stat(filepath.Join(links, "broken")); err != nil || st.Refused {
 		t.Errorf("broken link: %+v %v", st, err)
 	}
+	if _, err := l.Glob(links + "/x*/key"); err != nil { // must not hide bob from the next search
+		t.Errorf("Glob for another name: %v", err)
+	}
 	for range 2 { // the second answer must not come from what was remembered
 		if _, err := l.Glob(links + "/b*/key"); !errors.Is(err, fs.ErrPermission) {
 			t.Errorf("Glob through the closed folder: %v", err)

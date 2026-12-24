@@ -215,6 +215,35 @@ func TestDeniedWeakFileNeverPasses(t *testing.T) {
 	}
 }
 
+// A setting in a file or folder that may not be opened is not a missing one.
+func TestClosedPathIsNoFinding(t *testing.T) {
+	t.Parallel()
+	base := lab.Hardened()
+	var clean []*check.Check
+	for _, c := range check.All() {
+		if _, fail, _ := outcome(t, c, base); !fail {
+			clean = append(clean, c)
+		}
+	}
+	try := func(d *denying, what string) {
+		for _, c := range clean {
+			if _, fail, _ := outcome(t, c, d); fail {
+				t.Errorf("%s fails only because %s may not be opened", c.ID, what)
+			}
+		}
+	}
+	folders := map[string]bool{}
+	for _, p := range labPaths(base) {
+		if _, ok := base.Files[p]; ok {
+			try(&denying{Fake: base, file: p}, p)
+		}
+		if d := path.Dir(p); d != "/" && !folders[d] {
+			folders[d] = true
+			try(&denying{Fake: base, folder: d}, d)
+		}
+	}
+}
+
 // What an ordinary user cannot see is not a finding either.
 func TestOrdinaryUserSeesNoFalseFailure(t *testing.T) {
 	hardened := lab.Hardened()
